@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+
+class Docente extends Model
+{
+    protected $table = 'tbl_docentes';
+    protected $primaryKey = 'docente_id';
+    public $timestamps = false;
+
+    protected $fillable = [
+        'numero_documento',
+        'nombres_apellidos',
+        'telefono',
+    ];
+
+    public function ofertas(): BelongsToMany
+    {
+        return $this->belongsToMany(OfertaAcademica::class, 'tbl_oferta_docentes', 'docente_id', 'oferta_academica_id')
+                    ->withPivot('oferta_docente_id', 'valor_honorarios');
+    }
+}
