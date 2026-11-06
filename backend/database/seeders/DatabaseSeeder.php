@@ -12,6 +12,8 @@ class DatabaseSeeder extends Seeder
             RolSeeder::class,
             TipoAspiranteSeeder::class,
             TipoDocumentoIdentidadSeeder::class,
+            UsuarioSeeder::class,
+            OfertaAcademicaSeeder::class,
         ]);
     }
 }

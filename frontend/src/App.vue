@@ -1,11 +1,11 @@
 <template>
-  <DashboardStatus />
+  <router-view />
 </template>
 
 <script setup>
-import DashboardStatus from './components/DashboardStatus.vue'
+// Router View principal de la aplicación SIA
 </script>
 
 <style scoped>
-/* Scoped styles para el contenedor principal */
+/* App Root Router View */
 </style>

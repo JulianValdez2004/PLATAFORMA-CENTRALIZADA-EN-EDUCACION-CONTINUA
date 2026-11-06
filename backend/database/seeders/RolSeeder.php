@@ -16,6 +16,7 @@ class RolSeeder extends Seeder
             ['rol_id' => 4, 'nombre' => 'revisor_documental'],
             ['rol_id' => 5, 'nombre' => 'docente'],
             ['rol_id' => 6, 'nombre' => 'aspirante'],
+            ['rol_id' => 7, 'nombre' => 'monitor'],
         ];
 
         DB::table('tbl_roles')->upsert($roles, ['rol_id'], ['nombre']);
