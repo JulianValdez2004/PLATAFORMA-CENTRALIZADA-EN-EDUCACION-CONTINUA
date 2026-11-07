@@ -3,6 +3,8 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DocumentoInscripcionController;
 use App\Http\Controllers\Api\OfertaAcademicaController;
+use App\Http\Controllers\Api\RegistroAspiranteController;
+use App\Models\CarreraUnivalle;
 use App\Models\Rol;
 use App\Models\TipoAspirante;
 use App\Models\TipoDocumentoIdentidad;
@@ -39,6 +41,7 @@ Route::get('/catalogos', function () {
         'roles' => Rol::all(),
         'tipos_aspirantes' => TipoAspirante::all(),
         'tipos_documento' => TipoDocumentoIdentidad::all(),
+        'carreras' => CarreraUnivalle::orderBy('nombre')->get(),
     ]);
 });
 
@@ -46,9 +49,10 @@ Route::get('/catalogos', function () {
 Route::get('/ofertas', [OfertaAcademicaController::class, 'index']);
 Route::get('/ofertas/{id}', [OfertaAcademicaController::class, 'show']);
 
-// Autenticación Real
+// Autenticación y Registro Real
 Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/registro', [RegistroAspiranteController::class, 'registrar']);
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);

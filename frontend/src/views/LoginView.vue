@@ -415,7 +415,7 @@ function olvideContrasena() {
 }
 
 function registrarNuevoAspirante() {
-  alert('El módulo de registro de nuevo participante te permite crear tu perfil con documento de identidad y acceder de inmediato a la oferta.')
+  router.push('/registro')
 }
 </script>
 

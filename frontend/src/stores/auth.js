@@ -46,6 +46,32 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  async function register(payload) {
+    loading.value = true
+    error.value = null
+
+    try {
+      const response = await apiClient.post('/auth/registro', payload)
+      const data = response.data
+
+      token.value = data.access_token
+      user.value = data.usuario
+
+      localStorage.setItem('sia_token', data.access_token)
+      localStorage.setItem('sia_user', JSON.stringify(data.usuario))
+
+      apiClient.defaults.headers.common['Authorization'] = `Bearer ${data.access_token}`
+
+      return { success: true, data }
+    } catch (err) {
+      const message = err.response?.data?.error || err.response?.data?.message || 'Error al procesar el registro en el servidor.'
+      error.value = message
+      return { success: false, error: message }
+    } finally {
+      loading.value = false
+    }
+  }
+
   function logout() {
     token.value = null
     user.value = null

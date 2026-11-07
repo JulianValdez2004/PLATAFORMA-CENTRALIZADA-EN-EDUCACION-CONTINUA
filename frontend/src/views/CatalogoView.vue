@@ -534,8 +534,7 @@ function cerrarModal() {
 }
 
 function abrirRegistroModal() {
-  // Redirigir a login o mostrar mensaje de bienvenida
-  router.push('/login')
+  router.push('/registro')
 }
 
 function iniciarInscripcion(curso) {
