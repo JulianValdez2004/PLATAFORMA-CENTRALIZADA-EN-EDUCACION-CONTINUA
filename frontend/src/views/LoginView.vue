@@ -401,11 +401,10 @@ async function ejecutarLogin() {
     return
   }
 
-  const exito = await authStore.login(formulario.login, formulario.password, rolSeleccionado.value)
+  const resultado = await authStore.login(formulario.login, formulario.password, rolSeleccionado.value)
 
-  if (exito) {
-    // Si el aspirante inició sesión, podemos redirigirlo al catálogo o a su panel
-    alert(`¡Bienvenido al SIA Educación Continua, ${authStore.user?.nombres_apellidos || 'Usuario'}!`)
+  if (resultado?.success) {
+    // Redirigir al catálogo principal con sesión activa del aspirante
     router.push('/')
   }
 }
@@ -415,7 +414,7 @@ function olvideContrasena() {
 }
 
 function registrarNuevoAspirante() {
-  alert('El módulo de registro de nuevo participante te permite crear tu perfil con documento de identidad y acceder de inmediato a la oferta.')
+  router.push('/registro')
 }
 </script>
 
