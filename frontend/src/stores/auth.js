@@ -16,15 +16,19 @@ export const useAuthStore = defineStore('auth', () => {
     apiClient.defaults.headers.common['Authorization'] = `Bearer ${token.value}`
   }
 
-  async function login(credentials) {
+  async function login(credentials, maybePassword, maybeRol) {
     loading.value = true
     error.value = null
 
+    const payload = typeof credentials === 'object' && credentials !== null
+      ? credentials
+      : { login: credentials, password: maybePassword, rol: maybeRol }
+
     try {
       const response = await apiClient.post('/auth/login', {
-        login: credentials.login,
-        password: credentials.password,
-        rol: credentials.rol,
+        login: payload.login,
+        password: payload.password,
+        rol: payload.rol,
       })
 
       const data = response.data
@@ -72,12 +76,24 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  function logout() {
-    token.value = null
-    user.value = null
-    localStorage.removeItem('sia_token')
-    localStorage.removeItem('sia_user')
-    delete apiClient.defaults.headers.common['Authorization']
+  async function logout() {
+    loading.value = true
+    try {
+      if (token.value) {
+        await apiClient.post('/auth/logout')
+      }
+    } catch (err) {
+      // Invalida de forma silenciosa si el token ya expiró en el servidor
+      console.warn('Logout en servidor advertencia:', err?.response?.data || err.message)
+    } finally {
+      token.value = null
+      user.value = null
+      localStorage.removeItem('sia_token')
+      localStorage.removeItem('sia_user')
+      sessionStorage.clear()
+      delete apiClient.defaults.headers.common['Authorization']
+      loading.value = false
+    }
   }
 
   return {
@@ -88,6 +104,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     userRole,
     login,
+    register,
     logout,
   }
 })

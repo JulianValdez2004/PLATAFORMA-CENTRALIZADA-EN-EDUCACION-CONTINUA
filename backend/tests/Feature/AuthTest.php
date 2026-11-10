@@ -55,4 +55,36 @@ class AuthTest extends TestCase
 
         $response->assertStatus(403);
     }
+
+    public function test_logout_revoca_token_y_previene_reutilizacion(): void
+    {
+        // 1. Iniciar sesión
+        $loginRes = $this->postJson('/api/auth/login', [
+            'login' => 'aspirante.demo',
+            'password' => 'Aspirante2026*',
+            'rol' => 'aspirante',
+        ]);
+
+        $loginRes->assertStatus(200);
+        $token = $loginRes->json('access_token');
+
+        // 2. Verificar que el token es válido en /me
+        $meRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/auth/me');
+        $meRes->assertStatus(200);
+
+        // 3. Ejecutar Logout
+        $logoutRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/auth/logout');
+        $logoutRes->assertStatus(200)
+            ->assertJson(['mensaje' => 'Sesión cerrada correctamente.']);
+
+        // Reiniciar guard de autenticación en la instancia de test para simular una nueva petición HTTP entrante
+        $this->app['auth']->forgetGuards();
+
+        // 4. Intentar reutilizar el token revocado: debe fallar con 401 Unauthorized
+        $retryRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->getJson('/api/auth/me');
+        $retryRes->assertStatus(401);
+    }
 }

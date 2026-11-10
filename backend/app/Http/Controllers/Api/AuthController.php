@@ -63,6 +63,12 @@ class AuthController extends Controller
         // 5. Generar token de acceso Sanctum
         $token = $usuario->createToken('sia_auth_token', [$rolSolicitado])->plainTextToken;
 
+        // Determinar nombres y apellidos si existe perfil de aspirante
+        $nombresApellidos = $usuario->nombre_usuario;
+        if ($usuario->aspirante) {
+            $nombresApellidos = "{$usuario->aspirante->nombres} {$usuario->aspirante->apellidos}";
+        }
+
         return response()->json([
             'mensaje' => 'Inicio de sesión exitoso.',
             'access_token' => $token,
@@ -70,6 +76,7 @@ class AuthController extends Controller
             'usuario' => [
                 'usuario_id' => $usuario->usuario_id,
                 'nombre_usuario' => $usuario->nombre_usuario,
+                'nombres_apellidos' => $nombresApellidos,
                 'correo' => $usuario->correo,
                 'rol' => $usuario->rol->nombre,
                 'perfil_activo' => $rolSolicitado,
@@ -82,8 +89,20 @@ class AuthController extends Controller
      */
     public function me(Request $request): JsonResponse
     {
+        $usuario = $request->user()->load(['rol', 'aspirante']);
+        $nombresApellidos = $usuario->aspirante
+            ? "{$usuario->aspirante->nombres} {$usuario->aspirante->apellidos}"
+            : $usuario->nombre_usuario;
+
         return response()->json([
-            'usuario' => $request->user()->load('rol'),
+            'usuario' => [
+                'usuario_id' => $usuario->usuario_id,
+                'nombre_usuario' => $usuario->nombre_usuario,
+                'nombres_apellidos' => $nombresApellidos,
+                'correo' => $usuario->correo,
+                'rol' => $usuario->rol ? $usuario->rol->nombre : null,
+                'perfil_activo' => $usuario->perfil_activo ?? ($usuario->rol ? $usuario->rol->nombre : null),
+            ],
         ]);
     }
 
