@@ -404,8 +404,12 @@ async function ejecutarLogin() {
   const resultado = await authStore.login(formulario.login, formulario.password, rolSeleccionado.value)
 
   if (resultado?.success) {
-    // Redirigir al catálogo principal con sesión activa del aspirante
-    router.push('/')
+    // Redirigir según el rol del usuario autenticado
+    if (authStore.isAdmin || rolSeleccionado.value === 'administrador') {
+      router.push('/admin')
+    } else {
+      router.push('/')
+    }
   }
 }
 

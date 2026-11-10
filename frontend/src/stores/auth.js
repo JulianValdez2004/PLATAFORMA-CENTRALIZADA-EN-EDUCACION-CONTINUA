@@ -9,7 +9,17 @@ export const useAuthStore = defineStore('auth', () => {
   const error = ref(null)
 
   const isAuthenticated = computed(() => !!token.value)
-  const userRole = computed(() => user.value?.rol || '')
+  const userRole = computed(() => {
+    return user.value?.perfil_activo || (typeof user.value?.rol === 'string' ? user.value?.rol : user.value?.rol?.nombre) || ''
+  })
+  const isAdmin = computed(() => {
+    const rol = userRole.value.toLowerCase()
+    return ['administrador', 'superadmin', 'coordinador_educacion_continua', 'analista_financiero'].includes(rol)
+  })
+  const isAspirante = computed(() => {
+    const rol = userRole.value.toLowerCase()
+    return rol === 'aspirante'
+  })
 
   // Inicializar token en axios si existe
   if (token.value) {
@@ -103,6 +113,8 @@ export const useAuthStore = defineStore('auth', () => {
     error,
     isAuthenticated,
     userRole,
+    isAdmin,
+    isAspirante,
     login,
     register,
     logout,
