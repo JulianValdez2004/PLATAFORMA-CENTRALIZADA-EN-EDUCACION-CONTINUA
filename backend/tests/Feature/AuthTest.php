@@ -23,11 +23,31 @@ class AuthTest extends TestCase
                 'usuario' => [
                     'usuario_id',
                     'nombre_usuario',
+                    'nombres_apellidos',
                     'correo',
                     'rol',
                     'perfil_activo',
+                    'administrador',
                 ],
             ]);
+
+        $this->assertEquals('Andrea Martínez', $response->json('usuario.nombres_apellidos'));
+        $this->assertEquals('Coordinadora de Educación Continua', $response->json('usuario.administrador.cargo'));
+    }
+
+    public function test_login_exitoso_monitor_carga_perfil_monitor(): void
+    {
+        $response = $this->postJson('/api/auth/login', [
+            'login' => 'monitor.palmira',
+            'password' => 'MonitorUnivalle2026*',
+            'rol' => 'monitor',
+        ]);
+
+        $response->assertStatus(200);
+        $this->assertEquals('Carlos Andrés Reyes López', $response->json('usuario.nombres_apellidos'));
+        $this->assertTrue($response->json('usuario.monitor.es_estudiante'));
+        $this->assertEquals('202324501', $response->json('usuario.monitor.codigo_estudiante'));
+        $this->assertEquals(6, $response->json('usuario.monitor.semestre_actual'));
     }
 
     public function test_login_falla_con_password_incorrecto(): void

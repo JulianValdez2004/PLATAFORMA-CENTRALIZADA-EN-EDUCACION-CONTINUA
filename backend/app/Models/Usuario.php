@@ -42,6 +42,16 @@ class Usuario extends Authenticatable
         return $this->hasOne(Aspirante::class, 'usuario_id', 'usuario_id');
     }
 
+    public function administrador(): HasOne
+    {
+        return $this->hasOne(Administrador::class, 'usuario_id', 'usuario_id');
+    }
+
+    public function monitor(): HasOne
+    {
+        return $this->hasOne(Monitor::class, 'usuario_id', 'usuario_id');
+    }
+
     public function revisionesRealizadas(): HasMany
     {
         return $this->hasMany(RevisionInscripcion::class, 'usuario_revisor_id', 'usuario_id');

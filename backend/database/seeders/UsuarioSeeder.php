@@ -3,8 +3,12 @@
 namespace Database\Seeders;
 
 use App\Models\Usuario;
+use App\Models\Administrador;
+use App\Models\Monitor;
+use App\Models\CarreraUnivalle;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 
 class UsuarioSeeder extends Seeder
 {
@@ -47,6 +51,33 @@ class UsuarioSeeder extends Seeder
             );
         }
 
-        \DB::statement("SELECT setval(pg_get_serial_sequence('usuarios', 'usuario_id'), coalesce(max(usuario_id), 1)) FROM usuarios;");
+        DB::statement("SELECT setval(pg_get_serial_sequence('usuarios', 'usuario_id'), coalesce(max(usuario_id), 1)) FROM usuarios;");
+
+        // 2. Sembrar datos de Administrador
+        Administrador::updateOrCreate(
+            ['usuario_id' => 1],
+            [
+                'nombres' => 'Andrea',
+                'apellidos' => 'Martínez',
+                'telefono' => '3157770001',
+                'cargo' => 'Coordinadora de Educación Continua',
+            ]
+        );
+
+        // 3. Sembrar datos de Monitor
+        $carrera = CarreraUnivalle::first();
+        Monitor::updateOrCreate(
+            ['usuario_id' => 2],
+            [
+                'nombres' => 'Carlos Andrés',
+                'apellidos' => 'Reyes López',
+                'es_estudiante' => true,
+                'codigo_estudiante' => '202324501',
+                'carrera_id' => $carrera?->carrera_id,
+                'carrera' => $carrera?->nombre ?? 'Tecnología en Sistemas de Información',
+                'numero_telefono' => '3186660002',
+                'semestre_actual' => 6,
+            ]
+        );
     }
 }

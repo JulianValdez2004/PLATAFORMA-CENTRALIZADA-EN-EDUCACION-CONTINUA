@@ -63,10 +63,15 @@ class AuthController extends Controller
         // 5. Generar token de acceso Sanctum
         $token = $usuario->createToken('sia_auth_token', [$rolSolicitado])->plainTextToken;
 
-        // Determinar nombres y apellidos si existe perfil de aspirante
+        // Determinar nombres y apellidos según el perfil asociado
+        $usuario->load(['aspirante', 'administrador', 'monitor']);
         $nombresApellidos = $usuario->nombre_usuario;
         if ($usuario->aspirante) {
             $nombresApellidos = "{$usuario->aspirante->nombres} {$usuario->aspirante->apellidos}";
+        } elseif ($usuario->administrador) {
+            $nombresApellidos = "{$usuario->administrador->nombres} {$usuario->administrador->apellidos}";
+        } elseif ($usuario->monitor) {
+            $nombresApellidos = "{$usuario->monitor->nombres} {$usuario->monitor->apellidos}";
         }
 
         return response()->json([
@@ -80,6 +85,8 @@ class AuthController extends Controller
                 'correo' => $usuario->correo,
                 'rol' => $usuario->rol->nombre,
                 'perfil_activo' => $rolSolicitado,
+                'administrador' => $usuario->administrador,
+                'monitor' => $usuario->monitor,
             ],
         ], Response::HTTP_OK);
     }
@@ -89,10 +96,15 @@ class AuthController extends Controller
      */
     public function me(Request $request): JsonResponse
     {
-        $usuario = $request->user()->load(['rol', 'aspirante']);
-        $nombresApellidos = $usuario->aspirante
-            ? "{$usuario->aspirante->nombres} {$usuario->aspirante->apellidos}"
-            : $usuario->nombre_usuario;
+        $usuario = $request->user()->load(['rol', 'aspirante', 'administrador', 'monitor']);
+        $nombresApellidos = $usuario->nombre_usuario;
+        if ($usuario->aspirante) {
+            $nombresApellidos = "{$usuario->aspirante->nombres} {$usuario->aspirante->apellidos}";
+        } elseif ($usuario->administrador) {
+            $nombresApellidos = "{$usuario->administrador->nombres} {$usuario->administrador->apellidos}";
+        } elseif ($usuario->monitor) {
+            $nombresApellidos = "{$usuario->monitor->nombres} {$usuario->monitor->apellidos}";
+        }
 
         return response()->json([
             'usuario' => [
@@ -102,6 +114,8 @@ class AuthController extends Controller
                 'correo' => $usuario->correo,
                 'rol' => $usuario->rol ? $usuario->rol->nombre : null,
                 'perfil_activo' => $usuario->perfil_activo ?? ($usuario->rol ? $usuario->rol->nombre : null),
+                'administrador' => $usuario->administrador,
+                'monitor' => $usuario->monitor,
             ],
         ]);
     }
