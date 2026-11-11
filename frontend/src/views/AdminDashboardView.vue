@@ -190,107 +190,154 @@
             <span>Actualizado hoy, {{ horaActualizacion }}</span>
           </button>
 
-          <!-- Notificaciones -->
-          <div class="admin-notif-wrapper" ref="notifRef">
+          <!-- Botón de Notificaciones Estandarizado -->
+          <div class="notif-wrapper" ref="notifRef">
             <button
               type="button"
-              class="btn-admin-notif"
-              @click.stop="mostrarNotif = !mostrarNotif"
-              aria-label="Notificaciones del sistema"
+              class="btn-notif-bell"
+              @click.stop="toggleNotif"
+              :aria-expanded="mostrarNotif"
+              title="Notificaciones de plataforma"
+              id="btn-notificaciones-admin"
             >
-              <svg class="topbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg class="bell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
                 <path d="M13.73 21a2 2 0 0 1-3.46 0" />
               </svg>
-              <span class="admin-notif-dot" aria-hidden="true"></span>
+              <span v-if="notificacionesNoLeidas > 0" class="notif-badge">
+                {{ notificacionesNoLeidas }}
+              </span>
             </button>
 
-            <!-- Popover Notificaciones -->
-            <div v-if="mostrarNotif" class="admin-notif-popover">
-              <div class="popover-head">
-                <strong>Notificaciones de Plataforma</strong>
-              </div>
-              <div class="popover-body">
-                <div class="popover-item">
-                  <span class="popover-dot"></span>
-                  <div>
-                    <p class="popover-msg">12 inscripciones pendientes por verificar comprobante.</p>
-                    <span class="popover-sub">Hace 15 min</span>
+            <!-- Panel Flotante de Notificaciones Estandarizado -->
+            <transition name="dropdown-fade">
+              <div v-if="mostrarNotif" class="notif-popover">
+                <div class="notif-popover-header">
+                  <span class="popover-title">Notificaciones del Sistema</span>
+                  <button
+                    v-if="notificacionesNoLeidas > 0"
+                    type="button"
+                    class="btn-mark-read"
+                    @click="marcarTodasLeidas"
+                  >
+                    Marcar leídas
+                  </button>
+                </div>
+
+                <div class="notif-popover-list">
+                  <div
+                    v-for="notif in listaNotificacionesAdmin"
+                    :key="notif.id"
+                    class="notif-popover-item"
+                    :class="{ 'item-unread': !notif.leida }"
+                    @click="notif.leida = true"
+                  >
+                    <div class="notif-bullet" :class="{ active: !notif.leida }"></div>
+                    <div class="notif-text-wrap">
+                      <strong class="notif-item-title">{{ notif.titulo }}</strong>
+                      <p class="notif-item-desc">{{ notif.mensaje }}</p>
+                      <span class="notif-item-time">{{ notif.tiempo }}</span>
+                    </div>
                   </div>
                 </div>
-                <div class="popover-item">
-                  <span class="popover-dot"></span>
-                  <div>
-                    <p class="popover-msg">Curso "SIG" alcanzó el 100% de ocupación.</p>
-                    <span class="popover-sub">Hace 1 hora</span>
-                  </div>
-                </div>
               </div>
-            </div>
+            </transition>
           </div>
 
-          <!-- Perfil y Dropdown del Administrador -->
-          <div class="admin-profile-wrapper" ref="profileRef">
+          <!-- Separador vertical sutil -->
+          <div class="user-divider" aria-hidden="true"></div>
+
+          <!-- Perfil del Administrador Estandarizado -->
+          <div class="user-menu-wrapper" ref="profileRef">
             <button
               type="button"
-              class="admin-profile-btn"
-              @click.stop="mostrarMenuPerfil = !mostrarMenuPerfil"
+              class="user-profile-button"
+              @click.stop="toggleMenuPerfil"
               :aria-expanded="mostrarMenuPerfil"
+              aria-haspopup="true"
+              id="btn-perfil-admin"
             >
-              <div class="admin-avatar">
+              <!-- Avatar Circular con Iniciales -->
+              <div class="user-avatar-circle" aria-hidden="true">
                 {{ inicialesAdmin }}
               </div>
-              <div class="admin-meta">
-                <span class="admin-name">{{ nombreAdmin }}</span>
-                <span class="admin-role-title">Administradora de plataforma</span>
+
+              <!-- Textos: Nombre y Rol -->
+              <div class="user-details-box">
+                <span class="user-full-name">{{ nombreCortoAdmin }}</span>
+                <span class="user-role-chip">{{ etiquetaRolAdmin }}</span>
               </div>
+
+              <!-- Flecha Desplegable -->
               <svg
-                class="chevron-icon"
-                :class="{ rotated: mostrarMenuPerfil }"
+                class="chevron-arrow"
+                :class="{ 'rotate-180': mostrarMenuPerfil }"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
                 stroke-width="2"
+                aria-hidden="true"
               >
                 <polyline points="6 9 12 15 18 9" />
               </svg>
             </button>
 
-            <!-- Dropdown del Administrador -->
-            <div v-if="mostrarMenuPerfil" class="admin-dropdown-menu">
-              <div class="dropdown-header-info">
-                <strong>{{ nombreAdmin }}</strong>
-                <span>{{ authStore.user?.email || 'admin@correounivalle.edu.co' }}</span>
+            <!-- Menú Desplegable Estandarizado -->
+            <transition name="dropdown-fade">
+              <div v-if="mostrarMenuPerfil" class="user-dropdown-panel" role="menu">
+                <div class="user-dropdown-identity">
+                  <span class="dropdown-user-title">{{ nombreCompletoAdmin }}</span>
+                  <span class="dropdown-user-subtitle">{{ correoAdmin }}</span>
+                </div>
+
+                <div class="panel-divider"></div>
+
+                <button
+                  type="button"
+                  class="dropdown-action-item"
+                  role="menuitem"
+                  @click="router.push('/')"
+                  id="menu-ver-catalogo"
+                >
+                  <svg class="dropdown-item-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+                    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+                  </svg>
+                  <span>Ver catálogo público</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="dropdown-action-item"
+                  role="menuitem"
+                  @click="seccionActiva = 'configuracion'; mostrarMenuPerfil = false"
+                  id="menu-configuracion-admin"
+                >
+                  <svg class="dropdown-item-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="3" />
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                  </svg>
+                  <span>Configuración</span>
+                </button>
+
+                <div class="panel-divider"></div>
+
+                <button
+                  type="button"
+                  class="dropdown-action-item item-logout"
+                  role="menuitem"
+                  @click="cerrarSesionAdmin"
+                  id="btn-cerrar-sesion-admin"
+                >
+                  <svg class="dropdown-item-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                    <polyline points="16 17 21 12 16 7" />
+                    <line x1="21" y1="12" x2="9" y2="12" />
+                  </svg>
+                  <span>Cerrar sesión</span>
+                </button>
               </div>
-              <div class="dropdown-sep"></div>
-
-              <button type="button" class="dropdown-btn" @click="router.push('/')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-                  <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-                </svg>
-                <span>Ver catálogo público</span>
-              </button>
-
-              <button type="button" class="dropdown-btn" @click="seccionActiva = 'configuracion'; mostrarMenuPerfil = false">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <circle cx="12" cy="12" r="3" />
-                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                </svg>
-                <span>Configuración de cuenta</span>
-              </button>
-
-              <div class="dropdown-sep"></div>
-
-              <button type="button" class="dropdown-btn btn-danger" @click="cerrarSesionAdmin">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                  <polyline points="16 17 21 12 16 7" />
-                  <line x1="21" y1="12" x2="9" y2="12" />
-                </svg>
-                <span>Cerrar sesión segura</span>
-              </button>
-            </div>
+            </transition>
           </div>
         </div>
       </header>
@@ -761,6 +808,28 @@ const nombreAdmin = computed(() => {
   return authStore.user?.nombres_apellidos || authStore.user?.nombre_usuario || 'Andrea Martínez'
 })
 
+const nombreCortoAdmin = computed(() => {
+  const nombre = nombreAdmin.value.trim()
+  const partes = nombre.split(/\s+/).filter(Boolean)
+  if (partes.length >= 2) {
+    return `${partes[0]} ${partes[1]}`
+  }
+  return nombre
+})
+
+const nombreCompletoAdmin = computed(() => {
+  return authStore.user?.nombres_apellidos || authStore.user?.nombre_usuario || 'Andrea Martínez'
+})
+
+const correoAdmin = computed(() => {
+  return authStore.user?.email || authStore.user?.correo || 'admin@correounivalle.edu.co'
+})
+
+const etiquetaRolAdmin = computed(() => {
+  const r = authStore.user?.rol?.nombre || authStore.user?.perfil_activo || authStore.userRole || 'ADMINISTRADOR'
+  return r.toUpperCase()
+})
+
 const inicialesAdmin = computed(() => {
   const nombre = nombreAdmin.value.trim()
   const partes = nombre.split(/\s+/).filter(Boolean)
@@ -768,6 +837,47 @@ const inicialesAdmin = computed(() => {
   if (partes.length === 1) return partes[0].substring(0, 2).toUpperCase()
   return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase()
 })
+
+const listaNotificacionesAdmin = ref([
+  {
+    id: 1,
+    titulo: 'Inscripciones por validar',
+    mensaje: '12 participantes registraron comprobante de pago para verificación.',
+    tiempo: 'Hace 15 min',
+    leida: false,
+  },
+  {
+    id: 2,
+    titulo: 'Límite de capacidad alcanzado',
+    mensaje: 'El curso Sistemas de Información Geográfica alcanzó el 100% de cupos.',
+    tiempo: 'Hace 1 hora',
+    leida: false,
+  },
+])
+
+const notificacionesNoLeidas = computed(() => {
+  return listaNotificacionesAdmin.value.filter((n) => !n.leida).length
+})
+
+function toggleMenuPerfil() {
+  mostrarMenuPerfil.value = !mostrarMenuPerfil.value
+  if (mostrarMenuPerfil.value) {
+    mostrarNotif.value = false
+  }
+}
+
+function toggleNotif() {
+  mostrarNotif.value = !mostrarNotif.value
+  if (mostrarNotif.value) {
+    mostrarMenuPerfil.value = false
+  }
+}
+
+function marcarTodasLeidas() {
+  listaNotificacionesAdmin.value.forEach((n) => {
+    n.leida = true
+  })
+}
 
 function refrescarDatos() {
   estaSincronizando.value = true
@@ -1094,26 +1204,29 @@ onUnmounted(() => {
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 0.85rem;
 }
 
 .btn-sync-status {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 0.5rem;
   background-color: #f8fafc;
   border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  padding: 6px 12px;
-  font-size: 12px;
-  color: #64748b;
+  border-radius: 9999px;
+  padding: 0.35rem 0.85rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #475569;
   cursor: pointer;
   transition: all 0.2s ease;
+  height: 38px;
 }
 
 .btn-sync-status:hover {
   background-color: #f1f5f9;
-  color: #111827;
+  border-color: #cbd5e1;
+  color: #0b1c30;
 }
 
 .sync-icon {
@@ -1131,240 +1244,347 @@ onUnmounted(() => {
   }
 }
 
-/* Notificaciones Topbar */
-.admin-notif-wrapper {
+/* ==========================================================================
+   NOTIFICACIONES ESTANDARIZADAS (IGUAL A ASPIRANTE)
+   ========================================================================== */
+.notif-wrapper {
   position: relative;
 }
 
-.btn-admin-notif {
-  width: 38px;
-  height: 38px;
-  border-radius: 6px;
+.btn-notif-bell {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #f8fafc;
   border: 1px solid #e2e8f0;
-  background: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  position: relative;
-  color: #475569;
+  color: #374151;
   transition: all 0.2s ease;
 }
 
-.btn-admin-notif:hover {
-  background-color: #f8fafc;
-  color: #ad1427;
+.btn-notif-bell:hover {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #c20e1a;
 }
 
-.topbar-icon {
-  width: 18px;
-  height: 18px;
+.bell-icon {
+  width: 20px;
+  height: 20px;
 }
 
-.admin-notif-dot {
+/* Badge de Notificaciones con espacio generoso (sin amontonamiento) */
+.notif-badge {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background-color: #ad1427;
-  border: 1.5px solid #ffffff;
+  top: -4px;
+  right: -5px;
+  background-color: #e20613;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  padding: 0 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  border: 2px solid #ffffff;
+  pointer-events: none;
 }
 
-.admin-notif-popover {
+/* Popover Notificaciones */
+.notif-popover {
   position: absolute;
-  top: calc(100% + 8px);
+  top: calc(100% + 10px);
   right: 0;
-  width: 280px;
+  width: 320px;
   background: #ffffff;
-  border-radius: 10px;
+  border-radius: 12px;
   border: 1px solid #e2e8f0;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  z-index: 100;
   overflow: hidden;
-  z-index: 50;
 }
 
-.popover-head {
-  padding: 10px 14px;
+.notif-popover-header {
+  padding: 0.75rem 1rem;
   background: #f8fafc;
   border-bottom: 1px solid #e2e8f0;
-  font-size: 12px;
-  color: #111827;
-}
-
-.popover-body {
-  padding: 6px 0;
-}
-
-.popover-item {
   display: flex;
-  gap: 10px;
-  padding: 10px 14px;
-  border-bottom: 1px solid #f8fafc;
+  align-items: center;
+  justify-content: space-between;
 }
 
-.popover-dot {
-  width: 7px;
-  height: 7px;
+.popover-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #0b1c30;
+}
+
+.btn-mark-read {
+  font-size: 0.75rem;
+  color: #c20e1a;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.btn-mark-read:hover {
+  text-decoration: underline;
+}
+
+.notif-popover-list {
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.notif-popover-item {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid #f1f5f9;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.notif-popover-item:hover {
+  background: #f8fafc;
+}
+
+.notif-popover-item.item-unread {
+  background: #fff5f5;
+}
+
+.notif-bullet {
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background-color: #ad1427;
   margin-top: 5px;
   flex-shrink: 0;
+  background: #cbd5e1;
 }
 
-.popover-msg {
-  font-size: 11.5px;
+.notif-bullet.active {
+  background: #e20613;
+}
+
+.notif-text-wrap {
+  flex: 1;
+}
+
+.notif-item-title {
+  display: block;
+  font-size: 0.8rem;
   color: #1e293b;
-  margin: 0 0 2px 0;
-  line-height: 1.35;
+  margin-bottom: 0.15rem;
 }
 
-.popover-sub {
-  font-size: 10px;
+.notif-item-desc {
+  font-size: 0.75rem;
+  color: #64748b;
+  line-height: 1.35;
+  margin: 0 0 0.25rem 0;
+}
+
+.notif-item-time {
+  font-size: 0.68rem;
   color: #94a3b8;
 }
 
-/* Perfil Topbar */
-.admin-profile-wrapper {
+.user-divider {
+  width: 1px;
+  height: 28px;
+  background: #e2e8f0;
+}
+
+/* ==========================================================================
+   BOTÓN DE PERFIL Y DROPDOWN ESTANDARIZADOS (IGUAL A ASPIRANTE)
+   ========================================================================== */
+.user-menu-wrapper {
   position: relative;
 }
 
-.admin-profile-btn {
+.user-profile-button {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 8px 4px 4px;
-  border-radius: 999px;
-  background: #ffffff;
+  gap: 0.65rem;
+  padding: 0.35rem 0.65rem 0.35rem 0.35rem;
+  border-radius: 9999px;
+  background: #f8fafc;
   border: 1px solid #e2e8f0;
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
-.admin-profile-btn:hover {
-  background-color: #f8fafc;
+.user-profile-button:hover {
+  background: #f1f5f9;
   border-color: #cbd5e1;
 }
 
-.admin-avatar {
-  width: 34px;
-  height: 34px;
+.user-avatar-circle {
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
-  background: #ad1427;
+  background: linear-gradient(135deg, #c20e1a 0%, #9b1d1c 100%);
   color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 0.82rem;
   font-weight: 700;
+  letter-spacing: 0.5px;
+  box-shadow: 0 1px 3px rgba(194, 14, 26, 0.3);
   flex-shrink: 0;
 }
 
-.admin-meta {
+.user-details-box {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   text-align: left;
   line-height: 1.2;
 }
 
-.admin-name {
-  font-size: 12.5px;
+.user-full-name {
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: #0b1c30;
+  max-width: 160px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-role-chip {
+  font-size: 0.65rem;
   font-weight: 700;
-  color: #111827;
-  white-space: nowrap;
+  color: #c20e1a;
+  background: #eff4ff;
+  padding: 0.1rem 0.45rem;
+  border-radius: 4px;
+  margin-top: 2px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
 }
 
-.admin-role-title {
-  font-size: 10.5px;
-  color: #64748b;
-  white-space: nowrap;
-}
-
-.chevron-icon {
-  width: 14px;
-  height: 14px;
-  color: #64748b;
-  transition: transform 0.2s ease;
-}
-
-.chevron-icon.rotated {
-  transform: rotate(180deg);
-}
-
-.admin-dropdown-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  width: 230px;
-  background: #ffffff;
-  border-radius: 10px;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
-  padding: 6px;
-  z-index: 50;
-}
-
-.dropdown-header-info {
-  padding: 8px 10px;
-  display: flex;
-  flex-direction: column;
-}
-
-.dropdown-header-info strong {
-  font-size: 13px;
-  color: #111827;
-}
-
-.dropdown-header-info span {
-  font-size: 11px;
-  color: #64748b;
-}
-
-.dropdown-sep {
-  height: 1px;
-  background: #f1f5f9;
-  margin: 4px 0;
-}
-
-.dropdown-btn {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  border: none;
-  background: transparent;
-  color: #334155;
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.dropdown-btn:hover {
-  background-color: #f8fafc;
-  color: #111827;
-}
-
-.dropdown-btn svg {
+.chevron-arrow {
   width: 16px;
   height: 16px;
   color: #64748b;
+  transition: transform 0.2s ease;
+  margin-left: 0.15rem;
 }
 
-.dropdown-btn.btn-danger {
-  color: #ad1427;
+.rotate-180 {
+  transform: rotate(180deg);
 }
 
-.dropdown-btn.btn-danger svg {
-  color: #ad1427;
+.user-dropdown-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 240px;
+  background: #ffffff;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  padding: 0.5rem;
+  z-index: 100;
 }
 
-.dropdown-btn.btn-danger:hover {
-  background-color: #fff2f4;
-  color: #8f0f20;
+.user-dropdown-identity {
+  padding: 0.6rem 0.75rem;
+}
+
+.dropdown-user-title {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #0b1c30;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dropdown-user-subtitle {
+  display: block;
+  font-size: 0.72rem;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.panel-divider {
+  height: 1px;
+  background: #f1f5f9;
+  margin: 0.35rem 0;
+}
+
+.dropdown-action-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: #334155;
+  font-size: 0.83rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+}
+
+.dropdown-action-item:hover {
+  background: #f8fafc;
+  color: #0b1c30;
+}
+
+.dropdown-item-svg {
+  width: 17px;
+  height: 17px;
+  color: #64748b;
+  transition: color 0.15s ease;
+}
+
+.dropdown-action-item:hover .dropdown-item-svg {
+  color: #0b1c30;
+}
+
+.dropdown-action-item.item-logout {
+  color: #c20e1a;
+}
+
+.dropdown-action-item.item-logout .dropdown-item-svg {
+  color: #c20e1a;
+}
+
+.dropdown-action-item.item-logout:hover {
+  background: #fef2f2;
+  color: #9b1d1c;
+}
+
+.dropdown-fade-enter-active,
+.dropdown-fade-leave-active {
+  transition: all 0.15s ease-out;
+}
+
+.dropdown-fade-enter-from,
+.dropdown-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-6px);
 }
 
 /* CUERPO DEL CONTENIDO */
