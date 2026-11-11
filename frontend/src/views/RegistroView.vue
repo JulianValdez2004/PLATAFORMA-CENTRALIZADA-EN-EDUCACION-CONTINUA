@@ -225,7 +225,9 @@
             <label class="label aligned-label">Número de Documento <span class="req">*</span></label>
             <input
               type="text"
+              inputmode="numeric"
               v-model="formulario.numero_documento"
+              @input="formulario.numero_documento = formulario.numero_documento.replace(/\D/g, '')"
               class="input"
               placeholder="Ej. 1114885230"
               required
@@ -337,7 +339,9 @@
                 <label class="label">Documento del Acudiente <span class="req">*</span></label>
                 <input
                   type="text"
+                  inputmode="numeric"
                   v-model="formulario.acudiente_numero_documento"
+                  @input="formulario.acudiente_numero_documento = formulario.acudiente_numero_documento.replace(/\D/g, '')"
                   class="input"
                   placeholder="Ej. 31852960"
                   :required="esMenorDeEdad"
@@ -347,9 +351,11 @@
                 <label class="label">Teléfono del Acudiente <span class="req">*</span></label>
                 <input
                   type="tel"
+                  inputmode="numeric"
                   v-model="formulario.acudiente_telefono"
+                  @input="formulario.acudiente_telefono = formulario.acudiente_telefono.replace(/\D/g, '')"
                   class="input"
-                  placeholder="Ej. 315 800 1234"
+                  placeholder="Ej. 3158001234"
                   :required="esMenorDeEdad"
                 />
               </div>
@@ -427,9 +433,11 @@
             <label class="label">Teléfono o Celular <span class="req">*</span></label>
             <input
               type="tel"
+              inputmode="numeric"
               v-model="formulario.telefono"
+              @input="formulario.telefono = formulario.telefono.replace(/\D/g, '')"
               class="input"
-              placeholder="Ej. 312 456 7890"
+              placeholder="Ej. 3124567890"
               required
             />
           </div>

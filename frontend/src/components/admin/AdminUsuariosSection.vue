@@ -1,0 +1,1873 @@
+<script setup>
+import { ref, reactive, computed, onMounted } from 'vue'
+import apiClient from '../../services/api'
+
+// --- ESTADOS REACTIVOS ---
+const usuarios = ref([])
+const metricas = ref({
+  total: 0,
+  administradores: 0,
+  monitores: 0,
+  monitores_estudiantes: 0,
+})
+
+const cargando = ref(false)
+const errorCarga = ref('')
+const busqueda = ref('')
+const filtroRol = ref('all') // 'all' | 'administrador' | 'monitor'
+
+// Catálogo de carreras Univalle Palmira
+const carreras = ref([])
+
+// Toast de notificación
+const toast = reactive({
+  visible: false,
+  mensaje: '',
+  tipo: 'success', // 'success' | 'error'
+})
+let toastTimeout = null
+
+function mostrarNotificacion(mensaje, tipo = 'success') {
+  toast.mensaje = mensaje
+  toast.tipo = tipo
+  toast.visible = true
+  if (toastTimeout) clearTimeout(toastTimeout)
+  toastTimeout = setTimeout(() => {
+    toast.visible = false
+  }, 4000)
+}
+
+// Modal de Creación
+const modalAbierto = ref(false)
+const guardando = ref(false)
+const errorModal = ref('')
+
+const formInicial = () => ({
+  rol: 'administrador',
+  nombres: '',
+  apellidos: '',
+  correo: '',
+  telefono: '',
+  password: 'Univalle2026*',
+  cargo: '',
+  es_estudiante: true,
+  carrera_id: null,
+  carrera: '',
+  codigo_estudiante: '',
+  semestre_actual: 1,
+})
+
+const formUsuario = reactive(formInicial())
+
+// --- CARGA DE DATOS ---
+async function cargarUsuarios() {
+  cargando.value = true
+  errorCarga.value = ''
+  try {
+    const params = {}
+    if (filtroRol.value !== 'all') {
+      params.rol = filtroRol.value
+    }
+    if (busqueda.value.trim()) {
+      params.q = busqueda.value.trim()
+    }
+
+    const res = await apiClient.get('/admin/usuarios', { params })
+    usuarios.value = res.data.data || []
+    if (res.data.metricas) {
+      metricas.value = res.data.metricas
+    }
+  } catch (err) {
+    console.error('Error al cargar usuarios:', err)
+    errorCarga.value = 'No se pudo cargar el directorio de usuarios. Intente de nuevo.'
+  } finally {
+    cargando.value = false
+  }
+}
+
+async function cargarCarreras() {
+  try {
+    const res = await apiClient.get('/catalogos')
+    if (res.data && res.data.carreras) {
+      carreras.value = res.data.carreras
+    }
+  } catch (err) {
+    console.warn('No se pudo cargar el catálogo de carreras:', err)
+  }
+}
+
+// --- FILTRADO CLIENT-SIDE AUXILIAR ---
+const usuariosFiltrados = computed(() => {
+  return usuarios.value.filter((u) => {
+    // Filtro por rol
+    if (filtroRol.value !== 'all' && u.rol !== filtroRol.value) {
+      return false
+    }
+
+    // Filtro por búsqueda
+    const q = busqueda.value.trim().toLowerCase()
+    if (!q) return true
+
+    const nombreCompleto = (u.nombre_completo || '').toLowerCase()
+    const correo = (u.correo || '').toLowerCase()
+    const codigo = (u.codigo_estudiante || '').toLowerCase()
+    const cargo = (u.cargo || '').toLowerCase()
+    const carrera = (u.carrera || '').toLowerCase()
+
+    return (
+      nombreCompleto.includes(q) ||
+      correo.includes(q) ||
+      codigo.includes(q) ||
+      cargo.includes(q) ||
+      carrera.includes(q)
+    )
+  })
+})
+
+function cambiarFiltroRol(nuevoRol) {
+  filtroRol.value = nuevoRol
+}
+
+// --- MANEJO DEL MODAL ---
+function abrirModalCrear() {
+  Object.assign(formUsuario, formInicial())
+  if (carreras.value.length > 0) {
+    formUsuario.carrera_id = carreras.value[0].carrera_id
+    formUsuario.carrera = carreras.value[0].nombre
+  }
+  errorModal.value = ''
+  modalAbierto.value = true
+}
+
+function cerrarModal() {
+  modalAbierto.value = false
+  errorModal.value = ''
+}
+
+function alCambiarCarrera() {
+  const seleccionada = carreras.value.find((c) => c.carrera_id === formUsuario.carrera_id)
+  formUsuario.carrera = seleccionada ? seleccionada.nombre : ''
+}
+
+// Restricción estricta de números
+function filtrarSoloNumeros(campo, e) {
+  const limpio = e.target.value.replace(/\D/g, '')
+  formUsuario[campo] = limpio
+}
+
+async function enviarCrearUsuario() {
+  errorModal.value = ''
+  guardando.value = true
+
+  try {
+    const payload = {
+      rol: formUsuario.rol,
+      nombres: formUsuario.nombres.trim(),
+      apellidos: formUsuario.apellidos.trim(),
+      correo: formUsuario.correo.trim().toLowerCase(),
+      telefono: formUsuario.telefono.trim(),
+      password: formUsuario.password,
+    }
+
+    if (formUsuario.rol === 'administrador') {
+      payload.cargo = formUsuario.cargo.trim()
+    } else {
+      payload.es_estudiante = Boolean(formUsuario.es_estudiante)
+      if (payload.es_estudiante) {
+        payload.carrera_id = formUsuario.carrera_id
+        payload.carrera = formUsuario.carrera || 'Carrera Univalle'
+        payload.codigo_estudiante = formUsuario.codigo_estudiante.trim()
+        payload.semestre_actual = Number(formUsuario.semestre_actual)
+      }
+    }
+
+    const res = await apiClient.post('/admin/usuarios', payload)
+    cerrarModal()
+    mostrarNotificacion(
+      `Usuario ${res.data.usuario?.nombre_completo || ''} creado con éxito como ${formUsuario.rol.toUpperCase()}.`
+    )
+    await cargarUsuarios()
+  } catch (err) {
+    console.error('Error al crear usuario:', err)
+    if (err.response?.data?.errors) {
+      const errs = err.response.data.errors
+      const primerError = Object.values(errs)[0]
+      errorModal.value = Array.isArray(primerError) ? primerError[0] : primerError
+    } else if (err.response?.data?.error) {
+      errorModal.value = err.response.data.error
+    } else {
+      errorModal.value = 'Ocurrió un error al registrar el usuario. Revisa los datos ingresados.'
+    }
+  } finally {
+    guardando.value = false
+  }
+}
+
+// Utilidad para avatar de iniciales
+function obtenerIniciales(nombre) {
+  if (!nombre) return 'U'
+  const partes = nombre.trim().split(/\s+/)
+  if (partes.length >= 2) {
+    return (partes[0][0] + partes[1][0]).toUpperCase()
+  }
+  return nombre.slice(0, 2).toUpperCase()
+}
+
+onMounted(async () => {
+  await Promise.all([cargarUsuarios(), cargarCarreras()])
+})
+</script>
+
+<template>
+  <div class="admin-usuarios-container">
+    <!-- 1. MÉTRICAS CLAVE SUPERIORES -->
+    <section class="kpi-grid">
+      <!-- Total Personal -->
+      <div class="kpi-card">
+        <div class="kpi-text-block">
+          <span class="kpi-label">Total Personal del Sistema</span>
+          <span class="kpi-value">{{ metricas.total }}</span>
+          <span class="kpi-subtext">Cuentas institucionales activas</span>
+        </div>
+        <div class="kpi-icon-box box-slate">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- Administradores -->
+      <div class="kpi-card">
+        <div class="kpi-text-block">
+          <span class="kpi-label">Administradores</span>
+          <span class="kpi-value text-red">{{ metricas.administradores }}</span>
+          <span class="kpi-subtext sub-red">Control total de módulos</span>
+        </div>
+        <div class="kpi-icon-box box-red">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- Monitores -->
+      <div class="kpi-card">
+        <div class="kpi-text-block">
+          <span class="kpi-label">Monitores de Apoyo</span>
+          <span class="kpi-value text-blue">{{ metricas.monitores }}</span>
+          <span class="kpi-subtext sub-blue">Gestión operativa de cursos</span>
+        </div>
+        <div class="kpi-icon-box box-blue">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+            <path d="M6 12v5c3 3 9 3 12 0v-5" />
+          </svg>
+        </div>
+      </div>
+
+      <!-- Monitores Estudiantes -->
+      <div class="kpi-card">
+        <div class="kpi-text-block">
+          <span class="kpi-label">Monitores Estudiantes</span>
+          <span class="kpi-value text-amber">{{ metricas.monitores_estudiantes }}</span>
+          <span class="kpi-subtext sub-amber">Estudiantes regulares activos</span>
+        </div>
+        <div class="kpi-icon-box box-amber">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
+            <path d="M6 6h10M6 10h10" />
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. BARRA DE HERRAMIENTAS Y CONTROL -->
+    <section class="toolbar-box">
+      <div class="toolbar-header-row">
+        <div>
+          <h2 class="section-title">Directorio de Administradores y Monitores</h2>
+          <p class="section-description">
+            Gestiona el personal con acceso a funciones operativas y directivas (excluye aspirantes).
+          </p>
+        </div>
+
+        <button type="button" class="btn-primary-create" @click="abrirModalCrear" id="btn-nuevo-usuario">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          <span>Crear nuevo usuario</span>
+        </button>
+      </div>
+
+      <!-- Fila de Filtros y Búsqueda -->
+      <div class="filters-action-row">
+        <!-- Buscador en tiempo real -->
+        <div class="search-input-wrapper">
+          <svg class="search-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            type="text"
+            v-model="busqueda"
+            class="search-input-field"
+            placeholder="Buscar por nombre, apellido, correo o código..."
+            @input="cargarUsuarios"
+          />
+          <button
+            v-if="busqueda"
+            type="button"
+            class="btn-clear-search"
+            @click="busqueda = ''; cargarUsuarios()"
+            title="Limpiar búsqueda"
+          >
+            ✕
+          </button>
+        </div>
+
+        <!-- Píldoras de Filtro por Rol -->
+        <div class="filter-pills-bar">
+          <button
+            type="button"
+            class="filter-pill-button"
+            :class="{ active: filtroRol === 'all' }"
+            @click="cambiarFiltroRol('all')"
+          >
+            <span>Todos</span>
+            <span class="counter-badge">{{ metricas.total }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="filter-pill-button"
+            :class="{ active: filtroRol === 'administrador' }"
+            @click="cambiarFiltroRol('administrador')"
+          >
+            <span>Administradores</span>
+            <span class="counter-badge">{{ metricas.administradores }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="filter-pill-button"
+            :class="{ active: filtroRol === 'monitor' }"
+            @click="cambiarFiltroRol('monitor')"
+          >
+            <span>Monitores</span>
+            <span class="counter-badge">{{ metricas.monitores }}</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. TABLA DE USUARIOS (Con table-layout: fixed estricto para evitar desalineación) -->
+    <div class="table-card-wrapper">
+      <table class="users-data-table">
+        <colgroup>
+          <col class="col-user" />
+          <col class="col-role" />
+          <col class="col-contact" />
+          <col class="col-academic" />
+          <col class="col-status" />
+        </colgroup>
+
+        <thead>
+          <tr>
+            <th class="th-cell">Usuario / Personal</th>
+            <th class="th-cell">Rol Asignado</th>
+            <th class="th-cell">Contacto Institucional</th>
+            <th class="th-cell">Cargo / Perfil Académico</th>
+            <th class="th-cell text-right">Estado</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <!-- Estado cargando -->
+          <tr v-if="cargando">
+            <td colspan="5" class="empty-state-cell">
+              <div class="loading-state-box">
+                <svg class="spinner-svg spinning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="12" y1="2" x2="12" y2="6" />
+                  <line x1="12" y1="18" x2="12" y2="22" />
+                  <line x1="4.93" y1="4.93" x2="7.76" y2="7.76" />
+                  <line x1="16.24" y1="16.24" x2="19.07" y2="19.07" />
+                  <line x1="2" y1="12" x2="6" y2="12" />
+                  <line x1="18" y1="12" x2="22" y2="12" />
+                  <line x1="4.93" y1="19.07" x2="7.76" y2="16.24" />
+                  <line x1="16.24" y1="7.76" x2="19.07" y2="4.93" />
+                </svg>
+                <span>Cargando directorio de usuarios...</span>
+              </div>
+            </td>
+          </tr>
+
+          <!-- Estado error -->
+          <tr v-else-if="errorCarga">
+            <td colspan="5" class="empty-state-cell text-error">
+              <span>{{ errorCarga }}</span>
+              <button type="button" class="btn-retry" @click="cargarUsuarios">Reintentar</button>
+            </td>
+          </tr>
+
+          <!-- Estado vacío -->
+          <tr v-else-if="usuariosFiltrados.length === 0">
+            <td colspan="5" class="empty-state-cell">
+              <div class="empty-box">
+                <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <span class="empty-title">No se encontraron usuarios</span>
+                <span class="empty-desc">Intenta ajustar los términos de búsqueda o cambiar el filtro de rol.</span>
+              </div>
+            </td>
+          </tr>
+
+          <!-- Filas de Usuarios -->
+          <tr v-else v-for="u in usuariosFiltrados" :key="u.usuario_id" class="table-row">
+            <!-- 1. Usuario / Personal -->
+            <td class="td-cell">
+              <div class="user-identity-cell">
+                <div
+                  class="avatar-circle-sm"
+                  :class="u.rol === 'administrador' ? 'avatar-admin' : 'avatar-monitor'"
+                >
+                  {{ obtenerIniciales(u.nombre_completo) }}
+                </div>
+                <div class="user-name-meta">
+                  <span class="user-name-text">{{ u.nombre_completo }}</span>
+                  <span class="user-email-text">{{ u.correo }}</span>
+                </div>
+              </div>
+            </td>
+
+            <!-- 2. Rol Asignado -->
+            <td class="td-cell">
+              <span
+                class="role-chip"
+                :class="u.rol === 'administrador' ? 'role-chip-admin' : 'role-chip-monitor'"
+              >
+                <svg v-if="u.rol === 'administrador'" class="chip-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                <svg v-else class="chip-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                  <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                  <path d="M6 12v5c3 3 9 3 12 0v-5" />
+                </svg>
+                <span>{{ u.rol === 'administrador' ? 'ADMINISTRADOR' : 'MONITOR' }}</span>
+              </span>
+            </td>
+
+            <!-- 3. Contacto Institucional -->
+            <td class="td-cell">
+              <div class="contact-meta">
+                <span class="contact-email">{{ u.correo }}</span>
+                <span class="contact-phone">Tel: {{ u.telefono || 'Sin registrar' }}</span>
+              </div>
+            </td>
+
+            <!-- 4. Cargo / Perfil Académico (Con Badge de Ancho Fijo para mantener alineación) -->
+            <td class="td-cell">
+              <div class="academic-info-cell">
+                <div class="academic-header-line">
+                  <!-- Tag de tamaño y posición FIJA -->
+                  <span v-if="u.es_estudiante" class="fixed-status-tag tag-student">Estudiante</span>
+                  <span v-else-if="u.rol === 'administrador'" class="fixed-status-tag tag-official">Funcionario</span>
+                  <span v-else class="fixed-status-tag tag-external">Apoyo Ext.</span>
+
+                  <!-- Cargo o Carrera truncada limpiamente -->
+                  <span
+                    class="academic-primary-title"
+                    :title="u.cargo || u.carrera || 'Personal Institucional'"
+                  >
+                    {{ u.cargo || u.carrera || 'Personal Institucional' }}
+                  </span>
+                </div>
+
+                <div class="academic-subtext">
+                  <template v-if="u.es_estudiante">
+                    Cód: {{ u.codigo_estudiante || 'N/A' }} • Semestre {{ u.semestre_actual || 'N/A' }}
+                  </template>
+                  <template v-else-if="u.rol === 'administrador'">
+                    Responsable de Gestión
+                  </template>
+                  <template v-else>
+                    Monitor de Apoyo Logístico
+                  </template>
+                </div>
+              </div>
+            </td>
+
+            <!-- 5. Estado -->
+            <td class="td-cell text-right">
+              <span class="status-chip chip-active">Activo</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 4. MODAL CREAR USUARIO (Administrador o Monitor) -->
+    <transition name="modal-fade">
+      <div v-if="modalAbierto" class="modal-backdrop-layer" @click.self="cerrarModal">
+        <div class="modal-card-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+          
+          <!-- Encabezado del Modal -->
+          <div class="modal-card-header">
+            <div class="modal-title-row">
+              <div class="modal-header-icon-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                  <circle cx="9" cy="7" r="4" />
+                  <line x1="19" y1="8" x2="19" y2="14" />
+                  <line x1="22" y1="11" x2="16" y2="11" />
+                </svg>
+              </div>
+              <div>
+                <h3 id="modal-title" class="modal-heading">Registrar nuevo usuario</h3>
+                <p class="modal-subheading">
+                  Crea una cuenta institucional para administrador o monitor de apoyo.
+                </p>
+              </div>
+            </div>
+
+            <button type="button" class="btn-modal-close" @click="cerrarModal" title="Cerrar ventana">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- Formulario -->
+          <form @submit.prevent="enviarCrearUsuario" class="modal-body-form">
+            <!-- Alerta de Error en Modal -->
+            <div v-if="errorModal" class="modal-error-alert">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="8" x2="12" y2="12" />
+                <line x1="12" y1="16" x2="12.01" y2="16" />
+              </svg>
+              <span>{{ errorModal }}</span>
+            </div>
+
+            <!-- Paso 1: Selector de Rol (Tarjetas) -->
+            <div class="form-section-block">
+              <span class="form-step-tag">1. Tipo de Usuario <span class="req">*</span></span>
+              <div class="role-cards-grid">
+                <!-- Tarjeta Administrador -->
+                <div
+                  class="role-card-option"
+                  :class="{ selected: formUsuario.rol === 'administrador' }"
+                  @click="formUsuario.rol = 'administrador'"
+                >
+                  <div class="role-radio-circle">
+                    <span v-if="formUsuario.rol === 'administrador'" class="radio-dot"></span>
+                  </div>
+                  <div class="role-card-content">
+                    <span class="role-title">Administrador</span>
+                    <p class="role-description">
+                      Acceso total a programas, inscripciones, reportes y configuración institucional.
+                    </p>
+                  </div>
+                </div>
+
+                <!-- Tarjeta Monitor -->
+                <div
+                  class="role-card-option"
+                  :class="{ selected: formUsuario.rol === 'monitor' }"
+                  @click="formUsuario.rol = 'monitor'"
+                >
+                  <div class="role-radio-circle">
+                    <span v-if="formUsuario.rol === 'monitor'" class="radio-dot"></span>
+                  </div>
+                  <div class="role-card-content">
+                    <span class="role-title">Monitor</span>
+                    <p class="role-description">
+                      Apoyo operativo, control de asistencia y seguimiento de cursos asignados.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Paso 2: Información Personal (Sin nombre_usuario, login exclusivo por correo/password) -->
+            <div class="form-section-block">
+              <span class="form-step-tag">2. Información Personal y Credenciales</span>
+
+              <div class="form-fields-grid-2">
+                <div class="field-item">
+                  <label class="field-label">Nombres <span class="req">*</span></label>
+                  <input
+                    type="text"
+                    v-model="formUsuario.nombres"
+                    class="field-text-input"
+                    placeholder="Ej: Carlos Andrés"
+                    required
+                  />
+                </div>
+
+                <div class="field-item">
+                  <label class="field-label">Apellidos <span class="req">*</span></label>
+                  <input
+                    type="text"
+                    v-model="formUsuario.apellidos"
+                    class="field-text-input"
+                    placeholder="Ej: Reyes López"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div class="form-fields-grid-2">
+                <div class="field-item">
+                  <label class="field-label">Correo Electrónico Institucional <span class="req">*</span></label>
+                  <input
+                    type="email"
+                    v-model="formUsuario.correo"
+                    class="field-text-input"
+                    placeholder="ejemplo@correounivalle.edu.co"
+                    required
+                  />
+                </div>
+
+                <!-- Campo numérico estricto para teléfono -->
+                <div class="field-item">
+                  <label class="field-label">Número de Teléfono / Celular <span class="req">*</span></label>
+                  <input
+                    type="tel"
+                    inputmode="numeric"
+                    :value="formUsuario.telefono"
+                    @input="filtrarSoloNumeros('telefono', $event)"
+                    class="field-text-input"
+                    placeholder="Ej: 3157891234 (Solo números)"
+                    maxlength="15"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div class="field-item">
+                <label class="field-label">Contraseña Temporal <span class="req">*</span></label>
+                <input
+                  type="password"
+                  v-model="formUsuario.password"
+                  class="field-text-input"
+                  placeholder="Mínimo 8 caracteres"
+                  required
+                />
+              </div>
+            </div>
+
+            <!-- Paso 3: Datos Específicos según Rol -->
+            <!-- CASO A: Administrador -->
+            <div v-if="formUsuario.rol === 'administrador'" class="role-specific-card">
+              <div class="specific-title-row">
+                <svg class="specific-icon icon-red" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                <span class="specific-title">Datos del Cargo Administrativo</span>
+              </div>
+
+              <div class="field-item">
+                <label class="field-label">Cargo Institucional <span class="req">*</span></label>
+                <input
+                  type="text"
+                  v-model="formUsuario.cargo"
+                  class="field-text-input"
+                  placeholder="Ej: Coordinador de Educación Continua Palmira"
+                  :required="formUsuario.rol === 'administrador'"
+                />
+              </div>
+            </div>
+
+            <!-- CASO B: Monitor -->
+            <div v-else class="role-specific-card">
+              <div class="specific-title-row">
+                <svg class="specific-icon icon-blue" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                  <path d="M6 12v5c3 3 9 3 12 0v-5" />
+                </svg>
+                <span class="specific-title">Perfil Operativo de Monitor</span>
+              </div>
+
+              <!-- Switch: ¿Es Estudiante Activo? -->
+              <div class="student-switch-box">
+                <div>
+                  <span class="switch-title">¿Es estudiante activo de la Universidad del Valle?</span>
+                  <p class="switch-subtitle">
+                    Indica si el monitor es estudiante matriculado en algún programa de la sede.
+                  </p>
+                </div>
+                <label class="custom-switch-label">
+                  <input type="checkbox" v-model="formUsuario.es_estudiante" />
+                  <span class="switch-slider"></span>
+                </label>
+              </div>
+
+              <!-- Campos Académicos Condicionales -->
+              <transition name="slide-fade">
+                <div v-if="formUsuario.es_estudiante" class="student-academic-fields">
+                  <!-- Selector de Carrera (Borde e iluminación en rojo Univalle) -->
+                  <div class="field-item">
+                    <label class="field-label">Programa Académico / Carrera <span class="req">*</span></label>
+                    <select
+                      v-model="formUsuario.carrera_id"
+                      class="field-select-input"
+                      @change="alCambiarCarrera"
+                      :required="formUsuario.es_estudiante"
+                    >
+                      <option :value="null" disabled>Selecciona el programa académico...</option>
+                      <option
+                        v-for="c in carreras"
+                        :key="c.carrera_id"
+                        :value="c.carrera_id"
+                      >
+                        {{ c.codigo ? c.codigo + ' - ' : '' }}{{ c.nombre }}
+                      </option>
+                    </select>
+                  </div>
+
+                  <div class="form-fields-grid-2">
+                    <!-- Código numérico estricto -->
+                    <div class="field-item">
+                      <label class="field-label">Código de Estudiante <span class="req">*</span></label>
+                      <input
+                        type="text"
+                        inputmode="numeric"
+                        :value="formUsuario.codigo_estudiante"
+                        @input="filtrarSoloNumeros('codigo_estudiante', $event)"
+                        class="field-text-input"
+                        placeholder="Ej: 202124589 (Solo números)"
+                        maxlength="15"
+                        :required="formUsuario.es_estudiante"
+                      />
+                    </div>
+
+                    <!-- Selector de Semestre (Borde e iluminación en rojo Univalle) -->
+                    <div class="field-item">
+                      <label class="field-label">Semestre Actual <span class="req">*</span></label>
+                      <select
+                        v-model="formUsuario.semestre_actual"
+                        class="field-select-input"
+                        :required="formUsuario.es_estudiante"
+                      >
+                        <option v-for="s in 10" :key="s" :value="s">
+                          {{ s }}° Semestre
+                        </option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </transition>
+            </div>
+
+            <!-- Botones del Modal -->
+            <div class="modal-card-footer">
+              <button
+                type="button"
+                class="btn-modal-cancel"
+                @click="cerrarModal"
+                :disabled="guardando"
+              >
+                Cancelar
+              </button>
+
+              <button
+                type="submit"
+                class="btn-modal-submit"
+                :disabled="guardando"
+              >
+                <svg v-if="guardando" class="spinner-svg-inline spinning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <line x1="12" y1="2" x2="12" y2="6" />
+                  <line x1="12" y1="18" x2="12" y2="22" />
+                  <line x1="4.93" y1="4.93" x2="7.76" y2="7.76" />
+                  <line x1="16.24" y1="16.24" x2="19.07" y2="19.07" />
+                  <line x1="2" y1="12" x2="6" y2="12" />
+                  <line x1="18" y1="12" x2="22" y2="12" />
+                </svg>
+                <span>{{ guardando ? 'Guardando usuario...' : 'Guardar y crear usuario' }}</span>
+              </button>
+            </div>
+          </form>
+
+        </div>
+      </div>
+    </transition>
+
+    <!-- 5. TOAST NOTIFICACIÓN -->
+    <transition name="toast-slide">
+      <div v-if="toast.visible" class="toast-floating-alert" :class="toast.tipo">
+        <svg class="toast-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+          <polyline points="22 4 12 14.01 9 11.01" />
+        </svg>
+        <span class="toast-text">{{ toast.mensaje }}</span>
+      </div>
+    </transition>
+  </div>
+</template>
+
+<style scoped>
+/* ==========================================================================
+   PALETA INSTITUCIONAL UNIVERSIDAD DEL VALLE
+   ========================================================================== */
+.admin-usuarios-container {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+}
+
+/* 1. MÉTRICAS (KPIs) */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+}
+
+.kpi-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-shadow: 0 1px 3px rgba(11, 28, 48, 0.04);
+}
+
+.kpi-text-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kpi-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.kpi-value {
+  font-size: 28px;
+  font-weight: 800;
+  color: #0b1c30;
+  line-height: 1.1;
+  letter-spacing: -0.5px;
+}
+
+.kpi-subtext {
+  font-size: 11px;
+  font-weight: 600;
+  color: #10b981;
+}
+
+.text-red { color: #c20e1a; }
+.sub-red { color: #c20e1a; }
+.text-blue { color: #1e40af; }
+.sub-blue { color: #2563eb; }
+.text-amber { color: #b45309; }
+.sub-amber { color: #d97706; }
+
+.kpi-icon-box {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.kpi-icon-box svg {
+  width: 22px;
+  height: 22px;
+}
+
+.box-slate { background: #f1f5f9; color: #0b1c30; }
+.box-red { background: #fff1f2; color: #c20e1a; border: 1px solid #fecdd3; }
+.box-blue { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+.box-amber { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+
+/* 2. BARRA DE HERRAMIENTAS Y CONTROL */
+.toolbar-box {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px 14px 0 0;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.toolbar-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.section-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #0b1c30;
+  letter-spacing: -0.2px;
+}
+
+.section-description {
+  font-size: 13px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.btn-primary-create {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #c20e1a;
+  color: #ffffff;
+  padding: 10px 18px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(194, 14, 26, 0.22);
+  transition: all 0.18s ease;
+}
+
+.btn-primary-create:hover {
+  background: #9b1d1c;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(194, 14, 26, 0.32);
+}
+
+.btn-primary-create svg {
+  width: 17px;
+  height: 17px;
+}
+
+.filters-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.search-input-wrapper {
+  position: relative;
+  flex: 1;
+  max-width: 440px;
+}
+
+.search-svg {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.search-input-field {
+  width: 100%;
+  padding: 10px 38px 10px 40px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  font-size: 13px;
+  color: #0b1c30;
+  outline: none;
+  background: #ffffff;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.search-input-field:hover {
+  border-color: #c20e1a;
+}
+
+.search-input-field:focus {
+  border-color: #c20e1a;
+  box-shadow: 0 0 0 3px rgba(194, 14, 26, 0.12);
+}
+
+.btn-clear-search {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 14px;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.btn-clear-search:hover {
+  color: #0b1c30;
+}
+
+.filter-pills-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #f1f5f9;
+  padding: 4px;
+  border-radius: 10px;
+}
+
+.filter-pill-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.filter-pill-button:hover {
+  color: #0b1c30;
+}
+
+.filter-pill-button.active {
+  background: #ffffff;
+  color: #0b1c30;
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(11, 28, 48, 0.08);
+}
+
+.counter-badge {
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 10px;
+}
+
+.filter-pill-button.active .counter-badge {
+  background: #fff1f2;
+  color: #c20e1a;
+  font-weight: 800;
+}
+
+/* 3. TABLA DE USUARIOS (table-layout: fixed ESTRICTO) */
+.table-card-wrapper {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-top: none;
+  border-radius: 0 0 14px 14px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(11, 28, 48, 0.03);
+}
+
+.users-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed; /* OBLIGATORIO: previene toda desalineación */
+}
+
+/* Anchos fijos por columna para sumar exactamente 100% */
+.col-user { width: 26%; }
+.col-role { width: 15%; }
+.col-contact { width: 23%; }
+.col-academic { width: 24%; }
+.col-status { width: 12%; }
+
+.th-cell {
+  background: #f8fafc;
+  padding: 14px 20px;
+  font-size: 11px;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: #64748b;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+}
+
+.td-cell {
+  padding: 16px 20px;
+  font-size: 13px;
+  color: #1e293b;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+  overflow: hidden;
+}
+
+.table-row:last-child .td-cell {
+  border-bottom: none;
+}
+
+.table-row:hover .td-cell {
+  background: #fbfdfe;
+}
+
+/* Celda de Usuario */
+.user-identity-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.avatar-circle-sm {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.avatar-admin {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
+.avatar-monitor {
+  background: #dbeafe;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
+}
+
+.user-name-meta {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.user-name-text {
+  font-weight: 700;
+  color: #0b1c30;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.user-email-text {
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Celda de Rol */
+.role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.chip-icon {
+  width: 13px;
+  height: 13px;
+}
+
+.role-chip-admin {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
+.role-chip-monitor {
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
+}
+
+/* Celda de Contacto */
+.contact-meta {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.contact-email {
+  font-weight: 600;
+  color: #0b1c30;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.contact-phone {
+  font-size: 11px;
+  color: #64748b;
+}
+
+/* Celda de Cargo / Perfil Académico con Tag de Ancho Fijo */
+.academic-info-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow: hidden;
+}
+
+.academic-header-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+}
+
+/* TAG DE ANCHO Y POSICIÓN FIJA (No cambia su disposición por el texto) */
+.fixed-status-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 82px;
+  height: 20px;
+  flex-shrink: 0;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+
+.tag-student {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.tag-official {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
+.tag-external {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.academic-primary-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0b1c30;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+
+.academic-subtext {
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Celda de Estado */
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.chip-active {
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+
+.text-right {
+  text-align: right;
+}
+
+/* Estados de carga y vacío */
+.empty-state-cell {
+  padding: 48px 24px;
+  text-align: center;
+}
+
+.loading-state-box,
+.empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #64748b;
+}
+
+.spinner-svg {
+  width: 28px;
+  height: 28px;
+  color: #c20e1a;
+}
+
+.empty-icon {
+  width: 42px;
+  height: 42px;
+  color: #94a3b8;
+}
+
+.empty-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0b1c30;
+}
+
+.empty-desc {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.text-error {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+.btn-retry {
+  margin-top: 8px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* 4. MODAL CREAR USUARIO */
+.modal-backdrop-layer {
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 28, 48, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 20px;
+}
+
+.modal-card-dialog {
+  background: #ffffff;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 660px;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: 0 25px 50px -12px rgba(11, 28, 48, 0.35);
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-card-header {
+  padding: 22px 26px;
+  border-bottom: 1px solid #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  background: #ffffff;
+  z-index: 5;
+}
+
+.modal-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.modal-header-icon-box {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: #fff1f2;
+  color: #c20e1a;
+  border: 1px solid #fecdd3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-header-icon-box svg {
+  width: 20px;
+  height: 20px;
+}
+
+.modal-heading {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0b1c30;
+}
+
+.modal-subheading {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.btn-modal-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #64748b;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-modal-close:hover {
+  background: #fee2e2;
+  color: #c20e1a;
+  border-color: #fecdd3;
+}
+
+.btn-modal-close svg {
+  width: 16px;
+  height: 16px;
+}
+
+.modal-body-form {
+  padding: 24px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.modal-error-alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.modal-error-alert svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.form-section-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.form-step-tag {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #64748b;
+}
+
+/* Tarjetas de Rol */
+.role-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.role-card-option {
+  border: 2px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: #ffffff;
+  transition: all 0.18s ease;
+}
+
+.role-card-option:hover {
+  border-color: #c20e1a;
+  background: #fffafa;
+}
+
+.role-card-option.selected {
+  border-color: #c20e1a;
+  background: #fff8f8;
+  box-shadow: 0 3px 10px rgba(194, 14, 26, 0.08);
+}
+
+.role-radio-circle {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.role-card-option.selected .role-radio-circle {
+  border-color: #c20e1a;
+}
+
+.radio-dot {
+  width: 8px;
+  height: 8px;
+  background: #c20e1a;
+  border-radius: 50%;
+}
+
+.role-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #0b1c30;
+}
+
+.role-description {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+/* Campos de Formulario */
+.form-fields-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.field-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.req {
+  color: #c20e1a;
+}
+
+.field-text-input,
+.field-select-input {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #0b1c30;
+  background: #ffffff;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+/* SELECTORES E INPUTS: SUBRAYADO Y FOCO EN ROJO UNIVALLE (NUNCA AZUL) */
+.field-text-input:hover,
+.field-select-input:hover {
+  border-color: #c20e1a !important;
+}
+
+.field-text-input:focus,
+.field-select-input:focus {
+  border-color: #c20e1a !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(194, 14, 26, 0.14) !important;
+}
+
+/* Contenedor específico según rol */
+.role-specific-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.specific-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.specific-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.icon-red { color: #c20e1a; }
+.icon-blue { color: #1e40af; }
+
+.specific-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0b1c30;
+}
+
+/* Switch Estudiante */
+.student-switch-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  gap: 16px;
+}
+
+.switch-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0b1c30;
+  display: block;
+}
+
+.switch-subtitle {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 1px;
+}
+
+.custom-switch-label {
+  position: relative;
+  display: inline-block;
+  width: 42px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.custom-switch-label input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.switch-slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background-color: #cbd5e1;
+  transition: 0.25s;
+  border-radius: 22px;
+}
+
+.switch-slider:before {
+  position: absolute;
+  content: "";
+  height: 16px;
+  width: 16px;
+  left: 3px;
+  bottom: 3px;
+  background-color: white;
+  transition: 0.25s;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.custom-switch-label input:checked + .switch-slider {
+  background-color: #c20e1a;
+}
+
+.custom-switch-label input:checked + .switch-slider:before {
+  transform: translateX(20px);
+}
+
+.student-academic-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Pie del modal */
+.modal-card-footer {
+  padding: 16px 26px;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  background: #fafafa;
+  border-radius: 0 0 16px 16px;
+}
+
+.btn-modal-cancel {
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-modal-cancel:hover:not(:disabled) {
+  background: #f1f5f9;
+  color: #0b1c30;
+}
+
+.btn-modal-submit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 20px;
+  border-radius: 8px;
+  border: none;
+  background: #c20e1a;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(194, 14, 26, 0.2);
+  transition: all 0.15s ease;
+}
+
+.btn-modal-submit:hover:not(:disabled) {
+  background: #9b1d1c;
+}
+
+.btn-modal-submit:disabled,
+.btn-modal-cancel:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* 5. TOAST NOTIFICACIÓN FLOTANTE */
+.toast-floating-alert {
+  position: fixed;
+  bottom: 28px;
+  right: 28px;
+  background: #0b1c30;
+  color: #ffffff;
+  padding: 12px 18px;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  z-index: 2000;
+}
+
+.toast-floating-alert.success .toast-svg {
+  color: #10b981;
+}
+
+.toast-floating-alert.error .toast-svg {
+  color: #ef4444;
+}
+
+.toast-svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+/* Animaciones */
+.spinning {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.spinner-svg-inline {
+  width: 16px;
+  height: 16px;
+}
+
+.modal-fade-enter-active,
+.modal-fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+.modal-fade-enter-from,
+.modal-fade-leave-to {
+  opacity: 0;
+}
+
+.slide-fade-enter-active {
+  transition: all 0.2s ease-out;
+}
+.slide-fade-leave-active {
+  transition: all 0.15s ease-in;
+}
+.slide-fade-enter-from,
+.slide-fade-leave-to {
+  transform: translateY(-6px);
+  opacity: 0;
+}
+
+.toast-slide-enter-active {
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.toast-slide-leave-active {
+  transition: all 0.2s ease-in;
+}
+.toast-slide-enter-from,
+.toast-slide-leave-to {
+  transform: translateY(20px);
+  opacity: 0;
+}
+
+@media (max-width: 1100px) {
+  .kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .kpi-grid {
+    grid-template-columns: 1fr;
+  }
+  .role-cards-grid,
+  .form-fields-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

@@ -162,8 +162,12 @@
       <!-- ENCABEZADO ADMINISTRATIVO SUPERIOR (55:2616) -->
       <header class="admin-topbar">
         <div class="topbar-context">
-          <span class="breadcrumb-tag">ADMINISTRACIÓN / RESUMEN</span>
-          <h1 class="page-title">Panel de control</h1>
+          <span class="breadcrumb-tag">
+            {{ seccionActiva === 'usuarios' ? 'ADMINISTRACIÓN / USUARIOS Y ROLES' : 'ADMINISTRACIÓN / RESUMEN' }}
+          </span>
+          <h1 class="page-title">
+            {{ seccionActiva === 'usuarios' ? 'Gestión de Usuarios y Roles' : 'Panel de control' }}
+          </h1>
         </div>
 
         <div class="topbar-actions">
@@ -344,6 +348,13 @@
 
       <!-- CONTENIDO DEL PANEL ADMINISTRATIVO (55:2634) -->
       <main class="admin-content-body">
+        <!-- VISTA DE USUARIOS Y ROLES -->
+        <template v-if="seccionActiva === 'usuarios'">
+          <AdminUsuariosSection />
+        </template>
+
+        <!-- VISTA DE RESUMEN INSTITUCIONAL (ORIGINAL) -->
+        <template v-else-if="seccionActiva === 'resumen'">
         <!-- 1. RESUMEN INSTITUCIONAL Y FILTROS (55:2635) -->
         <section class="overview-header-row">
           <div class="presentation-block">
@@ -695,6 +706,7 @@
             </div>
           </footer>
         </section>
+        </template>
       </main>
     </div>
   </div>
@@ -704,6 +716,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import AdminUsuariosSection from '../components/admin/AdminUsuariosSection.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()

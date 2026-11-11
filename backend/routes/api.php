@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DocumentoInscripcionController;
 use App\Http\Controllers\Api\OfertaAcademicaController;
 use App\Http\Controllers\Api\RegistroAspiranteController;
+use App\Http\Controllers\Api\UsuarioAdminController;
 use App\Models\CarreraUnivalle;
 use App\Models\Rol;
 use App\Models\TipoAspirante;
@@ -63,3 +64,9 @@ Route::prefix('auth')->group(function () {
 // Subida de Comprobantes a Google Drive
 Route::post('/documentos-inscripcion', [DocumentoInscripcionController::class, 'store']);
 Route::get('/inscripciones/{inscripcionId}/documentos', [DocumentoInscripcionController::class, 'index']);
+
+// Panel de Administración (Gestión de Personal y Cuentas)
+Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
+    Route::get('/usuarios', [UsuarioAdminController::class, 'index']);
+    Route::post('/usuarios', [UsuarioAdminController::class, 'store']);
+});

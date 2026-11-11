@@ -1,0 +1,269 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Administrador;
+use App\Models\CarreraUnivalle;
+use App\Models\Monitor;
+use App\Models\Rol;
+use App\Models\Usuario;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response;
+
+class UsuarioAdminController extends Controller
+{
+    /**
+     * Lista el directorio de usuarios administradores y monitores (excluye aspirantes).
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $adminRoles = ['superadmin', 'coordinador_educacion_continua', 'analista_financiero'];
+        $monitorRoles = ['monitor', 'revisor_documental', 'docente'];
+
+        // Consulta base: usuarios con perfil admin o monitor (nunca aspirantes)
+        $query = Usuario::with(['rol', 'administrador', 'monitor'])
+            ->whereHas('rol', function ($q) {
+                $q->where('nombre', '!=', 'aspirante');
+            });
+
+        // Filtro por tipo de rol
+        $filtroRol = strtolower(trim((string) $request->query('rol', '')));
+        if ($filtroRol === 'administrador') {
+            $query->whereHas('rol', fn($q) => $q->whereIn('nombre', $adminRoles));
+        } elseif ($filtroRol === 'monitor') {
+            $query->whereHas('rol', fn($q) => $q->whereIn('nombre', $monitorRoles));
+        }
+
+        // Filtro de búsqueda por texto
+        $busqueda = trim((string) $request->query('q', ''));
+        if ($busqueda !== '') {
+            $query->where(function ($q) use ($busqueda) {
+                $term = "%{$busqueda}%";
+                $q->where('correo', 'ILIKE', $term)
+                  ->orWhere('nombre_usuario', 'ILIKE', $term)
+                  ->orWhereHas('administrador', function ($qa) use ($term) {
+                      $qa->where('nombres', 'ILIKE', $term)
+                         ->orWhere('apellidos', 'ILIKE', $term)
+                         ->orWhere('cargo', 'ILIKE', $term);
+                  })
+                  ->orWhereHas('monitor', function ($qm) use ($term) {
+                      $qm->where('nombres', 'ILIKE', $term)
+                         ->orWhere('apellidos', 'ILIKE', $term)
+                         ->orWhere('codigo_estudiante', 'ILIKE', $term)
+                         ->orWhere('carrera', 'ILIKE', $term);
+                  });
+            });
+        }
+
+        $usuarios = $query->orderBy('usuario_id', 'desc')->get();
+
+        // Mapeo unificado para la interfaz
+        $data = $usuarios->map(function ($u) use ($adminRoles) {
+            $rolNombre = strtolower($u->rol->nombre ?? '');
+            $esAdmin = in_array($rolNombre, $adminRoles);
+
+            $nombres = '';
+            $apellidos = '';
+            $telefono = '';
+            $cargo = null;
+            $esEstudiante = false;
+            $codigoEstudiante = null;
+            $carrera = null;
+            $semestreActual = null;
+
+            if ($esAdmin && $u->administrador) {
+                $nombres = $u->administrador->nombres;
+                $apellidos = $u->administrador->apellidos;
+                $telefono = $u->administrador->telefono;
+                $cargo = $u->administrador->cargo;
+            } elseif ($u->monitor) {
+                $nombres = $u->monitor->nombres;
+                $apellidos = $u->monitor->apellidos;
+                $telefono = $u->monitor->numero_telefono;
+                $esEstudiante = (bool) $u->monitor->es_estudiante;
+                $codigoEstudiante = $u->monitor->codigo_estudiante;
+                $carrera = $u->monitor->carrera;
+                $semestreActual = $u->monitor->semestre_actual;
+            }
+
+            return [
+                'usuario_id' => $u->usuario_id,
+                'correo' => $u->correo,
+                'nombre_usuario' => $u->nombre_usuario,
+                'rol' => $esAdmin ? 'administrador' : 'monitor',
+                'rol_sistema' => $u->rol->nombre ?? '',
+                'estado_cuenta' => $u->estado_cuenta,
+                'nombres' => $nombres,
+                'apellidos' => $apellidos,
+                'nombre_completo' => trim("{$nombres} {$apellidos}"),
+                'telefono' => $telefono,
+                'cargo' => $cargo,
+                'es_estudiante' => $esEstudiante,
+                'codigo_estudiante' => $codigoEstudiante,
+                'carrera' => $carrera,
+                'semestre_actual' => $semestreActual,
+                'creado_en' => $u->creado_en,
+            ];
+        });
+
+        // Contadores globales para métricas y tabs
+        $todosPersonal = Usuario::whereHas('rol', fn($q) => $q->where('nombre', '!=', 'aspirante'))->with(['rol', 'monitor'])->get();
+        $totalGeneral = $todosPersonal->count();
+        $totalAdmins = $todosPersonal->filter(fn($u) => in_array(strtolower($u->rol->nombre ?? ''), $adminRoles))->count();
+        $totalMonitores = $todosPersonal->filter(fn($u) => in_array(strtolower($u->rol->nombre ?? ''), $monitorRoles))->count();
+        $totalEstudiantes = $todosPersonal->filter(fn($u) => $u->monitor && $u->monitor->es_estudiante)->count();
+
+        return response()->json([
+            'data' => $data,
+            'metricas' => [
+                'total' => $totalGeneral,
+                'administradores' => $totalAdmins,
+                'monitores' => $totalMonitores,
+                'monitores_estudiantes' => $totalEstudiantes,
+            ],
+        ]);
+    }
+
+    /**
+     * Registra un nuevo usuario institucional (Administrador o Monitor).
+     */
+    public function store(Request $request): JsonResponse
+    {
+        // 1. Reglas de validación con restricción estricta de dígitos numéricos
+        $validated = $request->validate([
+            'rol' => 'required|string|in:administrador,monitor',
+            'nombres' => 'required|string|max:100',
+            'apellidos' => 'required|string|max:100',
+            'correo' => 'required|email|max:150|unique:usuarios,correo',
+            'telefono' => 'required|regex:/^[0-9]+$/|max:30',
+            'password' => 'required|string|min:8',
+
+            // Específico Administrador
+            'cargo' => 'required_if:rol,administrador|nullable|string|max:150',
+
+            // Específico Monitor
+            'es_estudiante' => 'required_if:rol,monitor|nullable|boolean',
+            'carrera_id' => 'nullable|integer|exists:tbl_carreras_univalle,carrera_id',
+            'carrera' => 'nullable|string|max:150',
+            'codigo_estudiante' => [
+                'nullable',
+                'required_if:es_estudiante,true',
+                'regex:/^[0-9]+$/',
+                'max:30',
+            ],
+            'semestre_actual' => 'nullable|required_if:es_estudiante,true|integer|min:1|max:10',
+        ]);
+
+        $tipoRol = strtolower($validated['rol']);
+
+        // 2. Transacción atómica
+        return DB::transaction(function () use ($validated, $tipoRol) {
+            // Resolver rol en tbl_roles
+            $rolModel = match ($tipoRol) {
+                'administrador' => Rol::where('nombre', 'superadmin')->orWhere('nombre', 'coordinador_educacion_continua')->first(),
+                'monitor' => Rol::where('nombre', 'monitor')->first(),
+            };
+
+            if (!$rolModel) {
+                return response()->json([
+                    'error' => "El rol [{$tipoRol}] no está configurado en el sistema.",
+                ], Response::HTTP_INTERNAL_SERVER_ERROR);
+            }
+
+            // Generar nombre_usuario único a partir del correo
+            $correoPrefix = explode('@', strtolower(trim($validated['correo'])))[0];
+            $baseUsername = Str::slug($correoPrefix, '.');
+            $username = $baseUsername;
+            $counter = 1;
+            while (Usuario::where('nombre_usuario', $username)->exists()) {
+                $username = "{$baseUsername}.{$counter}";
+                $counter++;
+            }
+
+            // Crear Usuario principal
+            $usuario = Usuario::create([
+                'rol_id' => $rolModel->rol_id,
+                'nombre_usuario' => $username,
+                'correo' => strtolower(trim($validated['correo'])),
+                'password_hash' => Hash::make($validated['password']),
+                'estado_cuenta' => 'activo',
+                'creado_en' => now(),
+            ]);
+
+            // Crear registro en tabla específica
+            if ($tipoRol === 'administrador') {
+                $admin = Administrador::create([
+                    'usuario_id' => $usuario->usuario_id,
+                    'nombres' => trim($validated['nombres']),
+                    'apellidos' => trim($validated['apellidos']),
+                    'telefono' => trim($validated['telefono']),
+                    'cargo' => trim($validated['cargo'] ?? 'Administrador del Sistema'),
+                    'creado_en' => now(),
+                ]);
+
+                $respuestaData = [
+                    'usuario_id' => $usuario->usuario_id,
+                    'correo' => $usuario->correo,
+                    'nombre_usuario' => $usuario->nombre_usuario,
+                    'rol' => 'administrador',
+                    'estado_cuenta' => $usuario->estado_cuenta,
+                    'nombres' => $admin->nombres,
+                    'apellidos' => $admin->apellidos,
+                    'nombre_completo' => "{$admin->nombres} {$admin->apellidos}",
+                    'telefono' => $admin->telefono,
+                    'cargo' => $admin->cargo,
+                    'es_estudiante' => false,
+                    'creado_en' => $admin->creado_en,
+                ];
+            } else {
+                $esEstudiante = filter_var($validated['es_estudiante'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+                $nombreCarrera = $validated['carrera'] ?? null;
+                if (!empty($validated['carrera_id']) && empty($nombreCarrera)) {
+                    $carreraObj = CarreraUnivalle::find($validated['carrera_id']);
+                    $nombreCarrera = $carreraObj?->nombre;
+                }
+
+                $monitor = Monitor::create([
+                    'usuario_id' => $usuario->usuario_id,
+                    'nombres' => trim($validated['nombres']),
+                    'apellidos' => trim($validated['apellidos']),
+                    'es_estudiante' => $esEstudiante,
+                    'codigo_estudiante' => $esEstudiante ? trim($validated['codigo_estudiante'] ?? '') : null,
+                    'carrera_id' => $esEstudiante ? ($validated['carrera_id'] ?? null) : null,
+                    'carrera' => $esEstudiante ? $nombreCarrera : null,
+                    'numero_telefono' => trim($validated['telefono']),
+                    'semestre_actual' => $esEstudiante ? (int) ($validated['semestre_actual'] ?? 1) : null,
+                    'creado_en' => now(),
+                ]);
+
+                $respuestaData = [
+                    'usuario_id' => $usuario->usuario_id,
+                    'correo' => $usuario->correo,
+                    'nombre_usuario' => $usuario->nombre_usuario,
+                    'rol' => 'monitor',
+                    'estado_cuenta' => $usuario->estado_cuenta,
+                    'nombres' => $monitor->nombres,
+                    'apellidos' => $monitor->apellidos,
+                    'nombre_completo' => "{$monitor->nombres} {$monitor->apellidos}",
+                    'telefono' => $monitor->numero_telefono,
+                    'es_estudiante' => $monitor->es_estudiante,
+                    'codigo_estudiante' => $monitor->codigo_estudiante,
+                    'carrera' => $monitor->carrera,
+                    'semestre_actual' => $monitor->semestre_actual,
+                    'creado_en' => $monitor->creado_en,
+                ];
+            }
+
+            return response()->json([
+                'mensaje' => 'Usuario registrado exitosamente en el sistema.',
+                'usuario' => $respuestaData,
+            ], Response::HTTP_CREATED);
+        });
+    }
+}

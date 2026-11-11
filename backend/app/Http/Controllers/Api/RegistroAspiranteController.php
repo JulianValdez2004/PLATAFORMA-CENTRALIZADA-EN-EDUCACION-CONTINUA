@@ -31,9 +31,9 @@ class RegistroAspiranteController extends Controller
         $validated = $request->validate([
             'correo' => 'required|email|max:150|unique:usuarios,correo',
             'password' => 'required|string|min:8|confirmed',
-            'telefono' => 'required|string|max:30',
+            'telefono' => 'required|regex:/^[0-9]+$/|max:30',
             'tipo_documento_id' => 'required|integer|exists:tbl_tipos_documento_identidad,tipo_documento_id',
-            'numero_documento' => 'required|string|max:50',
+            'numero_documento' => 'required|regex:/^[0-9]+$/|max:50',
             'nombres' => 'required|string|max:100',
             'apellidos' => 'required|string|max:100',
             'fecha_nacimiento' => 'required|date|before:today',
@@ -45,11 +45,11 @@ class RegistroAspiranteController extends Controller
             'carrera_id' => 'nullable|integer|exists:tbl_carreras_univalle,carrera_id',
 
             // Campos condicionales acudiente (si es menor de edad)
-            'acudiente_numero_documento' => 'nullable|string|max:50',
+            'acudiente_numero_documento' => 'nullable|regex:/^[0-9]+$/|max:50',
             'acudiente_nombres' => 'nullable|string|max:100',
             'acudiente_apellidos' => 'nullable|string|max:100',
             'acudiente_correo' => 'nullable|email|max:150',
-            'acudiente_telefono' => 'nullable|string|max:30',
+            'acudiente_telefono' => 'nullable|regex:/^[0-9]+$/|max:30',
 
             // Campos condicionales laborales (si es mayor de edad y egresado/externo)
             'empresa' => 'nullable|string|max:150',
