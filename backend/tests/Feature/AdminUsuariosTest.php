@@ -172,4 +172,89 @@ class AdminUsuariosTest extends TestCase
         $response->assertStatus(422)
             ->assertJsonValidationErrors(['telefono', 'codigo_estudiante']);
     }
+
+    public function test_actualizar_usuario_existente(): void
+    {
+        $this->crearAdminAutenticado();
+        $random = strtolower(Str::random(5));
+
+        // 1. Crear monitor inicial
+        $createRes = $this->postJson('/api/admin/usuarios', [
+            'rol' => 'monitor',
+            'nombres' => 'Original',
+            'apellidos' => 'Apellido',
+            'correo' => "edit.{$random}@correounivalle.edu.co",
+            'telefono' => '3110001122',
+            'password' => 'Monitor2026*',
+            'es_estudiante' => false,
+        ]);
+        $createRes->assertStatus(201);
+        $userId = $createRes->json('usuario.usuario_id');
+
+        // 2. Actualizar datos (convertir a estudiante con nueva info)
+        $updateRes = $this->putJson("/api/admin/usuarios/{$userId}", [
+            'nombres' => 'Actualizado',
+            'apellidos' => 'Modificado',
+            'correo' => "edit.{$random}@correounivalle.edu.co",
+            'telefono' => '3129998877',
+            'es_estudiante' => true,
+            'carrera' => 'Tecnología en Desarrollo de Software',
+            'codigo_estudiante' => '202511223',
+            'semestre_actual' => 4,
+        ]);
+
+        $updateRes->assertStatus(200)
+            ->assertJsonPath('usuario.nombres', 'Actualizado')
+            ->assertJsonPath('usuario.apellidos', 'Modificado')
+            ->assertJsonPath('usuario.es_estudiante', true);
+
+        $this->assertDatabaseHas('tbl_monitores', [
+            'usuario_id' => $userId,
+            'nombres' => 'Actualizado',
+            'codigo_estudiante' => '202511223',
+        ]);
+    }
+
+    public function test_bloquear_y_desbloquear_usuario_toggle_estado(): void
+    {
+        $admin = $this->crearAdminAutenticado();
+        $random = strtolower(Str::random(5));
+
+        // 1. Crear usuario a bloquear
+        $createRes = $this->postJson('/api/admin/usuarios', [
+            'rol' => 'monitor',
+            'nombres' => 'Usuario',
+            'apellidos' => 'Bloqueable',
+            'correo' => "block.{$random}@correounivalle.edu.co",
+            'telefono' => '3119990011',
+            'password' => 'Pass2026*',
+            'es_estudiante' => false,
+        ]);
+        $createRes->assertStatus(201);
+        $userId = $createRes->json('usuario.usuario_id');
+
+        // 2. Intentar bloquear la propia cuenta admin activa -> debe ser 403
+        $selfBlock = $this->patchJson("/api/admin/usuarios/{$admin->usuario_id}/toggle-estado");
+        $selfBlock->assertStatus(403);
+
+        // 3. Bloquear al monitor -> debe pasar a inactivo
+        $blockRes = $this->patchJson("/api/admin/usuarios/{$userId}/toggle-estado");
+        $blockRes->assertStatus(200)
+            ->assertJsonPath('estado_cuenta', 'inactivo');
+
+        $this->assertDatabaseHas('usuarios', [
+            'usuario_id' => $userId,
+            'estado_cuenta' => 'inactivo',
+        ]);
+
+        // 4. Desbloquear al monitor -> debe pasar a activo
+        $unblockRes = $this->patchJson("/api/admin/usuarios/{$userId}/toggle-estado");
+        $unblockRes->assertStatus(200)
+            ->assertJsonPath('estado_cuenta', 'activo');
+
+        $this->assertDatabaseHas('usuarios', [
+            'usuario_id' => $userId,
+            'estado_cuenta' => 'activo',
+        ]);
+    }
 }

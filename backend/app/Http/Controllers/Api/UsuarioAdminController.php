@@ -266,4 +266,146 @@ class UsuarioAdminController extends Controller
             ], Response::HTTP_CREATED);
         });
     }
+
+    /**
+     * Actualiza la información de un usuario institucional existente (Administrador o Monitor).
+     */
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $usuario = Usuario::with(['rol', 'administrador', 'monitor'])
+            ->whereHas('rol', fn($q) => $q->where('nombre', '!=', 'aspirante'))
+            ->find($id);
+
+        if (!$usuario) {
+            return response()->json([
+                'error' => 'Usuario no encontrado o no pertenece al personal administrativo/operativo.',
+            ], Response::HTTP_NOT_FOUND);
+        }
+
+        $adminRoles = ['superadmin', 'coordinador_educacion_continua', 'analista_financiero'];
+        $rolNombre = strtolower($usuario->rol->nombre ?? '');
+        $esAdmin = in_array($rolNombre, $adminRoles);
+
+        $validated = $request->validate([
+            'nombres' => 'required|string|max:100',
+            'apellidos' => 'required|string|max:100',
+            'correo' => "required|email|max:150|unique:usuarios,correo,{$usuario->usuario_id},usuario_id",
+            'telefono' => 'required|regex:/^[0-9]+$/|max:30',
+            'password' => 'nullable|string|min:8',
+
+            // Específico Administrador
+            'cargo' => $esAdmin ? 'required|string|max:150' : 'nullable|string',
+
+            // Específico Monitor
+            'es_estudiante' => !$esAdmin ? 'required|boolean' : 'nullable|boolean',
+            'carrera_id' => 'nullable|integer|exists:tbl_carreras_univalle,carrera_id',
+            'carrera' => 'nullable|string|max:150',
+            'codigo_estudiante' => [
+                'nullable',
+                !$esAdmin && $request->boolean('es_estudiante') ? 'required' : 'nullable',
+                'regex:/^[0-9]+$/',
+                'max:30',
+            ],
+            'semestre_actual' => !$esAdmin && $request->boolean('es_estudiante')
+                ? 'required|integer|min:1|max:10'
+                : 'nullable|integer',
+        ]);
+
+        return DB::transaction(function () use ($usuario, $validated, $esAdmin) {
+            // Actualizar cuenta de usuario base
+            $usuario->correo = strtolower(trim($validated['correo']));
+            if (!empty($validated['password'])) {
+                $usuario->password_hash = Hash::make($validated['password']);
+            }
+            $usuario->save();
+
+            if ($esAdmin && $usuario->administrador) {
+                $usuario->administrador->update([
+                    'nombres' => trim($validated['nombres']),
+                    'apellidos' => trim($validated['apellidos']),
+                    'telefono' => trim($validated['telefono']),
+                    'cargo' => trim($validated['cargo']),
+                ]);
+            } elseif (!$esAdmin && $usuario->monitor) {
+                $esEstudiante = filter_var($validated['es_estudiante'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+                $nombreCarrera = $validated['carrera'] ?? null;
+                if (!empty($validated['carrera_id']) && empty($nombreCarrera)) {
+                    $carreraObj = CarreraUnivalle::find($validated['carrera_id']);
+                    $nombreCarrera = $carreraObj?->nombre;
+                }
+
+                $usuario->monitor->update([
+                    'nombres' => trim($validated['nombres']),
+                    'apellidos' => trim($validated['apellidos']),
+                    'es_estudiante' => $esEstudiante,
+                    'codigo_estudiante' => $esEstudiante ? trim($validated['codigo_estudiante'] ?? '') : null,
+                    'carrera_id' => $esEstudiante ? ($validated['carrera_id'] ?? null) : null,
+                    'carrera' => $esEstudiante ? $nombreCarrera : null,
+                    'numero_telefono' => trim($validated['telefono']),
+                    'semestre_actual' => $esEstudiante ? (int) ($validated['semestre_actual'] ?? 1) : null,
+                ]);
+            }
+
+            return response()->json([
+                'mensaje' => 'Datos de usuario actualizados exitosamente.',
+                'usuario' => [
+                    'usuario_id' => $usuario->usuario_id,
+                    'correo' => $usuario->correo,
+                    'rol' => $esAdmin ? 'administrador' : 'monitor',
+                    'estado_cuenta' => $usuario->estado_cuenta,
+                    'nombres' => trim($validated['nombres']),
+                    'apellidos' => trim($validated['apellidos']),
+                    'nombre_completo' => trim("{$validated['nombres']} {$validated['apellidos']}"),
+                    'telefono' => trim($validated['telefono']),
+                    'cargo' => $esAdmin ? trim($validated['cargo']) : null,
+                    'es_estudiante' => !$esAdmin ? filter_var($validated['es_estudiante'] ?? false, FILTER_VALIDATE_BOOLEAN) : false,
+                ],
+            ]);
+        });
+    }
+
+    /**
+     * Alterna el estado de una cuenta (Activo / Inactivo - Bloqueado).
+     */
+    public function toggleEstado(Request $request, int $id): JsonResponse
+    {
+        $usuario = Usuario::with('rol')
+            ->whereHas('rol', fn($q) => $q->where('nombre', '!=', 'aspirante'))
+            ->find($id);
+
+        if (!$usuario) {
+            return response()->json([
+                'error' => 'Usuario no encontrado.',
+            ], Response::HTTP_NOT_FOUND);
+        }
+
+        // Protección institucional: no bloquear la propia cuenta de administrador en uso
+        if ($request->user() && $request->user()->usuario_id === $usuario->usuario_id) {
+            return response()->json([
+                'error' => 'No puedes bloquear o inactivar tu propia cuenta activa de administrador.',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        $estadoActual = strtolower($usuario->estado_cuenta);
+        $nuevoEstado = $estadoActual === 'activo' ? 'inactivo' : 'activo';
+
+        $usuario->estado_cuenta = $nuevoEstado;
+        $usuario->save();
+
+        // Si se bloquea / inactiva, se revocan todas sus sesiones activas de inmediato
+        if ($nuevoEstado === 'inactivo') {
+            $usuario->tokens()->delete();
+        }
+
+        $mensaje = $nuevoEstado === 'activo'
+            ? "El usuario {$usuario->correo} ha sido activado exitosamente."
+            : "El usuario {$usuario->correo} ha sido bloqueado/inactivado y sus sesiones fueron revocadas.";
+
+        return response()->json([
+            'mensaje' => $mensaje,
+            'usuario_id' => $usuario->usuario_id,
+            'estado_cuenta' => $nuevoEstado,
+        ]);
+    }
 }

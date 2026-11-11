@@ -1,6 +1,9 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import apiClient from '../../services/api'
+import { useAuthStore } from '../../stores/auth'
+
+const authStore = useAuthStore()
 
 // --- ESTADOS REACTIVOS ---
 const usuarios = ref([])
@@ -37,8 +40,10 @@ function mostrarNotificacion(mensaje, tipo = 'success') {
   }, 4000)
 }
 
-// Modal de Creación
+// Modal (Creación y Edición)
 const modalAbierto = ref(false)
+const modalModo = ref('crear') // 'crear' | 'editar'
+const usuarioEditandoId = ref(null)
 const guardando = ref(false)
 const errorModal = ref('')
 
@@ -58,6 +63,13 @@ const formInicial = () => ({
 })
 
 const formUsuario = reactive(formInicial())
+
+// Modal de confirmación para Bloqueo / Activación
+const confirmBloqueo = reactive({
+  visible: false,
+  usuario: null,
+  procesando: false,
+})
 
 // --- CARGA DE DATOS ---
 async function cargarUsuarios() {
@@ -128,13 +140,34 @@ function cambiarFiltroRol(nuevoRol) {
   filtroRol.value = nuevoRol
 }
 
-// --- MANEJO DEL MODAL ---
+// --- MANEJO DEL MODAL DE CREACIÓN / EDICIÓN ---
 function abrirModalCrear() {
+  modalModo.value = 'crear'
+  usuarioEditandoId.value = null
   Object.assign(formUsuario, formInicial())
   if (carreras.value.length > 0) {
     formUsuario.carrera_id = carreras.value[0].carrera_id
     formUsuario.carrera = carreras.value[0].nombre
   }
+  errorModal.value = ''
+  modalAbierto.value = true
+}
+
+function abrirModalEditar(u) {
+  modalModo.value = 'editar'
+  usuarioEditandoId.value = u.usuario_id
+  formUsuario.rol = u.rol
+  formUsuario.nombres = u.nombres || ''
+  formUsuario.apellidos = u.apellidos || ''
+  formUsuario.correo = u.correo || ''
+  formUsuario.telefono = u.telefono || ''
+  formUsuario.password = '' // Opcional en edición
+  formUsuario.cargo = u.cargo || ''
+  formUsuario.es_estudiante = Boolean(u.es_estudiante)
+  formUsuario.carrera_id = u.carrera_id || (carreras.value[0]?.carrera_id || null)
+  formUsuario.carrera = u.carrera || ''
+  formUsuario.codigo_estudiante = u.codigo_estudiante || ''
+  formUsuario.semestre_actual = u.semestre_actual || 1
   errorModal.value = ''
   modalAbierto.value = true
 }
@@ -155,18 +188,23 @@ function filtrarSoloNumeros(campo, e) {
   formUsuario[campo] = limpio
 }
 
-async function enviarCrearUsuario() {
+async function enviarFormulario() {
   errorModal.value = ''
   guardando.value = true
 
   try {
     const payload = {
-      rol: formUsuario.rol,
       nombres: formUsuario.nombres.trim(),
       apellidos: formUsuario.apellidos.trim(),
       correo: formUsuario.correo.trim().toLowerCase(),
       telefono: formUsuario.telefono.trim(),
-      password: formUsuario.password,
+    }
+
+    if (modalModo.value === 'crear') {
+      payload.rol = formUsuario.rol
+      payload.password = formUsuario.password
+    } else if (formUsuario.password && formUsuario.password.trim().length >= 8) {
+      payload.password = formUsuario.password.trim()
     }
 
     if (formUsuario.rol === 'administrador') {
@@ -181,14 +219,23 @@ async function enviarCrearUsuario() {
       }
     }
 
-    const res = await apiClient.post('/admin/usuarios', payload)
-    cerrarModal()
-    mostrarNotificacion(
-      `Usuario ${res.data.usuario?.nombre_completo || ''} creado con éxito como ${formUsuario.rol.toUpperCase()}.`
-    )
+    if (modalModo.value === 'crear') {
+      const res = await apiClient.post('/admin/usuarios', payload)
+      cerrarModal()
+      mostrarNotificacion(
+        `Usuario ${res.data.usuario?.nombre_completo || ''} creado con éxito como ${formUsuario.rol.toUpperCase()}.`
+      )
+    } else {
+      const res = await apiClient.put(`/admin/usuarios/${usuarioEditandoId.value}`, payload)
+      cerrarModal()
+      mostrarNotificacion(
+        `Datos de ${res.data.usuario?.nombre_completo || 'usuario'} actualizados exitosamente.`
+      )
+    }
+
     await cargarUsuarios()
   } catch (err) {
-    console.error('Error al crear usuario:', err)
+    console.error('Error al procesar formulario de usuario:', err)
     if (err.response?.data?.errors) {
       const errs = err.response.data.errors
       const primerError = Object.values(errs)[0]
@@ -196,10 +243,46 @@ async function enviarCrearUsuario() {
     } else if (err.response?.data?.error) {
       errorModal.value = err.response.data.error
     } else {
-      errorModal.value = 'Ocurrió un error al registrar el usuario. Revisa los datos ingresados.'
+      errorModal.value = 'Ocurrió un error al procesar el usuario. Revisa los datos ingresados.'
     }
   } finally {
     guardando.value = false
+  }
+}
+
+// --- MANEJO DE BLOQUEO / ACTIVACIÓN ---
+function solicitarToggleEstado(u) {
+  confirmBloqueo.usuario = u
+  confirmBloqueo.visible = true
+}
+
+function cancelarToggleEstado() {
+  confirmBloqueo.visible = false
+  confirmBloqueo.usuario = null
+}
+
+async function ejecutarToggleEstado() {
+  if (!confirmBloqueo.usuario) return
+  const u = confirmBloqueo.usuario
+  confirmBloqueo.procesando = true
+
+  try {
+    const res = await apiClient.patch(`/admin/usuarios/${u.usuario_id}/toggle-estado`)
+    const nuevoEstado = res.data.estado_cuenta
+    u.estado_cuenta = nuevoEstado
+
+    mostrarNotificacion(
+      res.data.mensaje || `Estado del usuario actualizado a ${nuevoEstado.toUpperCase()}.`,
+      nuevoEstado === 'activo' ? 'success' : 'error'
+    )
+    cancelarToggleEstado()
+  } catch (err) {
+    console.error('Error al cambiar estado del usuario:', err)
+    const msg = err.response?.data?.error || 'No fue posible actualizar el estado del usuario.'
+    mostrarNotificacion(msg, 'error')
+    cancelarToggleEstado()
+  } finally {
+    confirmBloqueo.procesando = false
   }
 }
 
@@ -373,6 +456,7 @@ onMounted(async () => {
           <col class="col-contact" />
           <col class="col-academic" />
           <col class="col-status" />
+          <col class="col-actions" />
         </colgroup>
 
         <thead>
@@ -381,14 +465,15 @@ onMounted(async () => {
             <th class="th-cell">Rol Asignado</th>
             <th class="th-cell">Contacto Institucional</th>
             <th class="th-cell">Cargo / Perfil Académico</th>
-            <th class="th-cell text-right">Estado</th>
+            <th class="th-cell">Estado</th>
+            <th class="th-cell text-right">Acciones</th>
           </tr>
         </thead>
 
         <tbody>
           <!-- Estado cargando -->
           <tr v-if="cargando">
-            <td colspan="5" class="empty-state-cell">
+            <td colspan="6" class="empty-state-cell">
               <div class="loading-state-box">
                 <svg class="spinner-svg spinning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <line x1="12" y1="2" x2="12" y2="6" />
@@ -407,7 +492,7 @@ onMounted(async () => {
 
           <!-- Estado error -->
           <tr v-else-if="errorCarga">
-            <td colspan="5" class="empty-state-cell text-error">
+            <td colspan="6" class="empty-state-cell text-error">
               <span>{{ errorCarga }}</span>
               <button type="button" class="btn-retry" @click="cargarUsuarios">Reintentar</button>
             </td>
@@ -415,7 +500,7 @@ onMounted(async () => {
 
           <!-- Estado vacío -->
           <tr v-else-if="usuariosFiltrados.length === 0">
-            <td colspan="5" class="empty-state-cell">
+            <td colspan="6" class="empty-state-cell">
               <div class="empty-box">
                 <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
                   <circle cx="11" cy="11" r="8" />
@@ -470,7 +555,7 @@ onMounted(async () => {
               </div>
             </td>
 
-            <!-- 4. Cargo / Perfil Académico (Con Badge de Ancho Fijo para mantener alineación) -->
+            <!-- 4. Cargo / Perfil Académico (Con Badge de Ancho Fijo) -->
             <td class="td-cell">
               <div class="academic-info-cell">
                 <div class="academic-header-line">
@@ -503,34 +588,88 @@ onMounted(async () => {
             </td>
 
             <!-- 5. Estado -->
+            <td class="td-cell">
+              <span
+                class="status-chip"
+                :class="u.estado_cuenta === 'activo' ? 'chip-active' : 'chip-blocked'"
+              >
+                {{ u.estado_cuenta === 'activo' ? 'Activo' : 'Bloqueado' }}
+              </span>
+            </td>
+
+            <!-- 6. Acciones (Editar y Bloquear / Desbloquear) -->
             <td class="td-cell text-right">
-              <span class="status-chip chip-active">Activo</span>
+              <div class="table-actions-group">
+                <!-- Botón Editar -->
+                <button
+                  type="button"
+                  class="btn-table-action btn-edit"
+                  @click="abrirModalEditar(u)"
+                  title="Editar datos del usuario"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                  </svg>
+                </button>
+
+                <!-- Botón Bloquear / Desbloquear -->
+                <button
+                  type="button"
+                  class="btn-table-action"
+                  :class="u.estado_cuenta === 'activo' ? 'btn-block' : 'btn-unblock'"
+                  @click="solicitarToggleEstado(u)"
+                  :title="u.estado_cuenta === 'activo' ? 'Bloquear / Inactivar usuario' : 'Desbloquear / Activar usuario'"
+                >
+                  <!-- Ícono si está activo: candado para bloquear -->
+                  <svg v-if="u.estado_cuenta === 'activo'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                  <!-- Ícono si está bloqueado: candado abierto para activar -->
+                  <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                    <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+                  </svg>
+                </button>
+              </div>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
 
-    <!-- 4. MODAL CREAR USUARIO (Administrador o Monitor) -->
+    <!-- 4. MODAL CREAR / EDITAR USUARIO -->
+    <!-- NOTA UX/UI: 
+         - Cierre al hacer DOBLE CLIC en el fondo (@dblclick.self="cerrarModal") para evitar salidas accidentales.
+         - SIN backdrop-filter: blur para mantener el layout visible y no disperso. -->
     <transition name="modal-fade">
-      <div v-if="modalAbierto" class="modal-backdrop-layer" @click.self="cerrarModal">
+      <div
+        v-if="modalAbierto"
+        class="modal-backdrop-layer"
+        @dblclick.self="cerrarModal"
+      >
         <div class="modal-card-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">
           
           <!-- Encabezado del Modal -->
           <div class="modal-card-header">
             <div class="modal-title-row">
               <div class="modal-header-icon-box">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <svg v-if="modalModo === 'crear'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
                   <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
                   <circle cx="9" cy="7" r="4" />
                   <line x1="19" y1="8" x2="19" y2="14" />
                   <line x1="22" y1="11" x2="16" y2="11" />
                 </svg>
+                <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                </svg>
               </div>
               <div>
-                <h3 id="modal-title" class="modal-heading">Registrar nuevo usuario</h3>
+                <h3 id="modal-title" class="modal-heading">
+                  {{ modalModo === 'crear' ? 'Registrar nuevo usuario' : 'Editar información del usuario' }}
+                </h3>
                 <p class="modal-subheading">
-                  Crea una cuenta institucional para administrador o monitor de apoyo.
+                  {{ modalModo === 'crear' ? 'Crea una cuenta institucional para administrador o monitor de apoyo.' : 'Actualiza los datos personales, de contacto y perfil asignado.' }}
                 </p>
               </div>
             </div>
@@ -544,7 +683,7 @@ onMounted(async () => {
           </div>
 
           <!-- Formulario -->
-          <form @submit.prevent="enviarCrearUsuario" class="modal-body-form">
+          <form @submit.prevent="enviarFormulario" class="modal-body-form">
             <!-- Alerta de Error en Modal -->
             <div v-if="errorModal" class="modal-error-alert">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -555,15 +694,18 @@ onMounted(async () => {
               <span>{{ errorModal }}</span>
             </div>
 
-            <!-- Paso 1: Selector de Rol (Tarjetas) -->
+            <!-- Paso 1: Selector de Rol (En edición se muestra bloqueado/informativo) -->
             <div class="form-section-block">
               <span class="form-step-tag">1. Tipo de Usuario <span class="req">*</span></span>
               <div class="role-cards-grid">
                 <!-- Tarjeta Administrador -->
                 <div
                   class="role-card-option"
-                  :class="{ selected: formUsuario.rol === 'administrador' }"
-                  @click="formUsuario.rol = 'administrador'"
+                  :class="{
+                    selected: formUsuario.rol === 'administrador',
+                    disabled: modalModo === 'editar' && formUsuario.rol !== 'administrador',
+                  }"
+                  @click="modalModo === 'crear' ? (formUsuario.rol = 'administrador') : null"
                 >
                   <div class="role-radio-circle">
                     <span v-if="formUsuario.rol === 'administrador'" class="radio-dot"></span>
@@ -579,8 +721,11 @@ onMounted(async () => {
                 <!-- Tarjeta Monitor -->
                 <div
                   class="role-card-option"
-                  :class="{ selected: formUsuario.rol === 'monitor' }"
-                  @click="formUsuario.rol = 'monitor'"
+                  :class="{
+                    selected: formUsuario.rol === 'monitor',
+                    disabled: modalModo === 'editar' && formUsuario.rol !== 'monitor',
+                  }"
+                  @click="modalModo === 'crear' ? (formUsuario.rol = 'monitor') : null"
                 >
                   <div class="role-radio-circle">
                     <span v-if="formUsuario.rol === 'monitor'" class="radio-dot"></span>
@@ -652,13 +797,15 @@ onMounted(async () => {
               </div>
 
               <div class="field-item">
-                <label class="field-label">Contraseña Temporal <span class="req">*</span></label>
+                <label class="field-label">
+                  {{ modalModo === 'crear' ? 'Contraseña Temporal *' : 'Nueva Contraseña (Opcional)' }}
+                </label>
                 <input
                   type="password"
                   v-model="formUsuario.password"
                   class="field-text-input"
-                  placeholder="Mínimo 8 caracteres"
-                  required
+                  :placeholder="modalModo === 'crear' ? 'Mínimo 8 caracteres' : 'Dejar en blanco para conservar la actual'"
+                  :required="modalModo === 'crear'"
                 />
               </div>
             </div>
@@ -768,30 +915,36 @@ onMounted(async () => {
 
             <!-- Botones del Modal -->
             <div class="modal-card-footer">
-              <button
-                type="button"
-                class="btn-modal-cancel"
-                @click="cerrarModal"
-                :disabled="guardando"
-              >
-                Cancelar
-              </button>
+              <span class="modal-hint-text">Doble clic en el fondo para salir sin guardar</span>
 
-              <button
-                type="submit"
-                class="btn-modal-submit"
-                :disabled="guardando"
-              >
-                <svg v-if="guardando" class="spinner-svg-inline spinning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <line x1="12" y1="2" x2="12" y2="6" />
-                  <line x1="12" y1="18" x2="12" y2="22" />
-                  <line x1="4.93" y1="4.93" x2="7.76" y2="7.76" />
-                  <line x1="16.24" y1="16.24" x2="19.07" y2="19.07" />
-                  <line x1="2" y1="12" x2="6" y2="12" />
-                  <line x1="18" y1="12" x2="22" y2="12" />
-                </svg>
-                <span>{{ guardando ? 'Guardando usuario...' : 'Guardar y crear usuario' }}</span>
-              </button>
+              <div class="modal-footer-buttons">
+                <button
+                  type="button"
+                  class="btn-modal-cancel"
+                  @click="cerrarModal"
+                  :disabled="guardando"
+                >
+                  Cancelar
+                </button>
+
+                <button
+                  type="submit"
+                  class="btn-modal-submit"
+                  :disabled="guardando"
+                >
+                  <svg v-if="guardando" class="spinner-svg-inline spinning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="12" y1="2" x2="12" y2="6" />
+                    <line x1="12" y1="18" x2="12" y2="22" />
+                    <line x1="4.93" y1="4.93" x2="7.76" y2="7.76" />
+                    <line x1="16.24" y1="16.24" x2="19.07" y2="19.07" />
+                    <line x1="2" y1="12" x2="6" y2="12" />
+                    <line x1="18" y1="12" x2="22" y2="12" />
+                    <line x1="4.93" y1="19.07" x2="7.76" y2="16.24" />
+                    <line x1="16.24" y1="7.76" x2="19.07" y2="4.93" />
+                  </svg>
+                  <span>{{ guardando ? 'Guardando...' : (modalModo === 'crear' ? 'Guardar y crear usuario' : 'Guardar cambios') }}</span>
+                </button>
+              </div>
             </div>
           </form>
 
@@ -799,7 +952,63 @@ onMounted(async () => {
       </div>
     </transition>
 
-    <!-- 5. TOAST NOTIFICACIÓN -->
+    <!-- 5. MODAL DE CONFIRMACIÓN DE BLOQUEO / ACTIVACIÓN -->
+    <transition name="modal-fade">
+      <div
+        v-if="confirmBloqueo.visible"
+        class="modal-backdrop-layer"
+        @dblclick.self="cancelarToggleEstado"
+      >
+        <div class="confirm-dialog-card" role="alertdialog">
+          <div class="confirm-icon-box" :class="confirmBloqueo.usuario?.estado_cuenta === 'activo' ? 'icon-warn' : 'icon-info'">
+            <svg v-if="confirmBloqueo.usuario?.estado_cuenta === 'activo'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+            </svg>
+          </div>
+
+          <h4 class="confirm-heading">
+            {{ confirmBloqueo.usuario?.estado_cuenta === 'activo' ? '¿Bloquear acceso a este usuario?' : '¿Desbloquear cuenta de usuario?' }}
+          </h4>
+
+          <p class="confirm-text">
+            <template v-if="confirmBloqueo.usuario?.estado_cuenta === 'activo'">
+              El usuario <strong>{{ confirmBloqueo.usuario?.nombre_completo }}</strong> no podrá ingresar al sistema y todas sus sesiones activas se cerrarán inmediatamente.
+            </template>
+            <template v-else>
+              El usuario <strong>{{ confirmBloqueo.usuario?.nombre_completo }}</strong> recuperará el acceso regular a la plataforma institucional.
+            </template>
+          </p>
+
+          <div class="confirm-actions-row">
+            <button
+              type="button"
+              class="btn-modal-cancel"
+              @click="cancelarToggleEstado"
+              :disabled="confirmBloqueo.procesando"
+            >
+              Cancelar
+            </button>
+
+            <button
+              type="button"
+              class="btn-confirm-action"
+              :class="confirmBloqueo.usuario?.estado_cuenta === 'activo' ? 'btn-danger-confirm' : 'btn-success-confirm'"
+              @click="ejecutarToggleEstado"
+              :disabled="confirmBloqueo.procesando"
+            >
+              {{ confirmBloqueo.procesando ? 'Procesando...' : (confirmBloqueo.usuario?.estado_cuenta === 'activo' ? 'Sí, bloquear acceso' : 'Sí, desbloquear') }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </transition>
+
+    <!-- 6. TOAST NOTIFICACIÓN FLOTANTE -->
     <transition name="toast-slide">
       <div v-if="toast.visible" class="toast-floating-alert" :class="toast.tipo">
         <svg class="toast-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -814,7 +1023,7 @@ onMounted(async () => {
 
 <style scoped>
 /* ==========================================================================
-   PALETA INSTITUCIONAL UNIVERSIDAD DEL VALLE
+   PALETA INSTITUCIONAL UNIVERSIDAD DEL VALLE (DISEÑO LIMPIO SIN DESENFOQUE)
    ========================================================================== */
 .admin-usuarios-container {
   display: flex;
@@ -1083,15 +1292,16 @@ onMounted(async () => {
 }
 
 /* Anchos fijos por columna para sumar exactamente 100% */
-.col-user { width: 26%; }
-.col-role { width: 15%; }
-.col-contact { width: 23%; }
-.col-academic { width: 24%; }
-.col-status { width: 12%; }
+.col-user { width: 24%; }
+.col-role { width: 14%; }
+.col-contact { width: 20%; }
+.col-academic { width: 22%; }
+.col-status { width: 10%; }
+.col-actions { width: 10%; }
 
 .th-cell {
   background: #f8fafc;
-  padding: 14px 20px;
+  padding: 14px 16px;
   font-size: 11px;
   text-transform: uppercase;
   font-weight: 700;
@@ -1102,7 +1312,7 @@ onMounted(async () => {
 }
 
 .td-cell {
-  padding: 16px 20px;
+  padding: 14px 16px;
   font-size: 13px;
   color: #1e293b;
   border-bottom: 1px solid #f1f5f9;
@@ -1122,7 +1332,7 @@ onMounted(async () => {
 .user-identity-cell {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   overflow: hidden;
 }
 
@@ -1177,10 +1387,10 @@ onMounted(async () => {
 .role-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  gap: 5px;
+  padding: 4px 8px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.3px;
 }
@@ -1243,7 +1453,7 @@ onMounted(async () => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 82px;
+  width: 78px;
   height: 20px;
   flex-shrink: 0;
   border-radius: 4px;
@@ -1272,7 +1482,7 @@ onMounted(async () => {
 }
 
 .academic-primary-title {
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
   color: #0b1c30;
   white-space: nowrap;
@@ -1303,6 +1513,56 @@ onMounted(async () => {
   background: #f0fdf4;
   color: #166534;
   border: 1px solid #86efac;
+}
+
+.chip-blocked {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
+/* Celda de Acciones (Editar y Bloquear) */
+.table-actions-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-table-action {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #64748b;
+  transition: all 0.16s ease;
+}
+
+.btn-table-action svg {
+  width: 15px;
+  height: 15px;
+}
+
+.btn-edit:hover {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1e40af;
+}
+
+.btn-block:hover {
+  border-color: #ef4444;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.btn-unblock:hover {
+  border-color: #22c55e;
+  background: #f0fdf4;
+  color: #166534;
 }
 
 .text-right {
@@ -1362,12 +1622,13 @@ onMounted(async () => {
   cursor: pointer;
 }
 
-/* 4. MODAL CREAR USUARIO */
+/* 4. MODAL CREAR / EDITAR USUARIO
+   - SIN backdrop-filter: blur (Mantiene el layout visible y definido)
+   - Cierre exclusivo por doble clic o botones */
 .modal-backdrop-layer {
   position: fixed;
   inset: 0;
-  background: rgba(11, 28, 48, 0.65);
-  backdrop-filter: blur(4px);
+  background: rgba(11, 28, 48, 0.45); /* Capa oscura translúcida SIN desenfoque */
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1382,7 +1643,7 @@ onMounted(async () => {
   max-width: 660px;
   max-height: 90vh;
   overflow-y: auto;
-  box-shadow: 0 25px 50px -12px rgba(11, 28, 48, 0.35);
+  box-shadow: 0 20px 45px -10px rgba(11, 28, 48, 0.35);
   border: 1px solid #e2e8f0;
   display: flex;
   flex-direction: column;
@@ -1518,7 +1779,7 @@ onMounted(async () => {
   transition: all 0.18s ease;
 }
 
-.role-card-option:hover {
+.role-card-option:hover:not(.disabled) {
   border-color: #c20e1a;
   background: #fffafa;
 }
@@ -1527,6 +1788,12 @@ onMounted(async () => {
   border-color: #c20e1a;
   background: #fff8f8;
   box-shadow: 0 3px 10px rgba(194, 14, 26, 0.08);
+}
+
+.role-card-option.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: #f8fafc;
 }
 
 .role-radio-circle {
@@ -1601,7 +1868,7 @@ onMounted(async () => {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-/* SELECTORES E INPUTS: SUBRAYADO Y FOCO EN ROJO UNIVALLE (NUNCA AZUL) */
+/* SELECTORES E INPUTS: SUBRAYADO Y FOCO EN ROJO UNIVALLE */
 .field-text-input:hover,
 .field-select-input:hover {
   border-color: #c20e1a !important;
@@ -1726,10 +1993,24 @@ onMounted(async () => {
   border-top: 1px solid #f1f5f9;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 12px;
   background: #fafafa;
   border-radius: 0 0 16px 16px;
+  flex-wrap: wrap;
+}
+
+.modal-hint-text {
+  font-size: 11px;
+  color: #94a3b8;
+  font-style: italic;
+}
+
+.modal-footer-buttons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
 }
 
 .btn-modal-cancel {
@@ -1775,7 +2056,100 @@ onMounted(async () => {
   cursor: not-allowed;
 }
 
-/* 5. TOAST NOTIFICACIÓN FLOTANTE */
+/* 5. MODAL DE CONFIRMACIÓN DE BLOQUEO / ACTIVACIÓN */
+.confirm-dialog-card {
+  background: #ffffff;
+  border-radius: 14px;
+  width: 100%;
+  max-width: 440px;
+  padding: 24px;
+  box-shadow: 0 20px 45px -10px rgba(11, 28, 48, 0.35);
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.confirm-icon-box {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.confirm-icon-box svg {
+  width: 24px;
+  height: 24px;
+}
+
+.icon-warn {
+  background: #fef2f2;
+  color: #c20e1a;
+  border: 1px solid #fecdd3;
+}
+
+.icon-info {
+  background: #f0fdf4;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+}
+
+.confirm-heading {
+  font-size: 16px;
+  font-weight: 800;
+  color: #0b1c30;
+  margin-bottom: 8px;
+}
+
+.confirm-text {
+  font-size: 12.5px;
+  color: #64748b;
+  line-height: 1.45;
+  margin-bottom: 20px;
+}
+
+.confirm-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.btn-confirm-action {
+  padding: 9px 18px;
+  border-radius: 8px;
+  border: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-danger-confirm {
+  background: #c20e1a;
+  box-shadow: 0 3px 10px rgba(194, 14, 26, 0.25);
+}
+
+.btn-danger-confirm:hover:not(:disabled) {
+  background: #9b1d1c;
+}
+
+.btn-success-confirm {
+  background: #16a34a;
+  box-shadow: 0 3px 10px rgba(22, 163, 74, 0.25);
+}
+
+.btn-success-confirm:hover:not(:disabled) {
+  background: #15803d;
+}
+
+/* 6. TOAST NOTIFICACIÓN FLOTANTE */
 .toast-floating-alert {
   position: fixed;
   bottom: 28px;

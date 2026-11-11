@@ -69,4 +69,6 @@ Route::get('/inscripciones/{inscripcionId}/documentos', [DocumentoInscripcionCon
 Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
     Route::get('/usuarios', [UsuarioAdminController::class, 'index']);
     Route::post('/usuarios', [UsuarioAdminController::class, 'store']);
+    Route::put('/usuarios/{id}', [UsuarioAdminController::class, 'update']);
+    Route::patch('/usuarios/{id}/toggle-estado', [UsuarioAdminController::class, 'toggleEstado']);
 });
