@@ -15,29 +15,35 @@ class OfertaAcademica extends Model
 
     protected $fillable = [
         'categoria_id',
+        'tipo_inscripcion_id',
         'nombre',
         'descripcion',
         'modalidad',
-        'area',
         'intensidad_horaria',
         'precio_base',
-        'periodo_academico',
+        'recaudacion_minima',
+        'periodo_academico_id',
         'fecha_apertura',
         'fecha_cierre_inscripciones',
         'fecha_inicio',
         'fecha_fin',
         'minimo_inscritos',
         'cupo_maximo',
-        'estado',
+        'estado_oferta_id',
         'url_pago',
+        'imagen_url',
         'creado_en'
     ];
 
     protected $casts = [
         'precio_base' => 'decimal:2',
+        'recaudacion_minima' => 'decimal:2',
         'intensidad_horaria' => 'integer',
         'minimo_inscritos' => 'integer',
         'cupo_maximo' => 'integer',
+        'tipo_inscripcion_id' => 'integer',
+        'periodo_academico_id' => 'integer',
+        'estado_oferta_id' => 'integer',
         'fecha_apertura' => 'date',
         'fecha_cierre_inscripciones' => 'date',
         'fecha_inicio' => 'date',
@@ -45,9 +51,79 @@ class OfertaAcademica extends Model
         'creado_en' => 'datetime'
     ];
 
+    protected $appends = [
+        'area',
+        'periodo_academico',
+        'estado',
+    ];
+
+    /**
+     * Calcula automáticamente el número mínimo de inscritos requerido para alcanzar la recaudación mínima.
+     * Fórmula: ceil(recaudacion_minima / precio_base)
+     */
+    public static function calcularMinimoInscritos(float $recaudacionMinima, float $precioBase): int
+    {
+        if ($precioBase <= 0 || $recaudacionMinima <= 0) {
+            return 0;
+        }
+
+        return (int) ceil($recaudacionMinima / $precioBase);
+    }
+
+    /**
+     * Accesor de retrocompatibilidad para 'area' (obtiene el nombre de tipoInscripcion).
+     */
+    public function getAreaAttribute(): ?string
+    {
+        $relation = $this->relationLoaded('tipoInscripcion')
+            ? $this->getRelation('tipoInscripcion')
+            : $this->tipoInscripcion()->first();
+
+        return $relation?->nombre;
+    }
+
+    /**
+     * Accesor de retrocompatibilidad para 'periodo_academico' (formato YYYY-P).
+     */
+    public function getPeriodoAcademicoAttribute(): ?string
+    {
+        $relation = $this->relationLoaded('periodoAcademico')
+            ? $this->getRelation('periodoAcademico')
+            : $this->periodoAcademico()->first();
+
+        return $relation?->codigo;
+    }
+
+    /**
+     * Accesor de retrocompatibilidad para 'estado' (obtiene el nombre del estado).
+     */
+    public function getEstadoAttribute(): ?string
+    {
+        $relation = $this->relationLoaded('estadoOferta')
+            ? $this->getRelation('estadoOferta')
+            : $this->estadoOferta()->first();
+
+        return $relation?->nombre;
+    }
+
     public function categoria(): BelongsTo
     {
         return $this->belongsTo(CategoriaOferta::class, 'categoria_id', 'categoria_id');
+    }
+
+    public function tipoInscripcion(): BelongsTo
+    {
+        return $this->belongsTo(TipoInscripcion::class, 'tipo_inscripcion_id', 'tipo_inscripcion_id');
+    }
+
+    public function periodoAcademico(): BelongsTo
+    {
+        return $this->belongsTo(PeriodoAcademico::class, 'periodo_academico_id', 'periodo_academico_id');
+    }
+
+    public function estadoOferta(): BelongsTo
+    {
+        return $this->belongsTo(EstadoOferta::class, 'estado_oferta_id', 'estado_oferta_id');
     }
 
     public function docentes(): BelongsToMany
