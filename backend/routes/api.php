@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\RegistroAspiranteController;
 use App\Http\Controllers\Api\UsuarioAdminController;
 use App\Models\CarreraUnivalle;
 use App\Models\CategoriaOferta;
+use App\Models\Docente;
 use App\Models\EstadoOferta;
 use App\Models\PeriodoAcademico;
 use App\Models\Rol;
@@ -51,6 +52,13 @@ Route::get('/catalogos', function () {
         'periodos_academicos' => PeriodoAcademico::orderBy('anio', 'desc')->orderBy('periodo', 'desc')->get(),
         'estados_oferta' => EstadoOferta::orderBy('estado_oferta_id')->get(),
         'categorias_ofertas' => CategoriaOferta::all(),
+        'docentes' => Docente::orderBy('nombres_apellidos')->get([
+            'docente_id',
+            'nombres_apellidos',
+            'numero_documento',
+            'telefono',
+            'valor_hora_base',
+        ]),
     ]);
 });
 

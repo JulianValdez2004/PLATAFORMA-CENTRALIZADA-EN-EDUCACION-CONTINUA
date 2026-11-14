@@ -15,6 +15,11 @@ class Docente extends Model
         'numero_documento',
         'nombres_apellidos',
         'telefono',
+        'valor_hora_base',
+    ];
+
+    protected $casts = [
+        'valor_hora_base' => 'decimal:2',
     ];
 
     public function ofertas(): BelongsToMany
