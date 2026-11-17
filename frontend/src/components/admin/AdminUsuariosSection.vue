@@ -1,7 +1,8 @@
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import apiClient from '../../services/api'
 import { useAuthStore } from '../../stores/auth'
+import { suscribirTiempoReal, notificarCambio } from '../../services/realtime'
 
 const authStore = useAuthStore()
 
@@ -72,8 +73,8 @@ const confirmBloqueo = reactive({
 })
 
 // --- CARGA DE DATOS ---
-async function cargarUsuarios() {
-  cargando.value = true
+async function cargarUsuarios(silencioso = false) {
+  if (!silencioso) cargando.value = true
   errorCarga.value = ''
   try {
     const params = {}
@@ -91,7 +92,9 @@ async function cargarUsuarios() {
     }
   } catch (err) {
     console.error('Error al cargar usuarios:', err)
-    errorCarga.value = 'No se pudo cargar el directorio de usuarios. Intente de nuevo.'
+    if (!silencioso) {
+      errorCarga.value = 'No se pudo cargar el directorio de usuarios. Intente de nuevo.'
+    }
   } finally {
     cargando.value = false
   }
@@ -296,8 +299,17 @@ function obtenerIniciales(nombre) {
   return nombre.slice(0, 2).toUpperCase()
 }
 
+let desuscribirRealtime = null
+
 onMounted(async () => {
   await Promise.all([cargarUsuarios(), cargarCarreras()])
+  desuscribirRealtime = suscribirTiempoReal(() => {
+    cargarUsuarios(true)
+  })
+})
+
+onUnmounted(() => {
+  if (desuscribirRealtime) desuscribirRealtime()
 })
 </script>
 

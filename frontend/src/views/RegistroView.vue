@@ -275,13 +275,64 @@
           </div>
           <div class="form-group">
             <label class="label">Ciudad o Municipio de Residencia <span class="req">*</span></label>
-            <input
-              type="text"
+            <select
               v-model="formulario.ciudad"
               class="input"
-              placeholder="Ej. Palmira, Valle del Cauca"
               required
-            />
+            >
+              <option value="" disabled>Selecciona tu ciudad o municipio...</option>
+              <optgroup label="Valle del Cauca (Región Sede)">
+                <option value="Palmira">Palmira (Sede)</option>
+                <option value="Cali">Cali</option>
+                <option value="Guadalajara de Buga">Guadalajara de Buga</option>
+                <option value="Tuluá">Tuluá</option>
+                <option value="Yumbo">Yumbo</option>
+                <option value="Jamundí">Jamundí</option>
+                <option value="Candelaria">Candelaria</option>
+                <option value="Pradera">Pradera</option>
+                <option value="Florida">Florida</option>
+                <option value="El Cerrito">El Cerrito</option>
+                <option value="Ginebra">Ginebra</option>
+                <option value="Cartago">Cartago</option>
+                <option value="Buenaventura">Buenaventura</option>
+                <option value="Roldanillo">Roldanillo</option>
+                <option value="Sevilla">Sevilla</option>
+                <option value="Zarzal">Zarzal</option>
+                <option value="Caicedonia">Caicedonia</option>
+                <option value="Dagua">Dagua</option>
+                <option value="La Cumbre">La Cumbre</option>
+                <option value="Vijes">Vijes</option>
+                <option value="Guacarí">Guacarí</option>
+              </optgroup>
+              <optgroup label="Principales Capitales y Ciudades de Colombia">
+                <option value="Bogotá D.C.">Bogotá D.C.</option>
+                <option value="Medellín">Medellín</option>
+                <option value="Barranquilla">Barranquilla</option>
+                <option value="Cartagena">Cartagena</option>
+                <option value="Bucaramanga">Bucaramanga</option>
+                <option value="Pereira">Pereira</option>
+                <option value="Manizales">Manizales</option>
+                <option value="Armenia">Armenia</option>
+                <option value="Popayán">Popayán</option>
+                <option value="Pasto">Pasto</option>
+                <option value="Ibagué">Ibagué</option>
+                <option value="Neiva">Neiva</option>
+                <option value="Villavicencio">Villavicencio</option>
+                <option value="Santa Marta">Santa Marta</option>
+                <option value="Valledupar">Valledupar</option>
+                <option value="Montería">Montería</option>
+                <option value="Sincelejo">Sincelejo</option>
+                <option value="Cúcuta">Cúcuta</option>
+                <option value="Tunja">Tunja</option>
+                <option value="Riohacha">Riohacha</option>
+                <option value="Quibdó">Quibdó</option>
+                <option value="Florencia">Florencia</option>
+                <option value="Yopal">Yopal</option>
+              </optgroup>
+              <optgroup label="Otras Regiones">
+                <option value="Otro Municipio de Colombia">Otro Municipio de Colombia</option>
+              </optgroup>
+            </select>
           </div>
         </div>
 
@@ -495,6 +546,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useCatalogosStore } from '../stores/catalogos'
+import { notificarCambio } from '../services/realtime'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -647,6 +699,11 @@ async function ejecutarRegistro() {
   const res = await authStore.register(payload)
 
   if (res.success) {
+    // Sincronización en tiempo real con el panel de administración
+    notificarCambio('nuevo_aspirante', {
+      ciudad: formulario.ciudad,
+      tipo_aspirante_id: formulario.tipo_aspirante_id,
+    })
     alert(`¡Cuenta creada con éxito! Bienvenido(a) al SIA Educación Continua, ${res.data.usuario.nombres_apellidos}.`)
     router.push('/')
   } else {

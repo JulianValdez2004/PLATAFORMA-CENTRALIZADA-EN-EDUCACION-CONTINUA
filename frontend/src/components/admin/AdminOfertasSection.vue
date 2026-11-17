@@ -1,0 +1,2207 @@
+<script setup>
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
+import apiClient from '../../services/api'
+import { suscribirTiempoReal, notificarCambio } from '../../services/realtime'
+
+const router = useRouter()
+const route = useRoute()
+
+// --- ESTADOS REACTIVOS ---
+const ofertas = ref([])
+const cargando = ref(false)
+const errorCarga = ref('')
+const busqueda = ref('')
+const filtroCategoria = ref('Todas')
+const filtroTipoInscripcion = ref('Todas')
+const filtroModalidad = ref('Todas')
+const filtroEstado = ref('Todas')
+
+// Navegación directa por ruta hacia el detalle del curso
+function verDetalleCurso(oferta) {
+  router.push(`/admin/programas/${oferta.oferta_academica_id}`)
+}
+
+// Catálogos cargados desde la API
+const categorias = ref([])
+const tiposInscripcion = ref([])
+const periodosAcademicos = ref([])
+const estadosOferta = ref([])
+const docentes = ref([])
+
+// Toast de notificación institucional
+const toast = reactive({
+  visible: false,
+  mensaje: '',
+  tipo: 'success', // 'success' | 'error'
+})
+let toastTimeout = null
+
+function mostrarNotificacion(mensaje, tipo = 'success') {
+  toast.mensaje = mensaje
+  toast.tipo = tipo
+  toast.visible = true
+  if (toastTimeout) clearTimeout(toastTimeout)
+  toastTimeout = setTimeout(() => {
+    toast.visible = false
+  }, 4000)
+}
+
+// Helper: Formato de Moneda Colombiana COP
+function formatMoney(num) {
+  if (num === null || num === undefined || isNaN(num)) return '$ 0'
+  return '$ ' + Math.round(Number(num)).toLocaleString('es-CO')
+}
+
+// Helper: Desformatear moneda para cálculos numéricos
+function parseMoney(val) {
+  if (!val) return 0
+  const clean = String(val).replace(/[^0-9]/g, '')
+  return parseFloat(clean) || 0
+}
+
+// Helper: Limpiar fecha para inputs tipo date (YYYY-MM-DD)
+function limpiarFecha(fechaStr) {
+  if (!fechaStr) return ''
+  return String(fechaStr).split('T')[0].split(' ')[0]
+}
+
+// Helper: Cálculo de días restantes para cierre de inscripción
+function diasParaCierre(fechaCierreStr) {
+  if (!fechaCierreStr) return 999
+  const hoy = new Date()
+  hoy.setHours(0, 0, 0, 0)
+  const limpia = limpiarFecha(fechaCierreStr)
+  const partes = limpia.split('-').map(Number)
+  if (partes.length < 3 || isNaN(partes[0])) return 999
+  const cierre = new Date(partes[0], partes[1] - 1, partes[2])
+  cierre.setHours(0, 0, 0, 0)
+  const diffTime = cierre.getTime() - hoy.getTime()
+  return Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+}
+
+// --- ESTADÍSTICAS GENERALES (KPIS SOLICITADOS) ---
+// 1. Ofertas vigentes
+// 2. Ofertas que completaron el cupo mínimo
+// 3. Ofertas que no lo han completado
+// 4. Ofertas cuyo periodo de inscripción está a punto de vencer (<= 5 días)
+const kpis = computed(() => {
+  const lista = ofertas.value
+
+  const vigentes = lista.filter(o => o.estado_oferta_id === 1 || o.estado === 'Inscripción Abierta').length
+
+  const cupoMinimoCompletado = lista.filter(o => {
+    const confirmados = Number(o.inscritos_confirmados || 0)
+    const minimo = Number(o.minimo_inscritos || 0)
+    return minimo > 0 && confirmados >= minimo
+  }).length
+
+  const cupoMinimoPendiente = lista.filter(o => {
+    const confirmados = Number(o.inscritos_confirmados || 0)
+    const minimo = Number(o.minimo_inscritos || 0)
+    return confirmados < minimo
+  }).length
+
+  const inscripcionPorVencer = lista.filter(o => {
+    const dias = diasParaCierre(o.fecha_cierre_inscripciones)
+    return dias >= 0 && dias <= 5 && (o.estado_oferta_id === 1 || o.estado === 'Inscripción Abierta')
+  }).length
+
+  return {
+    vigentes,
+    cupoMinimoCompletado,
+    cupoMinimoPendiente,
+    inscripcionPorVencer,
+  }
+})
+
+// --- CARGA DE DATOS ---
+async function cargarCatalogos() {
+  try {
+    const res = await apiClient.get('/catalogos')
+    if (res.data) {
+      categorias.value = res.data.categorias_ofertas || []
+      tiposInscripcion.value = res.data.tipos_inscripcion || []
+      periodosAcademicos.value = res.data.periodos_academicos || []
+      estadosOferta.value = res.data.estados_oferta || []
+      docentes.value = res.data.docentes || []
+    }
+  } catch (err) {
+    console.error('Error cargando catálogos:', err)
+  }
+}
+
+async function cargarOfertas(silencioso = false) {
+  if (!silencioso) cargando.value = true
+  errorCarga.value = ''
+  try {
+    const res = await apiClient.get('/admin/ofertas', {
+      params: { incluir_todas: true },
+    })
+    if (res.data && res.data.data) {
+      ofertas.value = res.data.data
+    }
+  } catch (err) {
+    console.error('Error cargando ofertas:', err)
+    if (!silencioso) {
+      errorCarga.value = 'No fue posible conectar con el servidor para obtener las ofertas académicas.'
+    }
+  } finally {
+    cargando.value = false
+  }
+}
+
+let desuscribirRealtime = null
+
+onMounted(async () => {
+  await Promise.all([cargarCatalogos(), cargarOfertas()])
+
+  // Si se ingresó solicitando editar directamente un programa específico (?editar=ID)
+  if (route.query.editar) {
+    const editId = Number(route.query.editar)
+    const target = ofertas.value.find(o => o.oferta_academica_id === editId)
+    if (target) {
+      abrirModalEditar(target)
+    }
+  }
+
+  // Sincronización en tiempo real
+  desuscribirRealtime = suscribirTiempoReal((evento) => {
+    cargarOfertas(true)
+  })
+})
+
+onUnmounted(() => {
+  if (desuscribirRealtime) desuscribirRealtime()
+})
+
+// --- FILTRADO DE OFERTAS ---
+const ofertasFiltradas = computed(() => {
+  const q = busqueda.value.toLowerCase().trim()
+  return ofertas.value.filter(o => {
+    const matchBusqueda = !q ||
+      (o.nombre && o.nombre.toLowerCase().includes(q)) ||
+      (o.descripcion && o.descripcion.toLowerCase().includes(q)) ||
+      (o.docentes && o.docentes.some(d => d.nombres_apellidos && d.nombres_apellidos.toLowerCase().includes(q)))
+
+    const matchCategoria = filtroCategoria.value === 'Todas' ||
+      String(o.categoria_id) === String(filtroCategoria.value)
+
+    const matchTipoInscripcion = filtroTipoInscripcion.value === 'Todas' ||
+      String(o.tipo_inscripcion_id) === String(filtroTipoInscripcion.value) ||
+      (o.area && o.area === filtroTipoInscripcion.value)
+
+    const matchModalidad = filtroModalidad.value === 'Todas' ||
+      o.modalidad === filtroModalidad.value
+
+    const matchEstado = filtroEstado.value === 'Todas' ||
+      String(o.estado_oferta_id) === String(filtroEstado.value) ||
+      o.estado === filtroEstado.value
+
+    return matchBusqueda && matchCategoria && matchTipoInscripcion && matchModalidad && matchEstado
+  })
+})
+
+// --- MODAL DE CREACIÓN Y EDICIÓN ---
+const modalAbierto = ref(false)
+const modalModo = ref('crear') // 'crear' | 'editar'
+const ofertaEditandoId = ref(null)
+const guardando = ref(false)
+const errorModal = ref('')
+
+const formInicial = () => ({
+  nombre: '',
+  categoria_id: '',
+  tipo_inscripcion_id: '',
+  modalidad: 'Virtual',
+  periodo_academico_id: '',
+  docente_id: '',
+  intensidad_horaria: 40,
+  cupo_maximo: 30,
+  precio_base_raw: 350000,
+  recaudacion_minima_raw: 5250000,
+  precio_base_formatted: '$ 350.000',
+  recaudacion_minima_formatted: '$ 5.250.000',
+  fecha_apertura: '2026-02-01',
+  fecha_cierre_inscripciones: '2026-04-30',
+  fecha_inicio: '2026-05-10',
+  fecha_fin: '2026-06-20',
+  estado_oferta_id: 1,
+  imagen_url: '',
+  descripcion: '',
+})
+
+const form = reactive(formInicial())
+
+// Docente seleccionado en el formulario
+const docenteSeleccionado = computed(() => {
+  if (!form.docente_id) return null
+  return docentes.value.find(d => String(d.docente_id) === String(form.docente_id)) || null
+})
+
+// Costo de honorarios del docente (Intensidad horaria * valor hora base)
+const costoHonorariosDocente = computed(() => {
+  const d = docenteSeleccionado.value
+  if (!d) return 0
+  const valorHora = parseFloat(d.valor_hora_base) || 0
+  const horas = parseInt(form.intensidad_horaria) || 0
+  return valorHora * horas
+})
+
+// Cálculo de viabilidad financiera y validación de cupo
+const viabilidad = computed(() => {
+  const precio = form.precio_base_raw || 0
+  const recaudacion = form.recaudacion_minima_raw || 0
+  const cupoMax = parseInt(form.cupo_maximo) || 0
+  const costoDocente = costoHonorariosDocente.value
+
+  let minimoInscritos = 0
+  if (precio > 0 && recaudacion > 0) {
+    minimoInscritos = Math.ceil(recaudacion / precio)
+  }
+
+  const superaCupo = cupoMax > 0 && minimoInscritos > cupoMax
+  const noCubreDocente = costoDocente > 0 && recaudacion < costoDocente
+  const esViable = !superaCupo && !noCubreDocente && minimoInscritos > 0
+
+  let porcentajeCupo = 0
+  if (cupoMax > 0 && minimoInscritos > 0) {
+    porcentajeCupo = Math.round((minimoInscritos / cupoMax) * 100)
+  }
+
+  let alertaTexto = null
+  if (superaCupo) {
+    alertaTexto = `Inviable: Se requieren mínimo ${minimoInscritos} inscritos para punto de equilibrio, pero el cupo máximo es de ${cupoMax} cupos.`
+  } else if (noCubreDocente) {
+    alertaTexto = `Alerta Financiera: La recaudación mínima (${formatMoney(recaudacion)}) no cubre los honorarios del docente (${formatMoney(costoDocente)}).`
+  }
+
+  return {
+    minimoInscritos,
+    superaCupo,
+    noCubreDocente,
+    esViable,
+    porcentajeCupo,
+    alertaTexto,
+  }
+})
+
+// Manejo de inputs monetarios
+function onInputPrecioBase(e) {
+  const num = parseMoney(e.target.value)
+  form.precio_base_raw = num
+  form.precio_base_formatted = num > 0 ? formatMoney(num) : ''
+}
+
+function onInputRecaudacionMinima(e) {
+  const num = parseMoney(e.target.value)
+  form.recaudacion_minima_raw = num
+  form.recaudacion_minima_formatted = num > 0 ? formatMoney(num) : ''
+}
+
+// Restricción estricta de solo números
+function onInputSoloNumeros(e, campo) {
+  const clean = e.target.value.replace(/[^0-9]/g, '')
+  form[campo] = clean ? parseInt(clean, 10) : ''
+}
+
+function abrirModalCrear() {
+  modalModo.value = 'crear'
+  ofertaEditandoId.value = null
+  errorModal.value = ''
+  Object.assign(form, formInicial())
+
+  // Asignar primer valor por defecto en los selectores si están disponibles
+  if (categorias.value.length > 0) form.categoria_id = categorias.value[0].categoria_id
+  if (tiposInscripcion.value.length > 0) form.tipo_inscripcion_id = tiposInscripcion.value[0].tipo_inscripcion_id
+  if (periodosAcademicos.value.length > 0) form.periodo_academico_id = periodosAcademicos.value[0].periodo_academico_id
+  if (docentes.value.length > 0) form.docente_id = docentes.value[0].docente_id
+
+  modalAbierto.value = true
+}
+
+function abrirModalEditar(oferta) {
+  modalModo.value = 'editar'
+  ofertaEditandoId.value = oferta.oferta_academica_id
+  errorModal.value = ''
+
+  form.nombre = oferta.nombre || ''
+  form.categoria_id = oferta.categoria_id || ''
+  form.tipo_inscripcion_id = oferta.tipo_inscripcion_id || ''
+  form.modalidad = oferta.modalidad || 'Virtual'
+  form.periodo_academico_id = oferta.periodo_academico_id || ''
+  form.docente_id = (oferta.docentes && oferta.docentes[0]) ? oferta.docentes[0].docente_id : ''
+  form.intensidad_horaria = oferta.intensidad_horaria || 40
+  form.cupo_maximo = oferta.cupo_maximo || 30
+  form.precio_base_raw = parseFloat(oferta.precio_base) || 0
+  form.recaudacion_minima_raw = parseFloat(oferta.recaudacion_minima) || 0
+  form.precio_base_formatted = formatMoney(form.precio_base_raw)
+  form.recaudacion_minima_formatted = formatMoney(form.recaudacion_minima_raw)
+  form.fecha_apertura = limpiarFecha(oferta.fecha_apertura) || '2026-02-01'
+  form.fecha_cierre_inscripciones = limpiarFecha(oferta.fecha_cierre_inscripciones) || '2026-04-30'
+  form.fecha_inicio = limpiarFecha(oferta.fecha_inicio) || '2026-05-10'
+  form.fecha_fin = limpiarFecha(oferta.fecha_fin) || '2026-06-20'
+  form.estado_oferta_id = oferta.estado_oferta_id || 1
+  form.imagen_url = oferta.imagen_url || ''
+  form.descripcion = oferta.descripcion || ''
+
+  modalAbierto.value = true
+}
+
+function cerrarModal() {
+  modalAbierto.value = false
+  errorModal.value = ''
+}
+
+// Cierre seguro por doble clic exterior
+function onOverlayDblClick(e) {
+  if (e.target.classList.contains('modal-overlay')) {
+    cerrarModal()
+  }
+}
+
+async function guardarOferta() {
+  errorModal.value = ''
+
+  if (!form.nombre.trim()) {
+    errorModal.value = 'El nombre del programa académico es obligatorio.'
+    return
+  }
+  if (!form.categoria_id) {
+    errorModal.value = 'Selecciona una categoría para el programa.'
+    return
+  }
+  if (!form.tipo_inscripcion_id) {
+    errorModal.value = 'Selecciona el tipo de inscripción (área de conocimiento).'
+    return
+  }
+  if (!form.docente_id) {
+    errorModal.value = 'Debes asignar un docente responsable al programa.'
+    return
+  }
+  if (!form.periodo_academico_id) {
+    errorModal.value = 'Selecciona el periodo académico correspondiente.'
+    return
+  }
+  if (form.precio_base_raw <= 0) {
+    errorModal.value = 'El precio base por participante debe ser mayor a 0.'
+    return
+  }
+  if (form.recaudacion_minima_raw <= 0) {
+    errorModal.value = 'La recaudación mínima debe ser mayor a 0.'
+    return
+  }
+  if (viabilidad.value.superaCupo) {
+    errorModal.value = viabilidad.value.alertaTexto
+    return
+  }
+  if (viabilidad.value.noCubreDocente) {
+    errorModal.value = viabilidad.value.alertaTexto
+    return
+  }
+
+  guardando.value = true
+
+  const payload = {
+    categoria_id: Number(form.categoria_id),
+    tipo_inscripcion_id: Number(form.tipo_inscripcion_id),
+    docente_id: Number(form.docente_id),
+    nombre: form.nombre.trim(),
+    descripcion: form.descripcion ? form.descripcion.trim() : null,
+    modalidad: form.modalidad,
+    intensidad_horaria: Number(form.intensidad_horaria),
+    precio_base: Number(form.precio_base_raw),
+    recaudacion_minima: Number(form.recaudacion_minima_raw),
+    periodo_academico_id: Number(form.periodo_academico_id),
+    fecha_apertura: form.fecha_apertura,
+    fecha_cierre_inscripciones: form.fecha_cierre_inscripciones,
+    fecha_inicio: form.fecha_inicio,
+    fecha_fin: form.fecha_fin,
+    cupo_maximo: Number(form.cupo_maximo),
+    estado_oferta_id: Number(form.estado_oferta_id),
+    imagen_url: form.imagen_url ? form.imagen_url.trim() : null,
+  }
+
+  try {
+    if (modalModo.value === 'crear') {
+      const res = await apiClient.post('/admin/ofertas', payload)
+      if (res.data && res.data.data) {
+        mostrarNotificacion('¡Oferta académica creada exitosamente!')
+        cerrarModal()
+        await cargarOfertas()
+        notificarCambio('oferta_creada', { id: res.data.data.oferta_academica_id })
+      }
+    } else {
+      const res = await apiClient.put(`/admin/ofertas/${ofertaEditandoId.value}`, payload)
+      if (res.data && res.data.data) {
+        mostrarNotificacion('Oferta académica actualizada con éxito.')
+        cerrarModal()
+        await cargarOfertas()
+        notificarCambio('oferta_actualizada', { id: res.data.data.oferta_academica_id })
+      }
+    }
+  } catch (err) {
+    console.error('Error al guardar oferta:', err)
+    if (err.response && err.response.data && err.response.data.errors) {
+      const primerError = Object.values(err.response.data.errors)[0]
+      errorModal.value = Array.isArray(primerError) ? primerError[0] : primerError
+    } else if (err.response && err.response.data && err.response.data.message) {
+      errorModal.value = err.response.data.message
+    } else {
+      errorModal.value = 'Ocurrió un error al procesar la solicitud. Por favor intenta de nuevo.'
+    }
+  } finally {
+    guardando.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="ofertas-section-wrapper">
+    <!-- Notificación Toast -->
+    <transition name="toast-fade">
+      <div
+        v-if="toast.visible"
+        class="toast-notification"
+        :class="toast.tipo"
+        role="alert"
+      >
+        <svg v-if="toast.tipo === 'success'" class="icon-svg icon-sm" viewBox="0 0 24 24">
+          <polyline points="20 6 9 17 4 12" />
+        </svg>
+        <svg v-else class="icon-svg icon-sm" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" x2="12" y1="8" y2="12" />
+          <line x1="12" x2="12.01" y1="16" y2="16" />
+        </svg>
+        <span>{{ toast.mensaje }}</span>
+      </div>
+    </transition>
+
+    <!-- Header de sección y botón principal -->
+    <div class="section-top-header">
+      <div class="title-block">
+        <h2 class="section-title">Ofertas y Programas Académicos</h2>
+        <p class="section-subtitle">
+          Administración de cursos, diplomados y talleres con viabilidad presupuestal y control de cupos (Sede Palmira).
+        </p>
+      </div>
+
+      <button
+        type="button"
+        class="btn-primary"
+        @click="abrirModalCrear"
+      >
+        <svg class="icon-svg" viewBox="0 0 24 24">
+          <line x1="12" x2="12" y1="5" y2="19" />
+          <line x1="5" x2="19" y1="12" y2="12" />
+        </svg>
+        <span>Crear Oferta Académica</span>
+      </button>
+    </div>
+
+    <!-- TARJETAS DE ESTADÍSTICAS GENERALES (KPIS) -->
+    <div class="kpis-grid">
+      <!-- 1. Ofertas Vigentes (Tono azul institucional solicitado) -->
+      <div class="kpi-card highlight">
+        <div class="kpi-header">
+          <span class="kpi-title">Ofertas Vigentes</span>
+          <div class="kpi-icon-box icon-primary">
+            <svg class="icon-svg" viewBox="0 0 24 24">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
+              <path d="M6 6h10" />
+              <path d="M6 10h10" />
+            </svg>
+          </div>
+        </div>
+        <div class="kpi-value text-blue">{{ kpis.vigentes }}</div>
+        <div class="kpi-caption">Programas activos en Palmira</div>
+      </div>
+
+      <!-- 2. Cupo Mínimo Completado -->
+      <div class="kpi-card success">
+        <div class="kpi-header">
+          <span class="kpi-title">Cupo Mínimo Completado</span>
+          <div class="kpi-icon-box icon-success">
+            <svg class="icon-svg" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10" />
+              <polyline points="16 10 11 15 8 12" />
+            </svg>
+          </div>
+        </div>
+        <div class="kpi-value text-success">{{ kpis.cupoMinimoCompletado }}</div>
+        <div class="kpi-caption">Viabilidad financiera alcanzada</div>
+      </div>
+
+      <!-- 3. Cupo Mínimo Pendiente -->
+      <div class="kpi-card warning">
+        <div class="kpi-header">
+          <span class="kpi-title">Cupo Mínimo Pendiente</span>
+          <div class="kpi-icon-box icon-warning">
+            <svg class="icon-svg" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" x2="12" y1="8" y2="12" />
+              <line x1="12" x2="12.01" y1="16" y2="16" />
+            </svg>
+          </div>
+        </div>
+        <div class="kpi-value text-warning">{{ kpis.cupoMinimoPendiente }}</div>
+        <div class="kpi-caption">En fase de captación de inscritos</div>
+      </div>
+
+      <!-- 4. Inscripción por Vencer (<= 5 días) -->
+      <div class="kpi-card danger">
+        <div class="kpi-header">
+          <span class="kpi-title">Por Vencer Inscripciones</span>
+          <div class="kpi-icon-box icon-danger">
+            <svg class="icon-svg" viewBox="0 0 24 24">
+              <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
+              <line x1="16" x2="16" y1="2" y2="6" />
+              <line x1="8" x2="8" y1="2" y2="6" />
+              <line x1="3" x2="21" y1="10" y2="10" />
+            </svg>
+          </div>
+        </div>
+        <div class="kpi-value text-danger">{{ kpis.inscripcionPorVencer }}</div>
+        <div class="kpi-caption">Cierre en 5 días o menos</div>
+      </div>
+    </div>
+
+    <!-- BARRA DE BÚSQUEDA Y FILTROS -->
+    <div class="filters-panel">
+      <div class="search-box">
+        <svg class="icon-svg search-icon" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="8" />
+          <line x1="21" x2="16.65" y1="21" y2="16.65" />
+        </svg>
+        <input
+          v-model="busqueda"
+          type="text"
+          placeholder="Buscar curso, diplomado o docente asignado..."
+          class="search-input"
+        />
+        <button
+          v-if="busqueda"
+          type="button"
+          class="clear-search-btn"
+          @click="busqueda = ''"
+          title="Limpiar búsqueda"
+        >
+          <svg class="icon-svg icon-sm" viewBox="0 0 24 24">
+            <line x1="18" x2="6" y1="6" y2="18" />
+            <line x1="6" x2="18" y1="6" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="filter-controls">
+        <!-- Filtro Categoría -->
+        <select v-model="filtroCategoria" class="filter-select">
+          <option value="Todas">Todas las Categorías</option>
+          <option v-for="cat in categorias" :key="cat.categoria_id" :value="cat.categoria_id">
+            {{ cat.nombre }}
+          </option>
+        </select>
+
+        <!-- Filtro Tipo de Inscripción (Área) -->
+        <select v-model="filtroTipoInscripcion" class="filter-select">
+          <option value="Todas">Todas las Áreas</option>
+          <option v-for="tipo in tiposInscripcion" :key="tipo.tipo_inscripcion_id" :value="tipo.tipo_inscripcion_id">
+            {{ tipo.nombre }}
+          </option>
+        </select>
+
+        <!-- Filtro Modalidad -->
+        <select v-model="filtroModalidad" class="filter-select">
+          <option value="Todas">Cualquier Modalidad</option>
+          <option value="Presencial">Presencial</option>
+          <option value="Virtual">Virtual</option>
+        </select>
+
+        <!-- Filtro Estado -->
+        <select v-model="filtroEstado" class="filter-select">
+          <option value="Todas">Cualquier Estado</option>
+          <option v-for="est in estadosOferta" :key="est.estado_oferta_id" :value="est.estado_oferta_id">
+            {{ est.nombre }}
+          </option>
+        </select>
+      </div>
+    </div>
+
+    <!-- TABLA DE OFERTAS ACADÉMICAS -->
+    <div class="table-card">
+      <div v-if="cargando" class="loading-state">
+        <div class="spinner"></div>
+        <p>Cargando ofertas académicas de la Sede Palmira...</p>
+      </div>
+
+      <div v-else-if="errorCarga" class="error-state">
+        <svg class="icon-svg icon-lg text-danger" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" x2="12" y1="8" y2="12" />
+          <line x1="12" x2="12.01" y1="16" y2="16" />
+        </svg>
+        <p>{{ errorCarga }}</p>
+        <button type="button" class="btn-secondary btn-sm" @click="cargarOfertas">
+          Reintentar
+        </button>
+      </div>
+
+      <div v-else class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Programa Académico</th>
+              <th>Tipo Inscripción</th>
+              <th>Modalidad</th>
+              <th>Periodo</th>
+              <th>Precio Base</th>
+              <th>Recaudación Mín.</th>
+              <!-- INSCRITOS MÍNIMOS: SOLO NÚMERO (REQUERIMIENTO) -->
+              <th class="text-center">Inscritos Mínimos</th>
+              <!-- INSCRITOS CONFIRMADOS: CON GRÁFICA PROGRESIVA (REQUERIMIENTO) -->
+              <th>Inscritos Confirmados</th>
+              <th>Estado</th>
+              <th class="text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="ofertasFiltradas.length === 0">
+              <td colspan="10" class="empty-row">
+                <p>No se encontraron programas académicos que coincidan con los filtros aplicados.</p>
+              </td>
+            </tr>
+
+            <tr
+              v-for="oferta in ofertasFiltradas"
+              :key="oferta.oferta_academica_id"
+              class="clickable-row"
+              @click="verDetalleCurso(oferta)"
+              title="Haz clic sobre el curso para ver sus estadísticas y 4 gráficos circulares"
+            >
+              <!-- Programa Académico -->
+              <td>
+                <div class="course-cell">
+                  <div class="course-avatar">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                      <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
+                    </svg>
+                  </div>
+                  <div class="course-meta">
+                    <span class="course-name">{{ oferta.nombre }}</span>
+                    <span class="course-sub">
+                      {{ oferta.categoria?.nombre || 'Curso' }}
+                      <template v-if="oferta.docentes && oferta.docentes[0]">
+                        • Prof. {{ oferta.docentes[0].nombres_apellidos }}
+                      </template>
+                    </span>
+                  </div>
+                </div>
+              </td>
+
+              <!-- Tipo de Inscripción (Área) -->
+              <td>
+                <span class="chip-badge chip-area">
+                  {{ oferta.tipo_inscripcion?.nombre || oferta.area || 'General' }}
+                </span>
+              </td>
+
+              <!-- Modalidad -->
+              <td>
+                <span
+                  class="chip-badge"
+                  :class="oferta.modalidad === 'Presencial' ? 'chip-presencial' : 'chip-virtual'"
+                >
+                  {{ oferta.modalidad }}
+                </span>
+              </td>
+
+              <!-- Periodo Académico -->
+              <td>
+                <span class="periodo-badge">
+                  {{ oferta.periodo_academico?.codigo || oferta.periodo_academico || '2026-1' }}
+                </span>
+              </td>
+
+              <!-- Precio Base -->
+              <td>
+                <strong class="precio-texto">{{ formatMoney(oferta.precio_base) }}</strong>
+              </td>
+
+              <!-- Recaudación Mínima -->
+              <td>
+                <strong class="recaudacion-texto">{{ formatMoney(oferta.recaudacion_minima) }}</strong>
+              </td>
+
+              <!-- INSCRITOS MÍNIMOS: SOLO EL NÚMERO (REQUERIMIENTO EXPLÍCITO) -->
+              <td class="text-center">
+                <span class="badge-minimo-num">{{ oferta.minimo_inscritos }}</span>
+              </td>
+
+              <!-- INSCRITOS CONFIRMADOS: CON GRÁFICA PROGRESIVA (REQUERIMIENTO EXPLÍCITO) -->
+              <td>
+                <div class="progress-col">
+                  <div class="progress-labels">
+                    <strong class="confirmados-num">{{ oferta.inscritos_confirmados || 0 }}</strong>
+                    <span class="cupo-max-label">/ {{ oferta.cupo_maximo }} cupos</span>
+                    <span class="pct-label">
+                      ({{ Math.round(((oferta.inscritos_confirmados || 0) / oferta.cupo_maximo) * 100) }}%)
+                    </span>
+                  </div>
+                  <div class="progress-track" :title="`Confirmados: ${oferta.inscritos_confirmados || 0} de ${oferta.cupo_maximo}`">
+                    <div
+                      class="progress-bar-fill"
+                      :class="{ 'bar-complete': (oferta.inscritos_confirmados || 0) >= oferta.minimo_inscritos }"
+                      :style="{ width: Math.min(100, Math.round(((oferta.inscritos_confirmados || 0) / oferta.cupo_maximo) * 100)) + '%' }"
+                    ></div>
+                  </div>
+                </div>
+              </td>
+
+              <!-- Estado -->
+              <td>
+                <span
+                  class="chip-badge"
+                  :class="{
+                    'chip-estado-abierto': oferta.estado_oferta_id === 1 || oferta.estado === 'Inscripción Abierta',
+                    'chip-estado-finalizado': oferta.estado_oferta_id === 2 || oferta.estado === 'Inscripción Finalizada',
+                    'chip-estado-cancelado': oferta.estado_oferta_id === 3 || oferta.estado === 'Cancelada'
+                  }"
+                >
+                  {{ oferta.estado_oferta?.nombre || oferta.estado || 'Activo' }}
+                </span>
+              </td>
+
+              <!-- Acciones (con click.stop para no activar el detalle del curso al hacer clic en editar) -->
+              <td class="text-right" @click.stop>
+                <div class="table-actions">
+                  <button
+                    type="button"
+                    class="action-btn"
+                    title="Editar programa académico"
+                    @click.stop="abrirModalEditar(oferta)"
+                  >
+                    <svg class="icon-svg icon-sm" viewBox="0 0 24 24">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- MODAL: CREAR / EDITAR OFERTA ACADÉMICA -->
+    <!-- Cierre por doble clic en el overlay sin blur en el layout -->
+    <div
+      v-if="modalAbierto"
+      class="modal-overlay"
+      @dblclick.self="onOverlayDblClick"
+    >
+      <div class="modal-dialog" role="dialog" aria-modal="true">
+        <!-- Header del Modal -->
+        <div class="modal-header">
+          <div class="header-icon-box">
+            <svg class="icon-svg icon-lg" viewBox="0 0 24 24">
+              <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+              <path d="M6 12v5c3 3 9 3 12 0v-5" />
+            </svg>
+          </div>
+          <div class="header-text-block">
+            <h3 class="modal-title">
+              {{ modalModo === 'crear' ? 'Registrar Nueva Oferta Académica' : 'Editar Oferta Académica' }}
+            </h3>
+            <p class="modal-subtitle">
+              Parámetros curriculares, asignación docente y viabilidad financiera para la Sede Palmira.
+            </p>
+          </div>
+          <button
+            type="button"
+            class="modal-close-btn"
+            title="Cerrar modal"
+            @click="cerrarModal"
+          >
+            <svg class="icon-svg" viewBox="0 0 24 24">
+              <line x1="18" x2="6" y1="6" y2="18" />
+              <line x1="6" x2="18" y1="6" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Banner de Error dentro del Modal -->
+        <div v-if="errorModal" class="modal-error-banner" role="alert">
+          <svg class="icon-svg icon-sm text-danger" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" x2="12" y1="8" y2="12" />
+            <line x1="12" x2="12.01" y1="16" y2="16" />
+          </svg>
+          <span>{{ errorModal }}</span>
+        </div>
+
+        <!-- Formulario en Dos Columnas -->
+        <form class="modal-body-form" @submit.prevent="guardarOferta">
+          <div class="modal-columns-grid">
+            <!-- COLUMNA 1: INFORMACIÓN CURRICULAR Y DOCENTE -->
+            <div class="form-column">
+              <div class="column-header-tag">
+                <svg class="icon-svg" viewBox="0 0 24 24">
+                  <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
+                </svg>
+                <span>1. Información General y Docente</span>
+              </div>
+
+              <!-- Nombre del Programa -->
+              <div class="form-field">
+                <label class="field-label">
+                  Nombre del Programa <span class="required">*</span>
+                </label>
+                <input
+                  v-model="form.nombre"
+                  type="text"
+                  class="field-input"
+                  placeholder="Ej: Diplomado en Inteligencia Artificial Aplicada"
+                  required
+                />
+              </div>
+
+              <!-- Categoría y Tipo de Inscripción -->
+              <div class="form-row-2">
+                <div class="form-field">
+                  <label class="field-label">Categoría <span class="required">*</span></label>
+                  <select v-model="form.categoria_id" class="field-select" required>
+                    <option v-for="cat in categorias" :key="cat.categoria_id" :value="cat.categoria_id">
+                      {{ cat.nombre }}
+                    </option>
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label class="field-label">Tipo Inscripción (Área) <span class="required">*</span></label>
+                  <select v-model="form.tipo_inscripcion_id" class="field-select" required>
+                    <option v-for="tipo in tiposInscripcion" :key="tipo.tipo_inscripcion_id" :value="tipo.tipo_inscripcion_id">
+                      {{ tipo.nombre }}
+                    </option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Modalidad y Periodo Académico -->
+              <div class="form-row-2">
+                <div class="form-field">
+                  <label class="field-label">Modalidad <span class="required">*</span></label>
+                  <select v-model="form.modalidad" class="field-select" required>
+                    <option value="Virtual">Virtual</option>
+                    <option value="Presencial">Presencial</option>
+                  </select>
+                </div>
+
+                <div class="form-field">
+                  <label class="field-label">Periodo Académico <span class="required">*</span></label>
+                  <select v-model="form.periodo_academico_id" class="field-select" required>
+                    <option v-for="per in periodosAcademicos" :key="per.periodo_academico_id" :value="per.periodo_academico_id">
+                      {{ per.codigo || `${per.anio}-${per.periodo}` }}
+                    </option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Docente Responsable con Tarifa Horaria Base -->
+              <div class="form-field">
+                <label class="field-label">Docente Responsable <span class="required">*</span></label>
+                <select v-model="form.docente_id" class="field-select" required>
+                  <option value="" disabled>Selecciona un docente registrado...</option>
+                  <option v-for="doc in docentes" :key="doc.docente_id" :value="doc.docente_id">
+                    {{ doc.nombres_apellidos }} — {{ formatMoney(doc.valor_hora_base) }}/hora
+                  </option>
+                </select>
+
+                <!-- Previsualización de honorarios calculados del docente -->
+                <div class="docente-cost-preview">
+                  <span class="preview-title">Honorarios Proyectados Docente:</span>
+                  <strong class="preview-amount">{{ formatMoney(costoHonorariosDocente) }} COP</strong>
+                </div>
+              </div>
+
+              <!-- Intensidad Horaria y Cupo Máximo -->
+              <div class="form-row-2">
+                <div class="form-field">
+                  <label class="field-label">Intensidad Horaria (Horas) <span class="required">*</span></label>
+                  <input
+                    :value="form.intensidad_horaria"
+                    type="text"
+                    class="field-input text-right"
+                    maxlength="4"
+                    required
+                    @input="onInputSoloNumeros($event, 'intensidad_horaria')"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label class="field-label">Cupo Máximo de Cupos <span class="required">*</span></label>
+                  <input
+                    :value="form.cupo_maximo"
+                    type="text"
+                    class="field-input text-right"
+                    maxlength="4"
+                    required
+                    @input="onInputSoloNumeros($event, 'cupo_maximo')"
+                  />
+                </div>
+              </div>
+
+              <!-- URL Imagen del Programa -->
+              <div class="form-field">
+                <label class="field-label">
+                  URL de Imagen del Curso <span class="optional-label">(Opcional)</span>
+                </label>
+                <div class="image-url-box">
+                  <div class="image-thumb-box">
+                    <img
+                      v-if="form.imagen_url && form.imagen_url.startsWith('http')"
+                      :src="form.imagen_url"
+                      alt="Miniatura"
+                      class="image-thumb"
+                      @error="form.imagen_url = ''"
+                    />
+                    <svg v-else class="icon-svg icon-sm text-muted" viewBox="0 0 24 24">
+                      <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+                      <circle cx="9" cy="9" r="2" />
+                      <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+                    </svg>
+                  </div>
+                  <input
+                    v-model="form.imagen_url"
+                    type="url"
+                    class="field-input"
+                    placeholder="https://ejemplo.com/banner-curso.jpg"
+                  />
+                </div>
+              </div>
+
+              <!-- Descripción y Objetivos -->
+              <div class="form-field">
+                <label class="field-label">Descripción & Alcance del Programa</label>
+                <textarea
+                  v-model="form.descripcion"
+                  class="field-textarea"
+                  rows="3"
+                  placeholder="Describe brevemente el alcance del curso, público objetivo y competencias a certificar..."
+                ></textarea>
+              </div>
+            </div>
+
+            <!-- COLUMNA 2: VIABILIDAD FINANCIERA Y CRONOGRAMA -->
+            <div class="form-column">
+              <div class="column-header-tag">
+                <svg class="icon-svg" viewBox="0 0 24 24">
+                  <line x1="12" x2="12" y1="2" y2="22" />
+                  <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+                </svg>
+                <span>2. Viabilidad Financiera & Cronograma</span>
+              </div>
+
+              <!-- Precio Base y Recaudación Mínima (Formateados como Moneda) -->
+              <div class="form-row-2">
+                <div class="form-field">
+                  <label class="field-label">Precio Base (COP) <span class="required">*</span></label>
+                  <input
+                    :value="form.precio_base_formatted"
+                    type="text"
+                    class="field-input text-right"
+                    placeholder="$ 350.000"
+                    required
+                    @input="onInputPrecioBase"
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label class="field-label">Recaudación Mínima (COP) <span class="required">*</span></label>
+                  <input
+                    :value="form.recaudacion_minima_formatted"
+                    type="text"
+                    class="field-input text-right"
+                    placeholder="$ 5.250.000"
+                    required
+                    @input="onInputRecaudacionMinima"
+                  />
+                </div>
+              </div>
+
+              <!-- CAJA DE VIABILIDAD Y VALIDACIÓN DE CUPO MÁXIMO -->
+              <div
+                class="viabilidad-card"
+                :class="{ 'inviable': !viabilidad.esViable }"
+              >
+                <div class="viabilidad-card-header">
+                  <span class="viabilidad-card-title">Análisis de Viabilidad & Punto de Equilibrio</span>
+                  <span
+                    class="viabilidad-status-badge"
+                    :class="viabilidad.esViable ? 'badge-viable' : 'badge-inviable'"
+                  >
+                    <svg v-if="viabilidad.esViable" class="icon-svg icon-sm" viewBox="0 0 24 24">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    <svg v-else class="icon-svg icon-sm" viewBox="0 0 24 24">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="15" x2="9" y1="9" y2="15" />
+                      <line x1="9" x2="15" y1="9" y2="15" />
+                    </svg>
+                    <span>{{ viabilidad.esViable ? 'Viable' : 'Inviable' }}</span>
+                  </span>
+                </div>
+
+                <div class="viabilidad-stats-grid">
+                  <div class="viabilidad-stat-item">
+                    <span class="stat-number">{{ viabilidad.minimoInscritos }}</span>
+                    <span class="stat-label">Inscritos Mínimos Requeridos</span>
+                  </div>
+                  <div class="viabilidad-stat-item border-left">
+                    <span
+                      class="stat-number"
+                      :class="{ 'text-danger': viabilidad.superaCupo }"
+                    >
+                      {{ viabilidad.porcentajeCupo }}%
+                    </span>
+                    <span class="stat-label">
+                      Ocupación requerida ({{ viabilidad.minimoInscritos }} / {{ form.cupo_maximo || 0 }} cupos)
+                    </span>
+                  </div>
+                </div>
+
+                <!-- Alerta Contextual de Inviabilidad -->
+                <div v-if="viabilidad.alertaTexto" class="viabilidad-alert">
+                  <svg class="icon-svg icon-sm" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" x2="12" y1="8" y2="12" />
+                    <line x1="12" x2="12.01" y1="16" y2="16" />
+                  </svg>
+                  <span>{{ viabilidad.alertaTexto }}</span>
+                </div>
+              </div>
+
+              <!-- Cronograma de Fechas -->
+              <div class="cronograma-title">Fechas Oficiales del Programa</div>
+
+              <div class="form-row-2">
+                <div class="form-field">
+                  <label class="field-label">Apertura Inscripciones <span class="required">*</span></label>
+                  <input
+                    v-model="form.fecha_apertura"
+                    type="date"
+                    class="field-input"
+                    required
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label class="field-label">Cierre Inscripciones <span class="required">*</span></label>
+                  <input
+                    v-model="form.fecha_cierre_inscripciones"
+                    type="date"
+                    class="field-input"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div class="form-row-2">
+                <div class="form-field">
+                  <label class="field-label">Inicio de Clases <span class="required">*</span></label>
+                  <input
+                    v-model="form.fecha_inicio"
+                    type="date"
+                    class="field-input"
+                    required
+                  />
+                </div>
+
+                <div class="form-field">
+                  <label class="field-label">Finalización de Clases <span class="required">*</span></label>
+                  <input
+                    v-model="form.fecha_fin"
+                    type="date"
+                    class="field-input"
+                    required
+                  />
+                </div>
+              </div>
+
+              <!-- Estado Inicial -->
+              <div class="form-field">
+                <label class="field-label">Estado de la Oferta <span class="required">*</span></label>
+                <select v-model="form.estado_oferta_id" class="field-select" required>
+                  <option v-for="est in estadosOferta" :key="est.estado_oferta_id" :value="est.estado_oferta_id">
+                    {{ est.nombre }}
+                  </option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Footer del Modal -->
+          <div class="modal-footer">
+            <div class="modal-footer-hint">
+              <svg class="icon-svg icon-sm" viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" x2="12" y1="16" y2="12" />
+                <line x1="12" x2="12.01" y1="8" y2="8" />
+              </svg>
+              <span>Haz doble clic fuera del modal o presiona Cancelar para cerrar sin perder datos.</span>
+            </div>
+
+            <div class="modal-buttons-group">
+              <button
+                type="button"
+                class="btn-secondary"
+                :disabled="guardando"
+                @click="cerrarModal"
+              >
+                Cancelar
+              </button>
+
+              <button
+                type="submit"
+                class="btn-primary"
+                :disabled="guardando || !viabilidad.esViable"
+                :title="!viabilidad.esViable ? 'No se puede guardar una oferta con parámetros financieramente inviables' : 'Guardar oferta académica'"
+              >
+                <svg v-if="!guardando" class="icon-svg" viewBox="0 0 24 24">
+                  <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+                  <polyline points="17 21 17 13 7 13 7 21" />
+                  <polyline points="7 3 7 8 15 8" />
+                </svg>
+                <div v-else class="spinner-mini"></div>
+                <span>{{ guardando ? 'Guardando...' : (modalModo === 'crear' ? 'Guardar Oferta Académica' : 'Actualizar Oferta') }}</span>
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+/* VARIABLES INSTITUCIONALES UNIVALLE */
+.ofertas-section-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* Toast de notificación */
+.toast-notification {
+  position: fixed;
+  top: 24px;
+  right: 28px;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
+}
+
+.toast-notification.success {
+  background: #DCFCE7;
+  color: #166534;
+  border: 1px solid #86EFAC;
+}
+
+.toast-notification.error {
+  background: #FEE2E2;
+  color: #991B1B;
+  border: 1px solid #FCA5A5;
+}
+
+.toast-fade-enter-active,
+.toast-fade-leave-active {
+  transition: all 0.25s ease;
+}
+
+.toast-fade-enter-from,
+.toast-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-10px);
+}
+
+/* Header de Sección */
+.section-top-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.section-title {
+  font-size: 22px;
+  font-weight: 800;
+  color: #0F172A;
+  letter-spacing: -0.4px;
+  line-height: 1.2;
+}
+
+.section-subtitle {
+  font-size: 13.5px;
+  color: #64748B;
+  margin-top: 4px;
+}
+
+.btn-primary {
+  background: #C20E1A;
+  color: #FFFFFF;
+  border: none;
+  padding: 11px 20px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(194, 14, 26, 0.22);
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: #9B0B15;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(194, 14, 26, 0.32);
+}
+
+.btn-primary:disabled {
+  background: #94A3B8;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.btn-secondary {
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  color: #0F172A;
+  padding: 10px 18px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: #F1F5F9;
+  border-color: #94A3B8;
+}
+
+.btn-secondary.btn-sm {
+  padding: 6px 14px;
+  font-size: 12.5px;
+}
+
+/* KPIS GRID */
+.kpis-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+}
+
+.kpi-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.kpi-card.highlight {
+  border-color: #BFDBFE;
+  background: linear-gradient(135deg, #EFF6FF 0%, #FFFFFF 100%);
+}
+
+.kpi-card.highlight .kpi-value {
+  color: #1E40AF;
+}
+
+.kpi-card.highlight .kpi-icon-box.icon-primary {
+  background: #DBEAFE;
+  color: #1E40AF;
+}
+
+.kpi-card.success {
+  border-color: #BBF7D0;
+}
+
+.kpi-card.warning {
+  border-color: #FDE68A;
+}
+
+.kpi-card.danger {
+  border-color: #FECACA;
+}
+
+.kpi-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.kpi-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #64748B;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.kpi-icon-box {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #FFF1F2;
+  color: #C20E1A;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kpi-icon-box.icon-success {
+  background: #DCFCE7;
+  color: #16A34A;
+}
+
+.kpi-icon-box.icon-warning {
+  background: #FEF3C7;
+  color: #D97706;
+}
+
+.kpi-icon-box.icon-danger {
+  background: #FEE2E2;
+  color: #DC2626;
+}
+
+.kpi-value {
+  font-size: 28px;
+  font-weight: 800;
+  color: #0F172A;
+  line-height: 1;
+}
+
+.kpi-value.text-success { color: #16A34A; }
+.kpi-value.text-warning { color: #D97706; }
+.kpi-value.text-danger { color: #DC2626; }
+
+.kpi-caption {
+  font-size: 11.5px;
+  color: #64748B;
+  margin-top: 6px;
+}
+
+/* FILTROS Y BÚSQUEDA */
+.filters-panel {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.search-box {
+  flex: 1;
+  min-width: 280px;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-icon {
+  position: absolute;
+  left: 14px;
+  color: #94A3B8;
+  pointer-events: none;
+}
+
+.search-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 38px 0 40px;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  font-size: 13.5px;
+  color: #0F172A;
+  outline: none;
+  transition: all 0.18s ease;
+}
+
+.search-input:focus {
+  border-color: #C20E1A;
+  box-shadow: 0 0 0 3px rgba(194, 14, 26, 0.12);
+}
+
+.clear-search-btn {
+  position: absolute;
+  right: 10px;
+  background: none;
+  border: none;
+  color: #94A3B8;
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+}
+
+.clear-search-btn:hover {
+  color: #C20E1A;
+}
+
+.filter-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.filter-select {
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #0F172A;
+  background: #FFFFFF;
+  outline: none;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.filter-select:hover {
+  border-color: #C20E1A;
+}
+
+.filter-select:focus {
+  border-color: #C20E1A;
+  box-shadow: 0 0 0 3px rgba(194, 14, 26, 0.12);
+}
+
+/* TABLA DE OFERTAS */
+.table-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.table-responsive {
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.data-table thead {
+  background: #F8FAFC;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.data-table th {
+  padding: 13px 16px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #64748B;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.data-table td {
+  padding: 15px 16px;
+  font-size: 13px;
+  border-bottom: 1px solid #F1F5F9;
+  vertical-align: middle;
+}
+
+.data-table tr:last-child td {
+  border-bottom: none;
+}
+
+.data-table tr.clickable-row {
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.data-table tr.clickable-row:hover td {
+  background: #EFF6FF;
+}
+
+.data-table tr:hover td {
+  background: #FAFBFD;
+}
+
+.course-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.course-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: #FFF1F2;
+  color: #C20E1A;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.course-meta {
+  display: flex;
+  flex-direction: column;
+}
+
+.course-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0F172A;
+  line-height: 1.25;
+}
+
+.course-sub {
+  font-size: 11.5px;
+  color: #64748B;
+  margin-top: 2px;
+}
+
+/* Badges y Chips */
+.chip-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 14px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.chip-area {
+  background: #EEF2FF;
+  color: #3730A3;
+  border: 1px solid #C7D2FE;
+}
+
+.chip-presencial {
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #FDE68A;
+}
+
+.chip-virtual {
+  background: #E0E7FF;
+  color: #1E40AF;
+  border: 1px solid #BFDBFE;
+}
+
+.chip-estado-abierto {
+  background: #DCFCE7;
+  color: #166534;
+  border: 1px solid #86EFAC;
+}
+
+.chip-estado-finalizado {
+  background: #F1F5F9;
+  color: #475569;
+  border: 1px solid #CBD5E1;
+}
+
+.chip-estado-cancelado {
+  background: #FEE2E2;
+  color: #991B1B;
+  border: 1px solid #FCA5A5;
+}
+
+.periodo-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: #0F172A;
+  background: #F8FAFC;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid #E2E8F0;
+}
+
+.precio-texto {
+  color: #0F172A;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.recaudacion-texto {
+  color: #C20E1A;
+  font-weight: 800;
+  font-size: 13px;
+}
+
+/* BADGE INSCRITOS MÍNIMOS: SOLO NÚMERO (REQUERIMIENTO) */
+.badge-minimo-num {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #F1F5F9;
+  color: #0F172A;
+  font-weight: 800;
+  font-size: 13.5px;
+  border: 1px solid #E2E8F0;
+}
+
+/* BARRA PROGRESIVA DE CONFIRMADOS (REQUERIMIENTO) */
+.progress-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 140px;
+}
+
+.progress-labels {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.confirmados-num {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0F172A;
+}
+
+.cupo-max-label {
+  color: #64748B;
+  font-size: 11.5px;
+}
+
+.pct-label {
+  color: #64748B;
+  font-size: 11px;
+  margin-left: auto;
+}
+
+.progress-track {
+  width: 100%;
+  height: 6px;
+  background: #E2E8F0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.progress-bar-fill {
+  height: 100%;
+  background: #C20E1A;
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+
+.progress-bar-fill.bar-complete {
+  background: #16A34A;
+}
+
+.table-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.action-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  border: 1px solid #E2E8F0;
+  background: #FFFFFF;
+  color: #64748B;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.action-btn:hover {
+  border-color: #C20E1A;
+  color: #C20E1A;
+  background: #FFF1F2;
+}
+
+.text-center { text-align: center; }
+.text-right { text-align: right; }
+
+.empty-row {
+  text-align: center;
+  padding: 40px !important;
+  color: #64748B;
+}
+
+.loading-state, .error-state {
+  padding: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: #64748B;
+}
+
+.spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #E2E8F0;
+  border-top-color: #C20E1A;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+.spinner-mini {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #FFFFFF;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ============================================================== */
+/* MODAL: ESTILOS, DOBLE CLIC SEGURO Y LAYOUT NÍTIDO SIN BLUR     */
+/* ============================================================== */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(15, 23, 42, 0.48); /* Nítido, sin blur */
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.modal-dialog {
+  background: #FFFFFF;
+  width: 100%;
+  max-width: 1040px;
+  max-height: 94vh;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  border: 1px solid #E2E8F0;
+  animation: modalEnter 0.22s ease-out;
+}
+
+@keyframes modalEnter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.modal-header {
+  padding: 20px 28px;
+  border-bottom: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.header-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: #FFF1F2;
+  border: 1px solid #FECDD3;
+  color: #C20E1A;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.header-text-block {
+  flex: 1;
+  margin-left: 14px;
+}
+
+.modal-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #0F172A;
+  letter-spacing: -0.3px;
+}
+
+.modal-subtitle {
+  font-size: 13px;
+  color: #64748B;
+  margin-top: 2px;
+}
+
+.modal-close-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #64748B;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.modal-close-btn:hover {
+  border-color: #C20E1A;
+  color: #C20E1A;
+  background: #FFF1F2;
+}
+
+.modal-error-banner {
+  background: #FEF2F2;
+  border-bottom: 1px solid #FECACA;
+  padding: 10px 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #991B1B;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.modal-body-form {
+  padding: 24px 28px;
+  overflow-y: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-columns-grid {
+  display: grid;
+  grid-template-columns: 1.12fr 1fr;
+  gap: 28px;
+}
+
+.form-column {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.column-header-tag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #C20E1A;
+  padding-bottom: 6px;
+  border-bottom: 2px solid #FFF1F2;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.form-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.field-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.required {
+  color: #C20E1A;
+}
+
+.optional-label {
+  font-weight: 400;
+  color: #94A3B8;
+}
+
+.field-input,
+.field-select,
+.field-textarea {
+  width: 100%;
+  height: 40px;
+  padding: 0 13px;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #0F172A;
+  background: #FFFFFF;
+  outline: none;
+  transition: all 0.18s ease;
+}
+
+.field-textarea {
+  height: 72px;
+  padding: 9px 13px;
+  resize: vertical;
+}
+
+.field-input:hover,
+.field-select:hover,
+.field-textarea:hover {
+  border-color: #C20E1A;
+}
+
+.field-input:focus,
+.field-select:focus,
+.field-textarea:focus {
+  border-color: #C20E1A;
+  box-shadow: 0 0 0 3px rgba(194, 14, 26, 0.12);
+}
+
+.field-input.text-right {
+  text-align: right;
+  font-weight: 700;
+}
+
+/* Previsualización costo docente */
+.docente-cost-preview {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  padding: 7px 12px;
+  font-size: 11.5px;
+}
+
+.preview-title {
+  color: #64748B;
+  font-weight: 600;
+}
+
+.preview-amount {
+  color: #C20E1A;
+  font-weight: 800;
+}
+
+/* CAJA DE VIABILIDAD */
+.viabilidad-card {
+  background: #FFF8F8;
+  border: 1.5px dashed #FECDD3;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: all 0.2s ease;
+}
+
+.viabilidad-card.inviable {
+  background: #FEF2F2;
+  border-color: #DC2626;
+  border-style: solid;
+}
+
+.viabilidad-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.viabilidad-card-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #0F172A;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.viabilidad-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.badge-viable {
+  background: #16A34A;
+  color: #FFFFFF;
+}
+
+.badge-inviable {
+  background: #DC2626;
+  color: #FFFFFF;
+}
+
+.viabilidad-stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #FFFFFF;
+  border: 1px solid #FECACA;
+  border-radius: 9px;
+  padding: 12px 14px;
+}
+
+.viabilidad-stat-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.viabilidad-stat-item.border-left {
+  border-left: 1px solid #FECACA;
+  padding-left: 14px;
+}
+
+.stat-number {
+  font-size: 22px;
+  font-weight: 800;
+  color: #C20E1A;
+  line-height: 1;
+}
+
+.stat-label {
+  font-size: 11px;
+  color: #64748B;
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.viabilidad-alert {
+  background: #FEE2E2;
+  border: 1px solid #FCA5A5;
+  color: #991B1B;
+  padding: 9px 12px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.35;
+}
+
+.cronograma-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #64748B;
+  letter-spacing: 0.4px;
+  margin-top: 4px;
+}
+
+.image-url-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.image-thumb-box {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  border: 1px solid #CBD5E1;
+  background: #F1F5F9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.image-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.modal-footer {
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.modal-footer-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #64748B;
+}
+
+.modal-buttons-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.icon-svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  display: inline-block;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.icon-lg {
+  width: 22px;
+  height: 22px;
+}
+
+.icon-sm {
+  width: 15px;
+  height: 15px;
+}
+
+.text-danger { color: #DC2626 !important; }
+.text-muted { color: #94A3B8 !important; }
+</style>

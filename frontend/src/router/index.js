@@ -3,6 +3,11 @@ import CatalogoView from '../views/CatalogoView.vue'
 import LoginView from '../views/LoginView.vue'
 import RegistroView from '../views/RegistroView.vue'
 import AdminDashboardView from '../views/AdminDashboardView.vue'
+import AdminResumenSection from '../components/admin/AdminResumenSection.vue'
+import AdminOfertasSection from '../components/admin/AdminOfertasSection.vue'
+import AdminOfertaDetalleView from '../components/admin/AdminOfertaDetalleView.vue'
+import AdminUsuariosSection from '../components/admin/AdminUsuariosSection.vue'
+import AdminPlaceholderSection from '../components/admin/AdminPlaceholderSection.vue'
 
 const routes = [
   {
@@ -33,13 +38,106 @@ const routes = [
   },
   {
     path: '/admin',
-    name: 'admin-dashboard',
     component: AdminDashboardView,
     meta: {
-      title: 'Panel de Administración | SIA Educación Continua - Univalle Palmira',
       requiresAuth: true,
       role: 'administrador',
     },
+    children: [
+      {
+        path: '',
+        name: 'admin-root',
+        redirect: '/admin/resumen',
+      },
+      {
+        path: 'resumen',
+        name: 'admin-resumen',
+        component: AdminResumenSection,
+        meta: {
+          title: 'Resumen Institucional | SIA Educación Continua - Univalle Palmira',
+          seccion: 'resumen',
+          breadcrumb: 'ADMINISTRACIÓN / RESUMEN',
+          pageTitle: 'Panel de control',
+        },
+      },
+      {
+        path: 'programas',
+        name: 'admin-programas',
+        component: AdminOfertasSection,
+        meta: {
+          title: 'Ofertas y Programas Académicos | SIA Educación Continua - Univalle Palmira',
+          seccion: 'programas',
+          breadcrumb: 'GESTIÓN GENERAL / OFERTAS Y PROGRAMAS',
+          pageTitle: 'Ofertas y Programas Académicos',
+        },
+      },
+      {
+        path: 'programas/:id',
+        name: 'admin-programa-detalle',
+        component: AdminOfertaDetalleView,
+        meta: {
+          title: 'Detalle de Oferta Académica | SIA Educación Continua - Univalle Palmira',
+          seccion: 'programas',
+          breadcrumb: 'GESTIÓN GENERAL / OFERTAS Y PROGRAMAS / DETALLE',
+          pageTitle: 'Detalle y Métricas del Programa',
+        },
+      },
+      {
+        path: 'usuarios',
+        name: 'admin-usuarios',
+        component: AdminUsuariosSection,
+        meta: {
+          title: 'Gestión de Usuarios y Roles | SIA Educación Continua - Univalle Palmira',
+          seccion: 'usuarios',
+          breadcrumb: 'ADMINISTRACIÓN / USUARIOS Y ROLES',
+          pageTitle: 'Gestión de Usuarios y Roles',
+        },
+      },
+      {
+        path: 'aspirantes',
+        name: 'admin-aspirantes',
+        component: AdminPlaceholderSection,
+        meta: {
+          title: 'Gestión de Aspirantes | SIA Educación Continua - Univalle Palmira',
+          seccion: 'aspirantes',
+          breadcrumb: 'GESTIÓN GENERAL / ASPIRANTES',
+          pageTitle: 'Gestión de Aspirantes',
+        },
+      },
+      {
+        path: 'inscripciones',
+        name: 'admin-inscripciones',
+        component: AdminPlaceholderSection,
+        meta: {
+          title: 'Inscripciones y Recaudos | SIA Educación Continua - Univalle Palmira',
+          seccion: 'inscripciones',
+          breadcrumb: 'GESTIÓN GENERAL / INSCRIPCIONES',
+          pageTitle: 'Inscripciones y Pagos',
+        },
+      },
+      {
+        path: 'reportes',
+        name: 'admin-reportes',
+        component: AdminPlaceholderSection,
+        meta: {
+          title: 'Reportes Institucionales | SIA Educación Continua - Univalle Palmira',
+          seccion: 'reportes',
+          breadcrumb: 'SISTEMA / REPORTES',
+          pageTitle: 'Reportes Consolidados',
+        },
+      },
+      {
+        path: 'configuracion',
+        name: 'admin-configuracion',
+        component: AdminPlaceholderSection,
+        meta: {
+          title: 'Configuración del Sistema | SIA Educación Continua - Univalle Palmira',
+          seccion: 'configuracion',
+          breadcrumb: 'SISTEMA / CONFIGURACIÓN',
+          pageTitle: 'Configuración del Sistema',
+        },
+      },
+    ],
   },
   {
     path: '/:pathMatch(.*)*',
@@ -65,13 +163,16 @@ router.beforeEach((to, from, next) => {
   const rol = (user?.perfil_activo || (typeof user?.rol === 'string' ? user?.rol : user?.rol?.nombre) || '').toLowerCase()
   const esAdmin = ['administrador', 'superadmin', 'coordinador_educacion_continua', 'analista_financiero'].includes(rol)
 
-  // 1. Proteger ruta que requiere autenticación
-  if (to.meta.requiresAuth) {
+  // 1. Proteger rutas que requieren autenticación
+  const requiereAuth = to.matched.some(record => record.meta.requiresAuth)
+  const requiereRolAdmin = to.matched.some(record => record.meta.role === 'administrador')
+
+  if (requiereAuth) {
     if (!token) {
       return next({ name: 'login', query: { redirect: to.fullPath } })
     }
     // Proteger ruta de administrador contra roles no autorizados (ej. aspirante)
-    if (to.meta.role === 'administrador' && !esAdmin) {
+    if (requiereRolAdmin && !esAdmin) {
       return next({ name: 'catalogo' })
     }
   }
@@ -79,7 +180,7 @@ router.beforeEach((to, from, next) => {
   // 2. Si ya hay sesión activa y se intenta acceder a login o registro, redirigir según rol
   if (to.meta.guestOnly && token) {
     if (esAdmin) {
-      return next({ name: 'admin-dashboard' })
+      return next({ path: '/admin/resumen' })
     }
     return next({ name: 'catalogo' })
   }

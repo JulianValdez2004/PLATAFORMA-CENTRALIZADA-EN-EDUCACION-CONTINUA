@@ -22,7 +22,7 @@ class OfertaAcademicaController extends Controller
             'periodoAcademico:periodo_academico_id,anio,periodo',
             'estadoOferta:estado_oferta_id,nombre',
             'docentes:tbl_docentes.docente_id,nombres_apellidos,valor_hora_base',
-        ]);
+        ])->withCount(['inscripciones as inscritos_confirmados']);
 
         // Filtrar por ofertas con inscripción abierta por defecto, a menos que se indique incluir_todas
         if ($request->boolean('incluir_todas')) {
@@ -63,25 +63,155 @@ class OfertaAcademicaController extends Controller
     }
 
     /**
-     * Detalle específico de una oferta académica.
+     * Detalle específico de una oferta académica con estadísticas y distribución para gráficos.
      */
     public function show(int $id): JsonResponse
     {
         $oferta = OfertaAcademica::with([
-            'categoria',
-            'tipoInscripcion',
-            'periodoAcademico',
-            'estadoOferta',
-            'docentes',
+            'categoria:categoria_id,nombre',
+            'tipoInscripcion:tipo_inscripcion_id,nombre',
+            'periodoAcademico:periodo_academico_id,anio,periodo',
+            'estadoOferta:estado_oferta_id,nombre',
+            'docentes:tbl_docentes.docente_id,nombres_apellidos,valor_hora_base',
+            'inscripciones.aspirante.tipoAspirante',
+            'inscripciones.aspirante.tipoDocumento',
+            'inscripciones.aspirante.usuario',
+            'inscripciones.aspirante.acudientes',
+            'inscripciones.aspirante.informacionLaboral',
+            'inscripciones.aspirante.informacionEscolar',
+            'inscripciones.aspirante.informacionUnivalle.carrera',
         ])->find($id);
 
         if (!$oferta) {
             return response()->json(['error' => 'Oferta académica no encontrada'], 404);
         }
 
+        $inscritos = $oferta->inscripciones ?? collect();
+        $totalInscritos = $inscritos->count();
+        $precioBase = (float) $oferta->precio_base;
+        $recaudacionMinima = (float) $oferta->recaudacion_minima;
+        $cupoMaximo = (int) $oferta->cupo_maximo;
+        $minimoInscritos = (int) $oferta->minimo_inscritos;
+        $totalRecaudado = $totalInscritos * $precioBase;
+
+        // Distribución por ciudades
+        $distribucionCiudades = [];
+        // Distribución por tipo de aspirante (Estudiantes, Egresados, Externos)
+        $distribucionTipos = [
+            'estudiantes' => 0,
+            'egresados' => 0,
+            'externos' => 0,
+        ];
+
+        $aspirantesListado = [];
+
+        foreach ($inscritos as $ins) {
+            $asp = $ins->aspirante;
+            if ($asp) {
+                $ciudad = trim($asp->ciudad) ?: 'Palmira';
+                $distribucionCiudades[$ciudad] = ($distribucionCiudades[$ciudad] ?? 0) + 1;
+
+                $tipoNombre = mb_strtolower($asp->tipoAspirante?->nombre ?? '');
+                $categoriaTipo = 'externos';
+                if (str_contains($tipoNombre, 'estudiante')) {
+                    $distribucionTipos['estudiantes']++;
+                    $categoriaTipo = 'estudiantes';
+                } elseif (str_contains($tipoNombre, 'egresado')) {
+                    $distribucionTipos['egresados']++;
+                    $categoriaTipo = 'egresados';
+                } else {
+                    $distribucionTipos['externos']++;
+                    $categoriaTipo = 'externos';
+                }
+
+                $laboral = $asp->informacionLaboral;
+                $escolar = $asp->informacionEscolar;
+                $univalle = $asp->informacionUnivalle;
+                $acudiente = $asp->acudientes?->first();
+
+                $aspirantesListado[] = [
+                    'inscripcion_id' => $ins->inscripcion_id,
+                    'aspirante_id' => $asp->aspirante_id,
+                    'nombres' => $asp->nombres,
+                    'apellidos' => $asp->apellidos,
+                    'nombres_apellidos' => trim($asp->nombres . ' ' . $asp->apellidos),
+                    'tipo_documento' => $asp->tipoDocumento?->nombre ?? 'Cédula de Ciudadanía (CC)',
+                    'numero_documento' => $asp->numero_documento,
+                    'correo' => $asp->usuario?->correo,
+                    'telefono' => $acudiente?->telefono ?? $asp->usuario?->telefono ?? null,
+                    'fecha_nacimiento' => $asp->fecha_nacimiento ? \Illuminate\Support\Carbon::parse($asp->fecha_nacimiento)->format('Y-m-d') : null,
+                    'genero' => $asp->genero ?? 'No especificado',
+                    'ciudad' => $ciudad,
+                    'tipo_aspirante' => $asp->tipoAspirante?->nombre ?? 'Aspirante',
+                    'categoria_tipo' => $categoriaTipo,
+                    'fecha_inscripcion' => $ins->fecha_inscripcion ? \Illuminate\Support\Carbon::parse($ins->fecha_inscripcion)->format('Y-m-d') : null,
+                    'estado_inscripcion' => $ins->estado_inscripcion ?? 'pendiente',
+                    'informacion_laboral' => $laboral ? [
+                        'tiene_empleo' => true,
+                        'empresa' => $laboral->empresa,
+                        'profesion' => $laboral->profesion,
+                    ] : [
+                        'tiene_empleo' => false,
+                        'empresa' => null,
+                        'profesion' => null,
+                    ],
+                    'informacion_univalle' => $univalle ? [
+                        'carrera' => $univalle->carrera?->nombre,
+                        'codigo_carrera' => $univalle->carrera?->codigo,
+                    ] : null,
+                    'informacion_escolar' => $escolar ? [
+                        'colegio' => $escolar->colegio,
+                        'grado' => $escolar->grado,
+                    ] : null,
+                    'acudiente' => $acudiente ? [
+                        'nombres_apellidos' => trim($acudiente->nombres . ' ' . $acudiente->apellidos),
+                        'numero_documento' => $acudiente->numero_documento,
+                        'telefono' => $acudiente->telefono,
+                        'correo' => $acudiente->correo,
+                    ] : null,
+                ];
+            }
+        }
+
+        $honorariosDocentes = 0;
+        foreach ($oferta->docentes as $doc) {
+            $honorariosDocentes += (float) ($doc->pivot->valor_honorarios ?? ((float) $doc->valor_hora_base * (int) $oferta->intensidad_horaria));
+        }
+
         return response()->json([
             'status' => 'success',
             'data' => $oferta,
+            'estadisticas' => [
+                // 1. Gráfico de Cantidad de Inscritos
+                'total_inscritos' => $totalInscritos,
+                'cupo_maximo' => $cupoMaximo,
+                'minimo_inscritos' => $minimoInscritos,
+                'cupos_disponibles' => max(0, $cupoMaximo - $totalInscritos),
+                'faltantes_minimo' => max(0, $minimoInscritos - $totalInscritos),
+                'porcentaje_minimo' => $minimoInscritos > 0 ? round(($totalInscritos / $minimoInscritos) * 100, 1) : 0,
+                'porcentaje_cupo' => $cupoMaximo > 0 ? round(($totalInscritos / $cupoMaximo) * 100, 1) : 0,
+
+                // 2. Gráfico de Recaudación Monetaria
+                'precio_base' => $precioBase,
+                'recaudado_actual' => $totalRecaudado,
+                'recaudacion_minima' => $recaudacionMinima,
+                'recaudacion_potencial_maxima' => $cupoMaximo * $precioBase,
+                'faltante_recaudacion_minima' => max(0, $recaudacionMinima - $totalRecaudado),
+                'porcentaje_recaudacion_minima' => $recaudacionMinima > 0 ? round(($totalRecaudado / $recaudacionMinima) * 100, 1) : 0,
+
+                // Parámetros de Viabilidad
+                'honorarios_docentes' => $honorariosDocentes,
+                'viabilidad_alcanzada' => ($totalRecaudado >= $recaudacionMinima) && ($totalInscritos >= $minimoInscritos),
+
+                // 3. Gráfico de Ciudades
+                'ciudades' => $distribucionCiudades,
+
+                // 4. Gráfico de Tipos de Aspirante (Estudiantes, Egresados, Externos)
+                'tipos_aspirante' => $distribucionTipos,
+
+                // Detalle de participantes
+                'aspirantes' => $aspirantesListado,
+            ],
         ]);
     }
 

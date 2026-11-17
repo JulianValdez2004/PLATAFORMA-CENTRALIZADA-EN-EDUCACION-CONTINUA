@@ -1,0 +1,1912 @@
+<script setup>
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import apiClient from '../../services/api'
+import { suscribirTiempoReal, notificarCambio } from '../../services/realtime'
+import AdminOfertaModal from './AdminOfertaModal.vue'
+import AdminAspiranteDetalleModal from './AdminAspiranteDetalleModal.vue'
+
+const route = useRoute()
+const router = useRouter()
+
+const props = defineProps({
+  oferta: {
+    type: Object,
+    default: null,
+  },
+})
+
+const emit = defineEmits(['volver', 'editar'])
+
+const cargando = ref(true)
+const detalle = ref(null)
+const errorCarga = ref('')
+
+// Determinar el ID del curso (por prop o por parámetro de ruta)
+const courseId = computed(() => {
+  return props.oferta?.oferta_academica_id || route.params.id
+})
+
+// Helpers de Formato
+function formatMoney(num) {
+  if (num === null || num === undefined || isNaN(num)) return '$ 0'
+  return '$ ' + Math.round(Number(num)).toLocaleString('es-CO')
+}
+
+function formatFecha(fechaStr) {
+  if (!fechaStr) return 'No definida'
+  const limpia = String(fechaStr).split('T')[0].split(' ')[0]
+  const partes = limpia.split('-')
+  if (partes.length === 3) {
+    const [anio, mes, dia] = partes
+    const meses = [
+      'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+      'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'
+    ]
+    const idx = parseInt(mes, 10) - 1
+    if (idx >= 0 && idx < 12) {
+      return `${parseInt(dia, 10)} de ${meses[idx]} de ${anio}`
+    }
+    return `${dia}/${mes}/${anio}`
+  }
+  return fechaStr
+}
+
+function formatCompactMoney(num) {
+  if (!num || isNaN(num)) return '$ 0'
+  const val = Number(num)
+  if (val >= 1000000) {
+    return '$ ' + (val / 1000000).toFixed(1).replace('.0', '') + 'M'
+  }
+  if (val >= 1000) {
+    return '$ ' + (val / 1000).toFixed(0) + 'K'
+  }
+  return '$ ' + val
+}
+
+function diasParaCierre(fechaCierreStr) {
+  if (!fechaCierreStr) return 0
+  const hoy = new Date()
+  hoy.setHours(0, 0, 0, 0)
+  const limpia = String(fechaCierreStr).split('T')[0]
+  const partes = limpia.split('-').map(Number)
+  if (partes.length < 3 || isNaN(partes[0])) return 0
+  const cierre = new Date(partes[0], partes[1] - 1, partes[2])
+  cierre.setHours(0, 0, 0, 0)
+  const diffTime = cierre.getTime() - hoy.getTime()
+  return Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+}
+
+// Cargar detalle completo desde la API (con soporte de refresco silencioso en tiempo real)
+async function cargarDetalle(silencioso = false) {
+  const id = courseId.value
+  if (!id) return
+
+  if (!silencioso) cargando.value = true
+  errorCarga.value = ''
+  try {
+    const res = await apiClient.get(`/admin/ofertas/${id}`)
+    if (res.data) {
+      detalle.value = res.data
+    }
+  } catch (err) {
+    console.error('Error cargando detalle de oferta:', err)
+    if (props.oferta) {
+      detalle.value = {
+        data: props.oferta,
+        estadisticas: generarEstadisticasFallback(props.oferta),
+      }
+    } else {
+      errorCarga.value = 'No fue posible conectar con el servidor para obtener los datos del programa.'
+    }
+  } finally {
+    cargando.value = false
+  }
+}
+
+const modalEditarAbierto = ref(false)
+const modalAspiranteAbierto = ref(false)
+const aspiranteSeleccionado = ref(null)
+
+function abrirDetalleAspirante(aspirante) {
+  aspiranteSeleccionado.value = aspirante
+  modalAspiranteAbierto.value = true
+}
+
+function accionVolver() {
+  emit('volver')
+  router.push('/admin/programas')
+}
+
+function accionEditar() {
+  modalEditarAbierto.value = true
+}
+
+async function onOfertaGuardada() {
+  // Recargar en tiempo real los datos y métricas en esta misma pantalla
+  await cargarDetalle()
+}
+
+function generarEstadisticasFallback(o) {
+  if (!o) {
+    return {
+      total_inscritos: 0,
+      cupo_maximo: 30,
+      minimo_inscritos: 15,
+      cupos_disponibles: 30,
+      faltantes_minimo: 15,
+      porcentaje_minimo: 0,
+      porcentaje_cupo: 0,
+
+      precio_base: 0,
+      recaudado_actual: 0,
+      recaudacion_minima: 0,
+      recaudacion_potencial_maxima: 0,
+      faltante_recaudacion_minima: 0,
+      porcentaje_recaudacion_minima: 0,
+
+      honorarios_docentes: 0,
+      viabilidad_alcanzada: false,
+
+      ciudades: {},
+      tipos_aspirante: { estudiantes: 0, egresados: 0, externos: 0 },
+      aspirantes: [],
+    }
+  }
+
+  const confirmados = Number(o.inscritos_confirmados || 0)
+  const cupoMax = Number(o.cupo_maximo || 30)
+  const minimo = Number(o.minimo_inscritos || 15)
+  const precio = Number(o.precio_base || 350000)
+  const recMin = Number(o.recaudacion_minima || minimo * precio)
+  const recActual = confirmados * precio
+
+  return {
+    total_inscritos: confirmados,
+    cupo_maximo: cupoMax,
+    minimo_inscritos: minimo,
+    cupos_disponibles: Math.max(0, cupoMax - confirmados),
+    faltantes_minimo: Math.max(0, minimo - confirmados),
+    porcentaje_minimo: minimo > 0 ? Math.round((confirmados / minimo) * 100) : 0,
+    porcentaje_cupo: cupoMax > 0 ? Math.round((confirmados / cupoMax) * 100) : 0,
+
+    precio_base: precio,
+    recaudado_actual: recActual,
+    recaudacion_minima: recMin,
+    recaudacion_potencial_maxima: cupoMax * precio,
+    faltante_recaudacion_minima: Math.max(0, recMin - recActual),
+    porcentaje_recaudacion_minima: recMin > 0 ? Math.round((recActual / recMin) * 100) : 0,
+
+    honorarios_docentes: 0,
+    viabilidad_alcanzada: confirmados >= minimo,
+
+    ciudades: { Palmira: confirmados },
+    tipos_aspirante: { estudiantes: confirmados, egresados: 0, externos: 0 },
+    aspirantes: [],
+  }
+}
+
+let desuscribirRealtime = null
+
+onMounted(() => {
+  cargarDetalle()
+  // Sincronización en tiempo real: cuando ocurra cualquier cambio en la base de datos o en otra pestaña
+  desuscribirRealtime = suscribirTiempoReal((evento) => {
+    cargarDetalle(true)
+  })
+})
+
+// Detectar navegación reactiva cuando cambia el ID del curso en la ruta (/admin/programas/:id)
+watch(
+  () => route.params.id,
+  (newId, oldId) => {
+    if (newId && newId !== oldId) {
+      cargarDetalle()
+    }
+  }
+)
+
+onUnmounted(() => {
+  if (desuscribirRealtime) desuscribirRealtime()
+})
+
+const ofertaData = computed(() => detalle.value?.data || props.oferta)
+const stats = computed(() => detalle.value?.estadisticas || generarEstadisticasFallback(ofertaData.value))
+
+// Circunferencia base para SVG r = 70
+const C = 2 * Math.PI * 70 // ~439.82297
+
+// Helper de Segmentos de Gráficos Circulares
+function construirSegmentos(lista, total) {
+  if (!total || total <= 0) {
+    return lista.map(item => ({
+      ...item,
+      dasharray: `0 ${C.toFixed(2)}`,
+      dashoffset: '0',
+      pct: 0,
+    }))
+  }
+
+  let acumulado = 0
+  return lista.map(item => {
+    const val = Math.max(0, Number(item.valor || 0))
+    const ratio = val / total
+    const len = ratio * C
+    const offset = acumulado * C
+    acumulado += ratio
+
+    return {
+      ...item,
+      dasharray: `${len.toFixed(2)} ${(C - len).toFixed(2)}`,
+      dashoffset: `-${offset.toFixed(2)}`,
+      pct: Math.round(ratio * 100),
+    }
+  })
+}
+
+// -------------------------------------------------------------
+// GRÁFICO 1: CANTIDAD DE INSCRITOS
+// -------------------------------------------------------------
+const graficoInscritos = computed(() => {
+  const confirmados = stats.value.total_inscritos || 0
+  const minimo = stats.value.minimo_inscritos || 1
+  const maximo = stats.value.cupo_maximo || 1
+
+  // Segmentos: Confirmados, Faltantes para Mínimo (si aún no se alcanza), Cupos Restantes Libres
+  const faltantes = Math.max(0, minimo - confirmados)
+  const disponibles = Math.max(0, maximo - confirmados - faltantes)
+
+  const items = [
+    {
+      etiqueta: 'Inscritos Confirmados',
+      valor: confirmados,
+      color: confirmados >= minimo ? '#10B981' : '#2563EB',
+      clase: 'slice-confirmados',
+    },
+  ]
+
+  if (faltantes > 0) {
+    items.push({
+      etiqueta: 'Faltantes para Mínimo',
+      valor: faltantes,
+      color: '#F59E0B',
+      clase: 'slice-faltantes',
+    })
+  }
+
+  items.push({
+    etiqueta: 'Cupos Libres Restantes',
+    valor: disponibles,
+    color: '#E2E8F0',
+    clase: 'slice-disponibles',
+  })
+
+  return {
+    total: maximo,
+    confirmados,
+    minimo,
+    porcentajeMinimo: stats.value.porcentaje_minimo,
+    porcentajeCupo: stats.value.porcentaje_cupo,
+    segmentos: construirSegmentos(items, maximo),
+    itemsLeyenda: items,
+  }
+})
+
+// -------------------------------------------------------------
+// GRÁFICO 2: SUMA DE VALORES DE INSCRIPCIÓN (RECAUDACIÓN)
+// -------------------------------------------------------------
+const graficoRecaudacion = computed(() => {
+  const recaudado = stats.value.recaudado_actual || 0
+  const recMinima = stats.value.recaudacion_minima || 1
+  const recMaxima = stats.value.recaudacion_potencial_maxima || (stats.value.cupo_maximo * stats.value.precio_base)
+
+  const faltante = Math.max(0, recMinima - recaudado)
+  const potencialRestante = Math.max(0, recMaxima - Math.max(recMinima, recaudado))
+
+  const items = [
+    {
+      etiqueta: 'Recaudado Actual',
+      valor: recaudado,
+      color: '#1E40AF',
+      formateado: formatMoney(recaudado),
+    },
+  ]
+
+  if (faltante > 0) {
+    items.push({
+      etiqueta: 'Faltante Punto Equilibrio',
+      valor: faltante,
+      color: '#F59E0B',
+      formateado: formatMoney(faltante),
+    })
+  }
+
+  items.push({
+    etiqueta: 'Potencial Cupo Restante',
+    valor: potencialRestante,
+    color: '#93C5FD',
+    formateado: formatMoney(potencialRestante),
+  })
+
+  return {
+    total: recMaxima,
+    recaudado,
+    recaudacionMinima: recMinima,
+    porcentajeMinimo: stats.value.porcentaje_recaudacion_minima,
+    segmentos: construirSegmentos(items, recMaxima),
+    itemsLeyenda: items,
+  }
+})
+
+// -------------------------------------------------------------
+// GRÁFICO 3: DISTRIBUCIÓN POR CIUDADES
+// -------------------------------------------------------------
+const paletaCiudades = [
+  '#1E3A8A', // Azul Marino Palmira
+  '#2563EB', // Azul Real Cali
+  '#0D9488', // Verde Azulado Buga
+  '#0284C7', // Celeste Yumbo
+  '#6366F1', // Indigo Candelaria
+  '#8B5CF6', // Violeta Jamundí
+  '#D97706', // Ámbar Bogotá D.C.
+  '#64748B', // Gris Otras Ciudades
+]
+
+const graficoCiudades = computed(() => {
+  const rawCiudades = stats.value.ciudades || {}
+  const total = Object.values(rawCiudades).reduce((acc, v) => acc + Number(v), 0)
+
+  const items = Object.entries(rawCiudades).map(([ciudad, cant], index) => ({
+    etiqueta: ciudad,
+    valor: Number(cant),
+    color: paletaCiudades[index % paletaCiudades.length],
+  }))
+
+  // Ordenar por mayor cantidad
+  items.sort((a, b) => b.valor - a.valor)
+
+  return {
+    total,
+    cantidadCiudades: items.length,
+    segmentos: construirSegmentos(items, total),
+    itemsLeyenda: items,
+  }
+})
+
+// -------------------------------------------------------------
+// GRÁFICO 4: TIPO DE ASPIRANTE (ESTUDIANTES, EGRESADOS, EXTERNOS)
+// -------------------------------------------------------------
+const graficoTiposAspirante = computed(() => {
+  const tipos = stats.value.tipos_aspirante || { estudiantes: 0, egresados: 0, externos: 0 }
+  const total = (tipos.estudiantes || 0) + (tipos.egresados || 0) + (tipos.externos || 0)
+
+  const items = [
+    {
+      etiqueta: 'Estudiantes Univalle',
+      valor: tipos.estudiantes || 0,
+      color: '#2563EB', // Azul
+    },
+    {
+      etiqueta: 'Egresados Univalle',
+      valor: tipos.egresados || 0,
+      color: '#0D9488', // Teal
+    },
+    {
+      etiqueta: 'Externos / Comunidad General',
+      valor: tipos.externos || 0,
+      color: '#F59E0B', // Ámbar
+    },
+  ]
+
+  return {
+    total,
+    segmentos: construirSegmentos(items, total),
+    itemsLeyenda: items,
+  }
+})
+
+// Docente asignado
+const docentePrincipal = computed(() => {
+  const docs = ofertaData.value?.docentes
+  if (Array.isArray(docs) && docs.length > 0) {
+    return docs[0]
+  }
+  return null
+})
+
+// Honorarios totales del docente
+const honorariosDocente = computed(() => {
+  if (stats.value.honorarios_docentes) return stats.value.honorarios_docentes
+  if (docentePrincipal.value && docentePrincipal.value.valor_hora_base) {
+    return Number(docentePrincipal.value.valor_hora_base) * Number(ofertaData.value.intensidad_horaria || 0)
+  }
+  return 0
+})
+
+// Margen operacional proyectado
+const margenOperacional = computed(() => {
+  return (stats.value.recaudado_actual || 0) - honorariosDocente.value
+})
+</script>
+
+<template>
+  <div class="oferta-detalle-view">
+    <!-- BARRA SUPERIOR DE NAVEGACIÓN Y ACCIONES -->
+    <div class="detalle-topbar">
+      <button
+        type="button"
+        class="btn-volver"
+        @click="accionVolver"
+        title="Regresar a la lista de ofertas académicas"
+      >
+        <svg class="icon-svg icon-sm" viewBox="0 0 24 24">
+          <polyline points="15 18 9 12 15 6" />
+        </svg>
+        <span>Volver a Ofertas Académicas</span>
+      </button>
+
+      <div class="topbar-right-actions">
+        <button
+          v-if="ofertaData"
+          type="button"
+          class="btn-editar-oferta"
+          @click="accionEditar"
+        >
+          <svg class="icon-svg icon-sm" viewBox="0 0 24 24">
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+          <span>Editar Programa</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ESTADO DE CARGA -->
+    <div v-if="cargando" class="detalle-estado-card">
+      <div class="spinner-institutional"></div>
+      <h3 class="estado-titulo">Cargando información y métricas del programa...</h3>
+      <p class="estado-sub">Obteniendo consolidado de inscripciones, análisis financiero y distribución geográfica.</p>
+    </div>
+
+    <!-- ESTADO DE ERROR -->
+    <div v-else-if="errorCarga" class="detalle-estado-card error-card">
+      <svg class="icon-svg icon-xl text-danger" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <line x1="12" y1="8" x2="12" y2="12" />
+        <line x1="12" y1="16" x2="12.01" y2="16" />
+      </svg>
+      <h3 class="estado-titulo">No se pudo cargar el detalle del programa</h3>
+      <p class="estado-sub">{{ errorCarga }}</p>
+      <div class="estado-acciones">
+        <button type="button" class="btn-retry" @click="cargarDetalle(false)">
+          <svg class="icon-svg icon-sm" viewBox="0 0 24 24">
+            <polyline points="23 4 23 10 17 10" />
+            <polyline points="1 20 1 14 7 14" />
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+          </svg>
+          <span>Reintentar</span>
+        </button>
+        <button type="button" class="btn-volver-alt" @click="accionVolver">
+          <span>Volver a Ofertas Académicas</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ESTADO NO ENCONTRADO -->
+    <div v-else-if="!ofertaData" class="detalle-estado-card empty-card">
+      <svg class="icon-svg icon-xl text-muted" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <line x1="12" y1="8" x2="12" y2="12" />
+        <line x1="12" y1="16" x2="12.01" y2="16" />
+      </svg>
+      <h3 class="estado-titulo">Programa académico no encontrado</h3>
+      <p class="estado-sub">El identificador de oferta académica no existe o ha sido deshabilitado.</p>
+      <div class="estado-acciones">
+        <button type="button" class="btn-volver-alt" @click="accionVolver">
+          <span>Volver a Ofertas Académicas</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- CONTENIDO PRINCIPAL DEL CURSO -->
+    <template v-else>
+      <!-- ENCABEZADO DEL CURSO CON CHIPS INSTITUCIONALES -->
+      <div class="curso-header-card">
+      <div class="curso-header-left">
+        <div class="curso-avatar-box">
+          <svg class="icon-svg icon-xl" viewBox="0 0 24 24">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
+            <path d="M6 6h10" />
+            <path d="M6 10h10" />
+          </svg>
+        </div>
+        <div class="curso-title-group">
+          <div class="curso-badges-row">
+            <span class="badge badge-cat">{{ ofertaData.categoria?.nombre || 'Curso' }}</span>
+            <span class="badge badge-area">{{ ofertaData.tipo_inscripcion?.nombre || ofertaData.area || 'General' }}</span>
+            <span
+              class="badge"
+              :class="ofertaData.modalidad === 'Presencial' ? 'badge-presencial' : 'badge-virtual'"
+            >
+              {{ ofertaData.modalidad }}
+            </span>
+            <span class="badge badge-periodo">
+              Periodo {{ ofertaData.periodo_academico?.codigo || ofertaData.periodo_academico || '2026-1' }}
+            </span>
+          </div>
+
+          <h2 class="curso-main-title">{{ ofertaData.nombre }}</h2>
+          <p class="curso-description">
+            {{ ofertaData.descripcion || 'Programa de formación y capacitación continua impartido en Universidad del Valle - Sede Palmira.' }}
+          </p>
+        </div>
+      </div>
+
+      <div class="curso-header-right">
+        <!-- Indicador de Viabilidad Financiera -->
+        <div
+          class="viabilidad-status-card"
+          :class="stats.viabilidad_alcanzada ? 'viabilidad-ok' : 'viabilidad-pending'"
+        >
+          <div class="viabilidad-icon">
+            <svg v-if="stats.viabilidad_alcanzada" class="icon-svg" viewBox="0 0 24 24">
+              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+              <polyline points="22 4 12 14.01 9 11.01" />
+            </svg>
+            <svg v-else class="icon-svg" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" x2="12" y1="8" y2="12" />
+              <line x1="12" x2="12.01" y1="16" y2="16" />
+            </svg>
+          </div>
+          <div class="viabilidad-info">
+            <span class="viabilidad-label">Estado de Viabilidad</span>
+            <strong class="viabilidad-val">
+              {{ stats.viabilidad_alcanzada ? 'Viabilidad Alcanzada' : 'Punto de Equilibrio Pendiente' }}
+            </strong>
+            <span class="viabilidad-sub">
+              {{ stats.viabilidad_alcanzada ? 'Cubre costos docentes y punto mínimo' : `Faltan ${stats.faltantes_minimo} inscritos para meta` }}
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TARJETAS DE INFORMACIÓN SEGMENTADA DEL CURSO -->
+    <div class="segmentos-grid">
+      <!-- Segmento 1: Parámetros Académicos y Docente -->
+      <div class="segmento-card">
+        <div class="segmento-header">
+          <svg class="icon-svg icon-sm text-primary" viewBox="0 0 24 24">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+          <h3>Docente e Intensidad Horaria</h3>
+        </div>
+
+        <div class="segmento-body">
+          <div class="info-row">
+            <span class="info-label">Docente Responsable:</span>
+            <strong class="info-value">
+              {{ docentePrincipal?.nombres_apellidos || 'Sin docente asignado' }}
+            </strong>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Intensidad Horaria:</span>
+            <span class="info-value">{{ ofertaData.intensidad_horaria || 0 }} horas lectivas</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Valor Hora Docente:</span>
+            <span class="info-value">{{ formatMoney(docentePrincipal?.valor_hora_base || 0) }} / hora</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Costo Honorarios Docente:</span>
+            <strong class="info-value text-primary">{{ formatMoney(honorariosDocente) }}</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Segmento 2: Parámetros Financieros -->
+      <div class="segmento-card">
+        <div class="segmento-header">
+          <svg class="icon-svg icon-sm text-primary" viewBox="0 0 24 24">
+            <line x1="12" x2="12" y1="2" y2="22" />
+            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+          </svg>
+          <h3>Presupuesto y Viabilidad</h3>
+        </div>
+
+        <div class="segmento-body">
+          <div class="info-row">
+            <span class="info-label">Precio Base por Participante:</span>
+            <strong class="info-value">{{ formatMoney(ofertaData.precio_base) }}</strong>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Recaudación Mínima Requerida:</span>
+            <strong class="info-value text-primary">{{ formatMoney(ofertaData.recaudacion_minima) }}</strong>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Recaudación Actual:</span>
+            <strong class="info-value text-success">{{ formatMoney(stats.recaudado_actual) }}</strong>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Margen Operacional Proyectado:</span>
+            <strong class="info-value" :class="margenOperacional >= 0 ? 'text-success' : 'text-danger'">
+              {{ formatMoney(margenOperacional) }}
+            </strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Segmento 3: Cronograma de Convocatoria -->
+      <div class="segmento-card">
+        <div class="segmento-header">
+          <svg class="icon-svg icon-sm text-primary" viewBox="0 0 24 24">
+            <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
+            <line x1="16" x2="16" y1="2" y2="6" />
+            <line x1="8" x2="8" y1="2" y2="6" />
+            <line x1="3" x2="21" y1="10" y2="10" />
+          </svg>
+          <h3>Cronograma y Fechas</h3>
+        </div>
+
+        <div class="segmento-body">
+          <div class="info-row">
+            <span class="info-label">Apertura Inscripciones:</span>
+            <span class="info-value">{{ formatFecha(ofertaData.fecha_apertura) }}</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Cierre Inscripciones:</span>
+            <span class="info-value">
+              {{ formatFecha(ofertaData.fecha_cierre_inscripciones) }}
+              <span
+                class="badge-dias"
+                :class="diasParaCierre(ofertaData.fecha_cierre_inscripciones) <= 5 ? 'dias-urgente' : 'dias-normal'"
+              >
+                ({{ diasParaCierre(ofertaData.fecha_cierre_inscripciones) }} días restantes)
+              </span>
+            </span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Fecha de Inicio de Clases:</span>
+            <span class="info-value">{{ formatFecha(ofertaData.fecha_inicio) }}</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Fecha de Finalización:</span>
+            <span class="info-value">{{ formatFecha(ofertaData.fecha_fin) }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECCIÓN DE LOS 4 GRÁFICOS CIRCULARES SOLICITADOS -->
+    <div class="seccion-graficos-header">
+      <div class="titulo-graficos">
+        <h3>Métricas y Estadísticas Circulares del Curso</h3>
+        <p>Análisis en tiempo real de inscritos, recaudo financiero, procedencia geográfica y tipo de participante.</p>
+      </div>
+    </div>
+
+    <div class="graficos-circulares-grid">
+      <!-- ======================================================== -->
+      <!-- GRÁFICO 1: CANTIDAD DE INSCRITOS                         -->
+      <!-- ======================================================== -->
+      <div class="chart-card">
+        <div class="chart-card-header">
+          <div class="chart-title-wrap">
+            <span class="chart-kicker">Gráfico 1 • Cupos</span>
+            <h4 class="chart-name">Cantidad de Inscritos</h4>
+          </div>
+          <span
+            class="pill-meta"
+            :class="graficoInscritos.confirmados >= graficoInscritos.minimo ? 'meta-cumplida' : 'meta-pendiente'"
+          >
+            {{ graficoInscritos.porcentajeMinimo }}% Meta
+          </span>
+        </div>
+
+        <div class="chart-body-donut">
+          <!-- Gráfico SVG Circular Donut -->
+          <div class="donut-svg-wrapper">
+            <svg class="donut-svg" viewBox="0 0 200 200">
+              <!-- Círculo base de fondo -->
+              <circle
+                class="donut-bg"
+                cx="100"
+                cy="100"
+                r="70"
+                fill="transparent"
+                stroke="#F1F5F9"
+                stroke-width="24"
+              />
+
+              <!-- Segmentos circulares dinámicos -->
+              <circle
+                v-for="(seg, idx) in graficoInscritos.segmentos"
+                :key="idx"
+                class="donut-segment"
+                cx="100"
+                cy="100"
+                r="70"
+                fill="transparent"
+                :stroke="seg.color"
+                stroke-width="24"
+                :stroke-dasharray="seg.dasharray"
+                :stroke-dashoffset="seg.dashoffset"
+                transform="rotate(-90 100 100)"
+              />
+            </svg>
+
+            <!-- Centro del Donut -->
+            <div class="donut-center-info">
+              <span class="donut-big-val">{{ graficoInscritos.confirmados }}</span>
+              <span class="donut-sub-label">de {{ graficoInscritos.total }} cupos</span>
+              <span class="donut-caption-tag">
+                {{ Math.round((graficoInscritos.confirmados / graficoInscritos.total) * 100) }}% Ocupación
+              </span>
+            </div>
+          </div>
+
+          <!-- Leyenda del Gráfico 1 -->
+          <div class="chart-legend">
+            <div
+              v-for="(item, idx) in graficoInscritos.segmentos"
+              :key="idx"
+              class="legend-item"
+            >
+              <span class="legend-color-dot" :style="{ backgroundColor: item.color }"></span>
+              <span class="legend-label">{{ item.etiqueta }}</span>
+              <strong class="legend-value">{{ item.valor }}</strong>
+              <span class="legend-pct">({{ item.pct }}%)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ======================================================== -->
+      <!-- GRÁFICO 2: SUMA DE VALORES DE INSCRIPCIÓN (RECAUDACIÓN)  -->
+      <!-- ======================================================== -->
+      <div class="chart-card">
+        <div class="chart-card-header">
+          <div class="chart-title-wrap">
+            <span class="chart-kicker">Gráfico 2 • Financiero</span>
+            <h4 class="chart-name">Recaudación Monetaria</h4>
+          </div>
+          <span
+            class="pill-meta"
+            :class="graficoRecaudacion.recaudado >= graficoRecaudacion.recaudacionMinima ? 'meta-cumplida' : 'meta-pendiente'"
+          >
+            {{ graficoRecaudacion.porcentajeMinimo }}% Meta
+          </span>
+        </div>
+
+        <div class="chart-body-donut">
+          <!-- Gráfico SVG Circular Donut -->
+          <div class="donut-svg-wrapper">
+            <svg class="donut-svg" viewBox="0 0 200 200">
+              <circle
+                class="donut-bg"
+                cx="100"
+                cy="100"
+                r="70"
+                fill="transparent"
+                stroke="#F1F5F9"
+                stroke-width="24"
+              />
+
+              <circle
+                v-for="(seg, idx) in graficoRecaudacion.segmentos"
+                :key="idx"
+                class="donut-segment"
+                cx="100"
+                cy="100"
+                r="70"
+                fill="transparent"
+                :stroke="seg.color"
+                stroke-width="24"
+                :stroke-dasharray="seg.dasharray"
+                :stroke-dashoffset="seg.dashoffset"
+                transform="rotate(-90 100 100)"
+              />
+            </svg>
+
+            <!-- Centro del Donut -->
+            <div class="donut-center-info">
+              <span class="donut-big-val text-primary">{{ formatCompactMoney(graficoRecaudacion.recaudado) }}</span>
+              <span class="donut-sub-label">Recaudado actual</span>
+              <span class="donut-caption-tag">
+                Meta: {{ formatCompactMoney(graficoRecaudacion.recaudacionMinima) }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Leyenda del Gráfico 2 -->
+          <div class="chart-legend">
+            <div
+              v-for="(item, idx) in graficoRecaudacion.segmentos"
+              :key="idx"
+              class="legend-item"
+            >
+              <span class="legend-color-dot" :style="{ backgroundColor: item.color }"></span>
+              <span class="legend-label">{{ item.etiqueta }}</span>
+              <strong class="legend-value">{{ formatMoney(item.valor) }}</strong>
+              <span class="legend-pct">({{ item.pct }}%)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ======================================================== -->
+      <!-- GRÁFICO 3: DISTRIBUCIÓN POR CIUDADES DE LOS ASPIRANTES   -->
+      <!-- ======================================================== -->
+      <div class="chart-card">
+        <div class="chart-card-header">
+          <div class="chart-title-wrap">
+            <span class="chart-kicker">Gráfico 3 • Geografía</span>
+            <h4 class="chart-name">Procedencia por Ciudades</h4>
+          </div>
+          <span class="pill-meta meta-neutral">
+            {{ graficoCiudades.cantidadCiudades }} Ciudades
+          </span>
+        </div>
+
+        <div class="chart-body-donut">
+          <div v-if="graficoCiudades.total === 0" class="chart-empty-state">
+            <svg class="icon-svg icon-lg text-muted" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+              <path d="M2 12h20" />
+            </svg>
+            <p>Aún no hay aspirantes registrados para este programa.</p>
+          </div>
+
+          <template v-else>
+            <!-- Gráfico SVG Circular Donut -->
+            <div class="donut-svg-wrapper">
+              <svg class="donut-svg" viewBox="0 0 200 200">
+                <circle
+                  class="donut-bg"
+                  cx="100"
+                  cy="100"
+                  r="70"
+                  fill="transparent"
+                  stroke="#F1F5F9"
+                  stroke-width="24"
+                />
+
+                <circle
+                  v-for="(seg, idx) in graficoCiudades.segmentos"
+                  :key="idx"
+                  class="donut-segment"
+                  cx="100"
+                  cy="100"
+                  r="70"
+                  fill="transparent"
+                  :stroke="seg.color"
+                  stroke-width="24"
+                  :stroke-dasharray="seg.dasharray"
+                  :stroke-dashoffset="seg.dashoffset"
+                  transform="rotate(-90 100 100)"
+                />
+              </svg>
+
+              <!-- Centro del Donut -->
+              <div class="donut-center-info">
+                <span class="donut-big-val">{{ graficoCiudades.total }}</span>
+                <span class="donut-sub-label">Aspirantes</span>
+                <span class="donut-caption-tag">Sede Palmira</span>
+              </div>
+            </div>
+
+            <!-- Leyenda del Gráfico 3 -->
+            <div class="chart-legend legend-scrollable">
+              <div
+                v-for="(item, idx) in graficoCiudades.segmentos"
+                :key="idx"
+                class="legend-item"
+              >
+                <span class="legend-color-dot" :style="{ backgroundColor: item.color }"></span>
+                <span class="legend-label">{{ item.etiqueta }}</span>
+                <strong class="legend-value">{{ item.valor }}</strong>
+                <span class="legend-pct">({{ item.pct }}%)</span>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- ======================================================== -->
+      <!-- GRÁFICO 4: TIPO DE ASPIRANTE (ESTUDIANTES, EGRESADOS...) -->
+      <!-- ======================================================== -->
+      <div class="chart-card">
+        <div class="chart-card-header">
+          <div class="chart-title-wrap">
+            <span class="chart-kicker">Gráfico 4 • Segmentación</span>
+            <h4 class="chart-name">Perfil del Aspirante</h4>
+          </div>
+          <span class="pill-meta meta-neutral">
+            {{ graficoTiposAspirante.total }} Registros
+          </span>
+        </div>
+
+        <div class="chart-body-donut">
+          <div v-if="graficoTiposAspirante.total === 0" class="chart-empty-state">
+            <svg class="icon-svg icon-lg text-muted" viewBox="0 0 24 24">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+            </svg>
+            <p>Aún no hay inscripciones registradas para categorizar perfiles.</p>
+          </div>
+
+          <template v-else>
+            <!-- Gráfico SVG Circular Donut -->
+            <div class="donut-svg-wrapper">
+              <svg class="donut-svg" viewBox="0 0 200 200">
+                <circle
+                  class="donut-bg"
+                  cx="100"
+                  cy="100"
+                  r="70"
+                  fill="transparent"
+                  stroke="#F1F5F9"
+                  stroke-width="24"
+                />
+
+                <circle
+                  v-for="(seg, idx) in graficoTiposAspirante.segmentos"
+                  :key="idx"
+                  class="donut-segment"
+                  cx="100"
+                  cy="100"
+                  r="70"
+                  fill="transparent"
+                  :stroke="seg.color"
+                  stroke-width="24"
+                  :stroke-dasharray="seg.dasharray"
+                  :stroke-dashoffset="seg.dashoffset"
+                  transform="rotate(-90 100 100)"
+                />
+              </svg>
+
+              <!-- Centro del Donut -->
+              <div class="donut-center-info">
+                <span class="donut-big-val">{{ graficoTiposAspirante.total }}</span>
+                <span class="donut-sub-label">Participantes</span>
+                <span class="donut-caption-tag">3 Perfiles</span>
+              </div>
+            </div>
+
+            <!-- Leyenda del Gráfico 4 -->
+            <div class="chart-legend">
+              <div
+                v-for="(item, idx) in graficoTiposAspirante.segmentos"
+                :key="idx"
+                class="legend-item"
+              >
+                <span class="legend-color-dot" :style="{ backgroundColor: item.color }"></span>
+                <span class="legend-label">{{ item.etiqueta }}</span>
+                <strong class="legend-value">{{ item.valor }}</strong>
+                <span class="legend-pct">({{ item.pct }}%)</span>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <!-- TABLA DETALLADA DE ASPIRANTES INSCRITOS EN EL CURSO -->
+    <div class="participantes-card">
+      <div class="participantes-header">
+        <div>
+          <h3 class="participantes-title">Aspirantes Inscritos en este Programa</h3>
+          <p class="participantes-sub">
+            Listado nominal de participantes con su ciudad de residencia y tipo de aspirante institucional.
+          </p>
+        </div>
+        <span class="badge-total-participantes">
+          {{ stats.aspirantes?.length || stats.total_inscritos || 0 }} participantes
+        </span>
+      </div>
+
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Aspirante / Participante</th>
+              <th>Tipo de Aspirante</th>
+              <th>Ciudad de Residencia</th>
+              <th>Fecha de Inscripción</th>
+              <th>Estado Inscripción</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="!stats.aspirantes || stats.aspirantes.length === 0">
+              <td colspan="5" class="empty-row">
+                <p>No hay aspirantes registrados para este curso todavía.</p>
+              </td>
+            </tr>
+
+            <tr
+              v-for="asp in stats.aspirantes"
+              :key="asp.inscripcion_id"
+              class="clickable-row"
+              title="Haz clic para ver el expediente completo del aspirante"
+              @click="abrirDetalleAspirante(asp)"
+            >
+              <td>
+                <div class="user-cell">
+                  <div class="user-avatar-mini">
+                    {{ asp.nombres_apellidos.charAt(0) }}
+                  </div>
+                  <div>
+                    <strong class="user-name">{{ asp.nombres_apellidos }}</strong>
+                    <span v-if="asp.correo" class="user-sub">{{ asp.correo }}</span>
+                  </div>
+                </div>
+              </td>
+              <td>
+                <span
+                  class="chip-perfil"
+                  :class="{
+                    'perfil-estudiante': asp.categoria_tipo === 'estudiantes',
+                    'perfil-egresado': asp.categoria_tipo === 'egresados',
+                    'perfil-externo': asp.categoria_tipo === 'externos'
+                  }"
+                >
+                  {{ asp.tipo_aspirante }}
+                </span>
+              </td>
+              <td>
+                <span class="chip-ciudad">
+                  <svg class="icon-svg icon-xs" viewBox="0 0 24 24">
+                    <path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z" />
+                    <circle cx="12" cy="10" r="3" />
+                  </svg>
+                  {{ asp.ciudad }}
+                </span>
+              </td>
+              <td>
+                <span class="fecha-texto">{{ formatFecha(asp.fecha_inscripcion) }}</span>
+              </td>
+              <td>
+                <span class="chip-estado-inscripcion">
+                  {{ asp.estado_inscripcion }}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    </template>
+
+    <!-- MODAL DE EDICIÓN DEL PROGRAMA ACADÉMICO -->
+    <AdminOfertaModal
+      v-model="modalEditarAbierto"
+      modo="editar"
+      :oferta="ofertaData"
+      @guardado="onOfertaGuardada"
+    />
+
+    <!-- MODAL DE DETALLE DEL ASPIRANTE -->
+    <AdminAspiranteDetalleModal
+      v-model="modalAspiranteAbierto"
+      :aspirante="aspiranteSeleccionado"
+    />
+  </div>
+</template>
+
+<style scoped>
+.oferta-detalle-view {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  animation: fadeIn 0.25s ease-out;
+}
+
+/* ESTADOS DE CARGA, ERROR Y VACÍO */
+.detalle-estado-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 60px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.spinner-institutional {
+  width: 44px;
+  height: 44px;
+  border: 3px solid #E2E8F0;
+  border-top-color: #1E40AF;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin-bottom: 8px;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.estado-titulo {
+  font-size: 16px;
+  font-weight: 700;
+  color: #0F172A;
+  margin: 0;
+}
+
+.estado-sub {
+  font-size: 13px;
+  color: #64748B;
+  max-width: 480px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.estado-acciones {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.btn-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #1E40AF;
+  color: #FFFFFF;
+  border: none;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-retry:hover {
+  background: #1D4ED8;
+}
+
+.btn-volver-alt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #F8FAFC;
+  color: #334155;
+  border: 1px solid #CBD5E1;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-volver-alt:hover {
+  background: #F1F5F9;
+  border-color: #94A3B8;
+  color: #0F172A;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* TOPBAR */
+.detalle-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.btn-volver {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  color: #1E293B;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-volver:hover {
+  background: #F8FAFC;
+  border-color: #94A3B8;
+  color: #0F172A;
+}
+
+.btn-editar-oferta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #FFFFFF;
+  border: 1px solid #BFDBFE;
+  color: #1E40AF;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-editar-oferta:hover {
+  background: #EFF6FF;
+  border-color: #93C5FD;
+}
+
+/* ENCABEZADO DEL CURSO */
+.curso-header-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 24px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.curso-header-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  flex: 1;
+}
+
+.curso-avatar-box {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  background: #EFF6FF;
+  color: #1E40AF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.curso-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.curso-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.badge {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 3px 10px;
+  border-radius: 6px;
+  letter-spacing: 0.3px;
+}
+
+.badge-cat {
+  background: #EFF6FF;
+  color: #1E40AF;
+}
+
+.badge-area {
+  background: #F1F5F9;
+  color: #475569;
+}
+
+.badge-presencial {
+  background: #ECFDF5;
+  color: #065F46;
+}
+
+.badge-virtual {
+  background: #F5F3FF;
+  color: #5B21B6;
+}
+
+.badge-periodo {
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+.curso-main-title {
+  font-size: 22px;
+  font-weight: 800;
+  color: #0F172A;
+  margin: 0;
+  line-height: 1.25;
+}
+
+.curso-description {
+  font-size: 13px;
+  color: #64748B;
+  margin: 0;
+  max-width: 720px;
+  line-height: 1.5;
+}
+
+/* ESTADO DE VIABILIDAD CARD */
+.viabilidad-status-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  border: 1px solid;
+  min-width: 280px;
+}
+
+.viabilidad-status-card.viabilidad-ok {
+  background: #F0FDF4;
+  border-color: #BBF7D0;
+}
+
+.viabilidad-status-card.viabilidad-pending {
+  background: #FFFBEB;
+  border-color: #FDE68A;
+}
+
+.viabilidad-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.viabilidad-ok .viabilidad-icon {
+  background: #DCFCE7;
+  color: #16A34A;
+}
+
+.viabilidad-pending .viabilidad-icon {
+  background: #FEF3C7;
+  color: #D97706;
+}
+
+.viabilidad-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.viabilidad-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #64748B;
+  letter-spacing: 0.3px;
+}
+
+.viabilidad-val {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.viabilidad-ok .viabilidad-val {
+  color: #15803D;
+}
+
+.viabilidad-pending .viabilidad-val {
+  color: #B45309;
+}
+
+.viabilidad-sub {
+  font-size: 11px;
+  color: #64748B;
+}
+
+/* SEGMENTOS DE INFORMACIÓN */
+.segmentos-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.segmento-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+  display: flex;
+  flex-direction: column;
+}
+
+.segmento-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.segmento-header h3 {
+  font-size: 13px;
+  font-weight: 700;
+  color: #334155;
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.segmento-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+}
+
+.info-label {
+  color: #64748B;
+}
+
+.info-value {
+  font-weight: 600;
+  color: #1E293B;
+  text-align: right;
+}
+
+.badge-dias {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  margin-left: 4px;
+}
+
+.dias-urgente {
+  background: #FEE2E2;
+  color: #DC2626;
+}
+
+.dias-normal {
+  background: #EFF6FF;
+  color: #2563EB;
+}
+
+/* ENCABEZADO DE GRÁFICOS */
+.seccion-graficos-header {
+  margin-top: 8px;
+}
+
+.titulo-graficos h3 {
+  font-size: 16px;
+  font-weight: 800;
+  color: #0F172A;
+  margin: 0 0 4px 0;
+}
+
+.titulo-graficos p {
+  font-size: 13px;
+  color: #64748B;
+  margin: 0;
+}
+
+/* GRID DE LOS 4 GRÁFICOS CIRCULARES */
+.graficos-circulares-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+}
+
+.chart-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 22px 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.chart-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  border-bottom: 1px solid #F1F5F9;
+  padding-bottom: 12px;
+}
+
+.chart-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chart-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  color: #94A3B8;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.chart-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0F172A;
+  margin: 0;
+}
+
+.pill-meta {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+
+.meta-cumplida {
+  background: #DCFCE7;
+  color: #15803D;
+}
+
+.meta-pendiente {
+  background: #FEF3C7;
+  color: #B45309;
+}
+
+.meta-neutral {
+  background: #F1F5F9;
+  color: #475569;
+}
+
+/* CUERPO DEL DONUT Y LEYENDA */
+.chart-body-donut {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  min-height: 180px;
+}
+
+.donut-svg-wrapper {
+  position: relative;
+  width: 170px;
+  height: 170px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.donut-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.donut-segment {
+  transition: stroke-dasharray 0.4s ease, stroke-dashoffset 0.4s ease;
+}
+
+.donut-center-info {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+}
+
+.donut-big-val {
+  font-size: 24px;
+  font-weight: 800;
+  color: #0F172A;
+  line-height: 1.1;
+}
+
+.donut-sub-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748B;
+  margin-top: 2px;
+}
+
+.donut-caption-tag {
+  font-size: 10px;
+  font-weight: 700;
+  color: #1E40AF;
+  margin-top: 3px;
+  background: #EFF6FF;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+/* LEYENDA */
+.chart-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+
+.legend-scrollable {
+  max-height: 170px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.legend-color-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.legend-label {
+  color: #475569;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.legend-value {
+  color: #0F172A;
+  font-weight: 700;
+}
+
+.legend-pct {
+  color: #94A3B8;
+  font-size: 11px;
+  font-weight: 600;
+  width: 44px;
+  text-align: right;
+}
+
+.chart-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  text-align: center;
+  color: #94A3B8;
+  padding: 30px;
+  gap: 10px;
+}
+
+.chart-empty-state p {
+  margin: 0;
+  font-size: 13px;
+}
+
+/* PARTICIPANTES LISTADO */
+.participantes-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 22px 24px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.participantes-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.participantes-title {
+  font-size: 16px;
+  font-weight: 800;
+  color: #0F172A;
+  margin: 0 0 2px 0;
+}
+
+.participantes-sub {
+  font-size: 12.5px;
+  color: #64748B;
+  margin: 0;
+}
+
+.badge-total-participantes {
+  font-size: 12px;
+  font-weight: 700;
+  background: #EFF6FF;
+  color: #1E40AF;
+  padding: 4px 12px;
+  border-radius: 20px;
+}
+
+/* TABLA DE PARTICIPANTES */
+.table-responsive {
+  overflow-x: auto;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.data-table th {
+  background: #F8FAFC;
+  padding: 10px 14px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #64748B;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.data-table td {
+  padding: 12px 14px;
+  font-size: 13px;
+  border-bottom: 1px solid #F1F5F9;
+  color: #1E293B;
+  vertical-align: middle;
+}
+
+.data-table tr.clickable-row {
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.data-table tr.clickable-row:hover td {
+  background: #F8FAFC;
+}
+
+.user-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.user-avatar-mini {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #E2E8F0;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.user-name {
+  display: block;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.user-sub {
+  display: block;
+  font-size: 11px;
+  color: #94A3B8;
+}
+
+.chip-perfil {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.perfil-estudiante {
+  background: #EFF6FF;
+  color: #1E40AF;
+}
+
+.perfil-egresado {
+  background: #CCFBF1;
+  color: #0F766E;
+}
+
+.perfil-externo {
+  background: #FEF3C7;
+  color: #B45309;
+}
+
+.chip-ciudad {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #F1F5F9;
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.chip-estado-inscripcion {
+  display: inline-block;
+  background: #DCFCE7;
+  color: #166534;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: capitalize;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.fecha-texto {
+  font-size: 12px;
+  color: #64748B;
+}
+
+.empty-row {
+  text-align: center;
+  color: #94A3B8;
+  padding: 24px;
+}
+
+/* UTILIDADES */
+.text-primary { color: #1E40AF; }
+.text-success { color: #15803D; }
+.text-danger { color: #DC2626; }
+.text-muted { color: #94A3B8; }
+
+.icon-svg {
+  width: 18px;
+  height: 18px;
+  stroke: currentColor;
+  stroke-width: 2;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-xs { width: 13px; height: 13px; }
+.icon-sm { width: 16px; height: 16px; }
+.icon-lg { width: 24px; height: 24px; }
+.icon-xl { width: 28px; height: 28px; }
+
+@media (max-width: 1100px) {
+  .segmentos-grid {
+    grid-template-columns: 1fr;
+  }
+  .graficos-circulares-grid {
+    grid-template-columns: 1fr;
+  }
+  .curso-header-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+</style>

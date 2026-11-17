@@ -44,10 +44,10 @@ class OfertaAcademica extends Model
         'tipo_inscripcion_id' => 'integer',
         'periodo_academico_id' => 'integer',
         'estado_oferta_id' => 'integer',
-        'fecha_apertura' => 'date',
-        'fecha_cierre_inscripciones' => 'date',
-        'fecha_inicio' => 'date',
-        'fecha_fin' => 'date',
+        'fecha_apertura' => 'date:Y-m-d',
+        'fecha_cierre_inscripciones' => 'date:Y-m-d',
+        'fecha_inicio' => 'date:Y-m-d',
+        'fecha_fin' => 'date:Y-m-d',
         'creado_en' => 'datetime'
     ];
 
@@ -55,6 +55,7 @@ class OfertaAcademica extends Model
         'area',
         'periodo_academico',
         'estado',
+        'inscritos_confirmados',
     ];
 
     /**
@@ -104,6 +105,22 @@ class OfertaAcademica extends Model
             : $this->estadoOferta()->first();
 
         return $relation?->nombre;
+    }
+
+    /**
+     * Cantidad de inscritos confirmados en la oferta académica.
+     */
+    public function getInscritosConfirmadosAttribute(): int
+    {
+        if (array_key_exists('inscritos_confirmados', $this->attributes)) {
+            return (int) $this->attributes['inscritos_confirmados'];
+        }
+
+        if ($this->relationLoaded('inscripciones')) {
+            return $this->inscripciones->count();
+        }
+
+        return $this->inscripciones()->count();
     }
 
     public function categoria(): BelongsTo

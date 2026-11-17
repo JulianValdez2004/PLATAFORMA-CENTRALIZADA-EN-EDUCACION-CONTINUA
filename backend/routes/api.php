@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DocumentoInscripcionController;
 use App\Http\Controllers\Api\OfertaAcademicaController;
+use App\Http\Controllers\Api\RealtimeController;
 use App\Http\Controllers\Api\RegistroAspiranteController;
 use App\Http\Controllers\Api\UsuarioAdminController;
 use App\Models\CarreraUnivalle;
@@ -40,6 +41,9 @@ Route::get('/health', function () {
         'timestamp' => now()->toIso8601String(),
     ]);
 });
+
+// Sincronización en tiempo real
+Route::get('/realtime-poll', [RealtimeController::class, 'poll']);
 
 // Catálogos públicos y para formularios de creación
 Route::get('/catalogos', function () {
@@ -84,6 +88,9 @@ Route::get('/inscripciones/{inscripcionId}/documentos', [DocumentoInscripcionCon
 
 // Panel de Administración (Gestión de Personal, Cuentas y Ofertas)
 Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
+    // Sincronización en tiempo real administrativa
+    Route::get('/realtime-poll', [RealtimeController::class, 'poll']);
+
     // Gestión de Usuarios y Personal
     Route::get('/usuarios', [UsuarioAdminController::class, 'index']);
     Route::post('/usuarios', [UsuarioAdminController::class, 'store']);
@@ -92,6 +99,7 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
 
     // Gestión de Ofertas Académicas
     Route::get('/ofertas', [OfertaAcademicaController::class, 'index']);
+    Route::get('/ofertas/{id}', [OfertaAcademicaController::class, 'show']);
     Route::post('/ofertas', [OfertaAcademicaController::class, 'store']);
     Route::put('/ofertas/{id}', [OfertaAcademicaController::class, 'update']);
     Route::post('/ofertas/calcular-minimo', [OfertaAcademicaController::class, 'calcularMinimo']);

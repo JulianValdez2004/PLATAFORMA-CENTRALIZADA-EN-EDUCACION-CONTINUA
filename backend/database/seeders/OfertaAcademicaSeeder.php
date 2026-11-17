@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\CategoriaOferta;
+use App\Models\Docente;
 use App\Models\EstadoOferta;
 use App\Models\OfertaAcademica;
 use App\Models\PeriodoAcademico;
@@ -45,6 +46,33 @@ class OfertaAcademicaSeeder extends Seeder
             ['descripcion' => 'El programa académico se encuentra abierto y disponible para inscripción de aspirantes.']
         );
 
+        // Asegurar docentes base
+        $docente1 = Docente::firstOrCreate(['numero_documento' => '1112223331'], [
+            'nombres_apellidos' => 'Carlos Alberto Rodríguez Vélez',
+            'telefono' => '3157891234',
+            'valor_hora_base' => 65000.00,
+        ]);
+        $docente2 = Docente::firstOrCreate(['numero_documento' => '1112223332'], [
+            'nombres_apellidos' => 'María Fernanda Gómez Castillo',
+            'telefono' => '3168902345',
+            'valor_hora_base' => 70000.00,
+        ]);
+        $docente3 = Docente::firstOrCreate(['numero_documento' => '1112223333'], [
+            'nombres_apellidos' => 'Andrés Felipe Morales Ortiz',
+            'telefono' => '3179013456',
+            'valor_hora_base' => 60000.00,
+        ]);
+        $docente4 = Docente::firstOrCreate(['numero_documento' => '1112223334'], [
+            'nombres_apellidos' => 'Diana Patricia Valencia Ríos',
+            'telefono' => '3180124567',
+            'valor_hora_base' => 75000.00,
+        ]);
+        $docente5 = Docente::firstOrCreate(['numero_documento' => '1112223335'], [
+            'nombres_apellidos' => 'Juan David Herrera Muñoz',
+            'telefono' => '3191235678',
+            'valor_hora_base' => 55000.00,
+        ]);
+
         $ofertas = [
             [
                 'categoria_id' => $catCurso->categoria_id,
@@ -63,6 +91,7 @@ class OfertaAcademicaSeeder extends Seeder
                 'fecha_fin' => '2026-06-20',
                 'minimo_inscritos' => 15,
                 'cupo_maximo' => 35,
+                'docente_id' => $docente1->docente_id,
             ],
             [
                 'categoria_id' => $catCurso->categoria_id,
@@ -81,6 +110,7 @@ class OfertaAcademicaSeeder extends Seeder
                 'fecha_fin' => '2026-06-15',
                 'minimo_inscritos' => 12,
                 'cupo_maximo' => 30,
+                'docente_id' => $docente2->docente_id,
             ],
             [
                 'categoria_id' => $catCurso->categoria_id,
@@ -99,6 +129,7 @@ class OfertaAcademicaSeeder extends Seeder
                 'fecha_fin' => '2026-06-25',
                 'minimo_inscritos' => 15,
                 'cupo_maximo' => 40,
+                'docente_id' => $docente3->docente_id,
             ],
             [
                 'categoria_id' => $catCurso->categoria_id,
@@ -117,6 +148,7 @@ class OfertaAcademicaSeeder extends Seeder
                 'fecha_fin' => '2026-06-10',
                 'minimo_inscritos' => 12,
                 'cupo_maximo' => 25,
+                'docente_id' => $docente4->docente_id,
             ],
             [
                 'categoria_id' => $catCurso->categoria_id,
@@ -135,6 +167,7 @@ class OfertaAcademicaSeeder extends Seeder
                 'fecha_fin' => '2026-07-01',
                 'minimo_inscritos' => 15,
                 'cupo_maximo' => 35,
+                'docente_id' => $docente5->docente_id,
             ],
             [
                 'categoria_id' => $catCurso->categoria_id,
@@ -153,17 +186,29 @@ class OfertaAcademicaSeeder extends Seeder
                 'fecha_fin' => '2026-05-30',
                 'minimo_inscritos' => 10,
                 'cupo_maximo' => 25,
+                'docente_id' => $docente1->docente_id,
             ],
         ];
 
-        foreach ($ofertas as $oferta) {
-            OfertaAcademica::updateOrCreate(
+        foreach ($ofertas as $ofertaData) {
+            $docenteId = $ofertaData['docente_id'] ?? null;
+            unset($ofertaData['docente_id']);
+
+            $oferta = OfertaAcademica::updateOrCreate(
                 [
-                    'nombre' => $oferta['nombre'],
-                    'periodo_academico_id' => $oferta['periodo_academico_id']
+                    'nombre' => $ofertaData['nombre'],
+                    'periodo_academico_id' => $ofertaData['periodo_academico_id']
                 ],
-                $oferta
+                $ofertaData
             );
+
+            if ($docenteId) {
+                $docente = Docente::find($docenteId);
+                $honorarios = $docente ? ((float) $docente->valor_hora_base * (int) $oferta->intensidad_horaria) : 0;
+                $oferta->docentes()->syncWithoutDetaching([
+                    $docenteId => ['valor_honorarios' => $honorarios],
+                ]);
+            }
         }
     }
 }
