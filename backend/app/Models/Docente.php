@@ -2,20 +2,26 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Docente extends Model
 {
+    use HasFactory;
+
     protected $table = 'tbl_docentes';
     protected $primaryKey = 'docente_id';
-    public $timestamps = false;
+    public $timestamps = true;
 
     protected $fillable = [
         'numero_documento',
         'nombres_apellidos',
+        'correo',
         'telefono',
         'valor_hora_base',
+        'estado',
+        'area_especialidad',
     ];
 
     protected $casts = [

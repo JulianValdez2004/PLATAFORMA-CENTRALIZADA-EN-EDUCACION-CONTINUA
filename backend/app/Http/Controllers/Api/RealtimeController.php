@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Aspirante;
 use App\Models\Inscripcion;
 use App\Models\OfertaAcademica;
 use App\Models\Usuario;
@@ -21,6 +22,8 @@ class RealtimeController extends Controller
         $totalOfertas = OfertaAcademica::count();
         $totalInscripciones = Inscripcion::count();
         $totalUsuarios = Usuario::count();
+        $totalAspirantes = Aspirante::count();
+        $usuariosInhabilitados = Usuario::where('estado_cuenta', '!=', 'activo')->count();
 
         // Agregados sensibles para detectar cualquier actualización de cupo, precio o estado
         $sumOfertas = OfertaAcademica::sum('cupo_maximo') . '-' . OfertaAcademica::sum('minimo_inscritos') . '-' . OfertaAcademica::sum('recaudacion_minima');
@@ -31,7 +34,7 @@ class RealtimeController extends Controller
         $ultimaOferta = OfertaAcademica::max('creado_en') ?? 'ninguna';
 
         // Generar firma de integridad para detección de cambios en tiempo real
-        $signature = md5("{$totalOfertas}-{$totalInscripciones}-{$totalUsuarios}-{$sumOfertas}-{$sumInscripciones}-{$ultimaInscripcion}-{$ultimaOferta}");
+        $signature = md5("{$totalOfertas}-{$totalInscripciones}-{$totalUsuarios}-{$totalAspirantes}-{$usuariosInhabilitados}-{$sumOfertas}-{$sumInscripciones}-{$ultimaInscripcion}-{$ultimaOferta}");
 
         return response()->json([
             'status' => 'success',

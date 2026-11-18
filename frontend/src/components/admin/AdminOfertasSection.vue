@@ -483,7 +483,7 @@ async function guardarOferta() {
       <div class="title-block">
         <h2 class="section-title">Ofertas y Programas Académicos</h2>
         <p class="section-subtitle">
-          Administración de cursos, diplomados y talleres con viabilidad presupuestal y control de cupos (Sede Palmira).
+          Administración de cursos, diplomados y talleres con viabilidad presupuestal y control de cupos (Seccional Palmira).
         </p>
       </div>
 
@@ -500,70 +500,70 @@ async function guardarOferta() {
       </button>
     </div>
 
-    <!-- TARJETAS DE ESTADÍSTICAS GENERALES (KPIS) -->
-    <div class="kpis-grid">
-      <!-- 1. Ofertas Vigentes (Tono azul institucional solicitado) -->
-      <div class="kpi-card highlight">
-        <div class="kpi-header">
-          <span class="kpi-title">Ofertas Vigentes</span>
-          <div class="kpi-icon-box icon-primary">
-            <svg class="icon-svg" viewBox="0 0 24 24">
-              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
-              <path d="M6 6h10" />
-              <path d="M6 10h10" />
-            </svg>
-          </div>
+    <!-- TARJETAS DE ESTADÍSTICAS GENERALES (KPIS ESTILO ASPIRANTES) -->
+    <div class="metricas-grid">
+      <!-- 1. Ofertas Vigentes -->
+      <div class="metric-card">
+        <div class="metric-icon-box icon-blue">
+          <svg class="icon-svg" viewBox="0 0 24 24">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
+            <path d="M6 6h10" />
+            <path d="M6 10h10" />
+          </svg>
         </div>
-        <div class="kpi-value text-blue">{{ kpis.vigentes }}</div>
-        <div class="kpi-caption">Programas activos en Palmira</div>
+        <div class="metric-body">
+          <span class="metric-label">Ofertas Vigentes</span>
+          <strong class="metric-val">{{ kpis.vigentes }}</strong>
+          <span class="metric-sub">Programas activos en Palmira</span>
+        </div>
       </div>
 
       <!-- 2. Cupo Mínimo Completado -->
-      <div class="kpi-card success">
-        <div class="kpi-header">
-          <span class="kpi-title">Cupo Mínimo Completado</span>
-          <div class="kpi-icon-box icon-success">
-            <svg class="icon-svg" viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="10" />
-              <polyline points="16 10 11 15 8 12" />
-            </svg>
-          </div>
+      <div class="metric-card">
+        <div class="metric-icon-box icon-emerald">
+          <svg class="icon-svg" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="16 10 11 15 8 12" />
+          </svg>
         </div>
-        <div class="kpi-value text-success">{{ kpis.cupoMinimoCompletado }}</div>
-        <div class="kpi-caption">Viabilidad financiera alcanzada</div>
+        <div class="metric-body">
+          <span class="metric-label">Cupo Mínimo Completado</span>
+          <strong class="metric-val">{{ kpis.cupoMinimoCompletado }}</strong>
+          <span class="metric-sub">Viabilidad financiera alcanzada</span>
+        </div>
       </div>
 
       <!-- 3. Cupo Mínimo Pendiente -->
-      <div class="kpi-card warning">
-        <div class="kpi-header">
-          <span class="kpi-title">Cupo Mínimo Pendiente</span>
-          <div class="kpi-icon-box icon-warning">
-            <svg class="icon-svg" viewBox="0 0 24 24">
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" x2="12" y1="8" y2="12" />
-              <line x1="12" x2="12.01" y1="16" y2="16" />
-            </svg>
-          </div>
+      <div class="metric-card">
+        <div class="metric-icon-box icon-amber">
+          <svg class="icon-svg" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" x2="12" y1="8" y2="12" />
+            <line x1="12" x2="12.01" y1="16" y2="16" />
+          </svg>
         </div>
-        <div class="kpi-value text-warning">{{ kpis.cupoMinimoPendiente }}</div>
-        <div class="kpi-caption">En fase de captación de inscritos</div>
+        <div class="metric-body">
+          <span class="metric-label">Cupo Mínimo Pendiente</span>
+          <strong class="metric-val">{{ kpis.cupoMinimoPendiente }}</strong>
+          <span class="metric-sub">En captación de inscritos</span>
+        </div>
       </div>
 
-      <!-- 4. Inscripción por Vencer (<= 5 días) -->
-      <div class="kpi-card danger">
-        <div class="kpi-header">
-          <span class="kpi-title">Por Vencer Inscripciones</span>
-          <div class="kpi-icon-box icon-danger">
-            <svg class="icon-svg" viewBox="0 0 24 24">
-              <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
-              <line x1="16" x2="16" y1="2" y2="6" />
-              <line x1="8" x2="8" y1="2" y2="6" />
-              <line x1="3" x2="21" y1="10" y2="10" />
-            </svg>
-          </div>
+      <!-- 4. Por Vencer Inscripciones (<= 5 días) -->
+      <div class="metric-card">
+        <div class="metric-icon-box icon-rose">
+          <svg class="icon-svg" viewBox="0 0 24 24">
+            <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
+            <line x1="16" x2="16" y1="2" y2="6" />
+            <line x1="8" x2="8" y1="2" y2="6" />
+            <line x1="3" x2="21" y1="10" y2="10" />
+          </svg>
         </div>
-        <div class="kpi-value text-danger">{{ kpis.inscripcionPorVencer }}</div>
-        <div class="kpi-caption">Cierre en 5 días o menos</div>
+        <div class="metric-body">
+          <span class="metric-label">Por Vencer Inscripciones</span>
+          <strong class="metric-val">{{ kpis.inscripcionPorVencer }}</strong>
+          <span class="metric-sub">Cierre en 5 días o menos</span>
+        </div>
       </div>
     </div>
 
@@ -632,7 +632,7 @@ async function guardarOferta() {
     <div class="table-card">
       <div v-if="cargando" class="loading-state">
         <div class="spinner"></div>
-        <p>Cargando ofertas académicas de la Sede Palmira...</p>
+        <p>Cargando ofertas académicas de la Seccional Palmira...</p>
       </div>
 
       <div v-else-if="errorCarga" class="error-state">
@@ -815,7 +815,7 @@ async function guardarOferta() {
               {{ modalModo === 'crear' ? 'Registrar Nueva Oferta Académica' : 'Editar Oferta Académica' }}
             </h3>
             <p class="modal-subtitle">
-              Parámetros curriculares, asignación docente y viabilidad financiera para la Sede Palmira.
+              Parámetros curriculares, asignación docente y viabilidad financiera para la Seccional Palmira.
             </p>
           </div>
           <button
@@ -1304,105 +1304,99 @@ async function guardarOferta() {
   font-size: 12.5px;
 }
 
-/* KPIS GRID */
-.kpis-grid {
+/* GRID DE 4 MÉTRICAS (ESTILO ESTANDARIZADO ASPIRANTES) */
+.metricas-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
 }
 
-.kpi-card {
+.metric-card {
   background: #FFFFFF;
   border: 1px solid #E2E8F0;
   border-radius: 12px;
-  padding: 18px 20px;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-
-.kpi-card.highlight {
-  border-color: #BFDBFE;
-  background: linear-gradient(135deg, #EFF6FF 0%, #FFFFFF 100%);
-}
-
-.kpi-card.highlight .kpi-value {
-  color: #1E40AF;
-}
-
-.kpi-card.highlight .kpi-icon-box.icon-primary {
-  background: #DBEAFE;
-  color: #1E40AF;
-}
-
-.kpi-card.success {
-  border-color: #BBF7D0;
-}
-
-.kpi-card.warning {
-  border-color: #FDE68A;
-}
-
-.kpi-card.danger {
-  border-color: #FECACA;
-}
-
-.kpi-header {
+  padding: 1.1rem 1.25rem;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
+  gap: 1rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.kpi-title {
-  font-size: 12px;
-  font-weight: 700;
-  color: #64748B;
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
+.metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
 }
 
-.kpi-icon-box {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: #FFF1F2;
-  color: #C20E1A;
+.metric-icon-box {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
-.kpi-icon-box.icon-success {
-  background: #DCFCE7;
-  color: #16A34A;
+.icon-blue {
+  background: #F0F9FF;
+  color: #0284C7;
+  border: 1px solid #BAE6FD;
 }
 
-.kpi-icon-box.icon-warning {
+.icon-emerald {
+  background: #ECFDF5;
+  color: #059669;
+  border: 1px solid #A7F3D0;
+}
+
+.icon-amber {
   background: #FEF3C7;
   color: #D97706;
+  border: 1px solid #FDE68A;
 }
 
-.kpi-icon-box.icon-danger {
-  background: #FEE2E2;
-  color: #DC2626;
+.icon-rose {
+  background: #FFF1F2;
+  color: #E11D48;
+  border: 1px solid #FECDD3;
 }
 
-.kpi-value {
-  font-size: 28px;
+.icon-red {
+  background: #FFF1F2;
+  color: #C20E1A;
+  border: 1px solid #FECDD3;
+}
+
+.icon-indigo {
+  background: #EEF2FF;
+  color: #4F46E5;
+  border: 1px solid #C7D2FE;
+}
+
+.metric-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.metric-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748B;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.metric-val {
+  font-size: 1.6rem;
   font-weight: 800;
   color: #0F172A;
-  line-height: 1;
+  line-height: 1.2;
 }
 
-.kpi-value.text-success { color: #16A34A; }
-.kpi-value.text-warning { color: #D97706; }
-.kpi-value.text-danger { color: #DC2626; }
-
-.kpi-caption {
-  font-size: 11.5px;
-  color: #64748B;
-  margin-top: 6px;
+.metric-sub {
+  font-size: 0.72rem;
+  color: #94A3B8;
 }
 
 /* FILTROS Y BÚSQUEDA */

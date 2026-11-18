@@ -37,6 +37,11 @@ class Inscripcion extends Model
         return $this->belongsTo(OfertaAcademica::class, 'oferta_academica_id', 'oferta_academica_id');
     }
 
+    public function oferta(): BelongsTo
+    {
+        return $this->ofertaAcademica();
+    }
+
     public function aceptadoPorUsuario(): BelongsTo
     {
         return $this->belongsTo(Usuario::class, 'aceptado_por', 'usuario_id');

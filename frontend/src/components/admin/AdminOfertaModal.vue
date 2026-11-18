@@ -344,7 +344,7 @@ async function guardarOferta() {
             {{ modo === 'crear' ? 'Registrar Nueva Oferta Académica' : 'Editar Oferta Académica' }}
           </h3>
           <p class="modal-subtitle">
-            Parámetros curriculares, asignación docente y viabilidad financiera para la Sede Palmira.
+            Parámetros curriculares, asignación docente y viabilidad financiera para la Seccional Palmira.
           </p>
         </div>
         <button

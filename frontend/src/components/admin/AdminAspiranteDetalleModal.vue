@@ -108,7 +108,7 @@ const tieneLaboral = computed(() => {
 
             <h3 class="modal-title">{{ asp.nombres_apellidos }}</h3>
             <p class="modal-subtitle">
-              Expediente consolidado de postulación académica • Universidad del Valle Sede Palmira
+              Expediente consolidado de postulación académica • Universidad del Valle Seccional Palmira
             </p>
           </div>
         </div>

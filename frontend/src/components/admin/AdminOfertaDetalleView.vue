@@ -537,7 +537,7 @@ const margenOperacional = computed(() => {
 
           <h2 class="curso-main-title">{{ ofertaData.nombre }}</h2>
           <p class="curso-description">
-            {{ ofertaData.descripcion || 'Programa de formación y capacitación continua impartido en Universidad del Valle - Sede Palmira.' }}
+            {{ ofertaData.descripcion || 'Programa de formación y capacitación continua impartido en Universidad del Valle - Seccional Palmira.' }}
           </p>
         </div>
       </div>
@@ -896,7 +896,7 @@ const margenOperacional = computed(() => {
               <div class="donut-center-info">
                 <span class="donut-big-val">{{ graficoCiudades.total }}</span>
                 <span class="donut-sub-label">Aspirantes</span>
-                <span class="donut-caption-tag">Sede Palmira</span>
+                <span class="donut-caption-tag">Seccional Palmira</span>
               </div>
             </div>
 

@@ -1,0 +1,1796 @@
+<script setup>
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import apiClient from '../../services/api'
+import { suscribirTiempoReal, notificarCambio } from '../../services/realtime'
+
+// --- ESTADOS REACTIVOS ---
+const docentes = ref([])
+const metricas = ref({
+  total: 0,
+  activos: 0,
+  inhabilitados: 0,
+  promedio_hora: 0,
+  con_ofertas: 0,
+})
+
+const cargando = ref(false)
+const errorCarga = ref('')
+
+// Filtros
+const busqueda = ref('')
+const filtroEstado = ref('todos')
+
+// Toast de notificación
+const toast = reactive({
+  visible: false,
+  mensaje: '',
+  tipo: 'success',
+})
+let toastTimeout = null
+
+function mostrarNotificacion(mensaje, tipo = 'success') {
+  toast.mensaje = mensaje
+  toast.tipo = tipo
+  toast.visible = true
+  if (toastTimeout) clearTimeout(toastTimeout)
+  toastTimeout = setTimeout(() => {
+    toast.visible = false
+  }, 4000)
+}
+
+// Modal Crear / Editar Docente
+const modalDocente = reactive({
+  visible: false,
+  esEdicion: false,
+  docenteId: null,
+  procesando: false,
+  error: '',
+  form: {
+    numero_documento: '',
+    nombres_apellidos: '',
+    correo: '',
+    telefono: '',
+    valor_hora_base: 60000,
+    area_especialidad: '',
+    estado: 'activo',
+  },
+})
+
+function abrirModalCrear() {
+  modalDocente.esEdicion = false
+  modalDocente.docenteId = null
+  modalDocente.error = ''
+  modalDocente.form = {
+    numero_documento: '',
+    nombres_apellidos: '',
+    correo: '',
+    telefono: '',
+    valor_hora_base: 60000,
+    area_especialidad: '',
+    estado: 'activo',
+  }
+  modalDocente.visible = true
+}
+
+function abrirModalEditar(doc) {
+  modalDocente.esEdicion = true
+  modalDocente.docenteId = doc.docente_id
+  modalDocente.error = ''
+  modalDocente.form = {
+    numero_documento: doc.numero_documento || '',
+    nombres_apellidos: doc.nombres_apellidos || '',
+    correo: doc.correo || '',
+    telefono: doc.telefono || '',
+    valor_hora_base: Number(doc.valor_hora_base) || 0,
+    area_especialidad: doc.area_especialidad || '',
+    estado: doc.estado || 'activo',
+  }
+  modalDocente.visible = true
+}
+
+function cerrarModalDocente() {
+  modalDocente.visible = false
+}
+
+async function guardarDocente() {
+  modalDocente.error = ''
+  if (!modalDocente.form.numero_documento.trim()) {
+    modalDocente.error = 'El número de documento es obligatorio.'
+    return
+  }
+  if (!modalDocente.form.nombres_apellidos.trim()) {
+    modalDocente.error = 'Los nombres y apellidos son obligatorios.'
+    return
+  }
+  if (Number(modalDocente.form.valor_hora_base) < 0) {
+    modalDocente.error = 'La tarifa horaria no puede ser negativa.'
+    return
+  }
+
+  modalDocente.procesando = true
+  try {
+    const payload = {
+      ...modalDocente.form,
+      valor_hora_base: Number(modalDocente.form.valor_hora_base),
+    }
+
+    if (modalDocente.esEdicion) {
+      await apiClient.put(`/admin/docentes/${modalDocente.docenteId}`, payload)
+      mostrarNotificacion('Docente actualizado exitosamente.')
+    } else {
+      await apiClient.post('/admin/docentes', payload)
+      mostrarNotificacion('Docente registrado exitosamente en el sistema.')
+    }
+
+    modalDocente.visible = false
+    await cargarDocentes(false)
+    notificarCambio('docente_modificado')
+  } catch (err) {
+    console.error('Error guardando docente:', err)
+    modalDocente.error = err.response?.data?.message || err.response?.data?.error || 'Error al guardar los datos del docente.'
+  } finally {
+    modalDocente.procesando = false
+  }
+}
+
+// Modal Confirmación Inhabilitar / Habilitar
+const confirmEstado = reactive({
+  visible: false,
+  docente: null,
+  procesando: false,
+})
+
+function solicitarToggleEstado(doc) {
+  confirmEstado.docente = doc
+  confirmEstado.visible = true
+}
+
+async function ejecutarToggleEstado() {
+  if (!confirmEstado.docente) return
+  confirmEstado.procesando = true
+  try {
+    const docId = confirmEstado.docente.docente_id
+    const res = await apiClient.patch(`/admin/docentes/${docId}/toggle-estado`)
+    const nuevoEstado = res.data.nuevo_estado
+
+    confirmEstado.docente.estado = nuevoEstado
+    const item = docentes.value.find((d) => d.docente_id === docId)
+    if (item) {
+      item.estado = nuevoEstado
+    }
+
+    if (nuevoEstado === 'inactivo') {
+      metricas.value.inhabilitados++
+      metricas.value.activos = Math.max(0, metricas.value.activos - 1)
+    } else {
+      metricas.value.inhabilitados = Math.max(0, metricas.value.inhabilitados - 1)
+      metricas.value.activos++
+    }
+
+    mostrarNotificacion(res.data.message || 'Estado del docente actualizado con éxito.')
+    confirmEstado.visible = false
+    notificarCambio('docente_estado_toggle')
+  } catch (err) {
+    console.error('Error al alternar estado del docente:', err)
+    mostrarNotificacion('No se pudo actualizar el estado del docente.', 'error')
+  } finally {
+    confirmEstado.procesando = false
+  }
+}
+
+// Cargar Docentes desde Backend
+async function cargarDocentes(silencioso = false) {
+  if (!silencioso) {
+    cargando.value = true
+    errorCarga.value = ''
+  }
+
+  try {
+    const params = {}
+    if (busqueda.value.trim()) params.q = busqueda.value.trim()
+    if (filtroEstado.value !== 'todos') params.estado = filtroEstado.value
+
+    const res = await apiClient.get('/admin/docentes', { params })
+
+    if (res.data) {
+      docentes.value = res.data.data || []
+      if (res.data.metricas) {
+        metricas.value = res.data.metricas
+      }
+    }
+  } catch (err) {
+    console.error('Error cargando docentes:', err)
+    if (!silencioso) {
+      errorCarga.value = 'No fue posible cargar el directorio de docentes. Intente nuevamente.'
+    }
+  } finally {
+    if (!silencioso) cargando.value = false
+  }
+}
+
+const hayFiltrosActivos = computed(() => {
+  return busqueda.value.trim() !== '' || filtroEstado.value !== 'todos'
+})
+
+function limpiarFiltros() {
+  busqueda.value = ''
+  filtroEstado.value = 'todos'
+  cargarDocentes(false)
+}
+
+function formatoMoneda(valor) {
+  if (valor === undefined || valor === null || isNaN(valor)) return '$ 0'
+  return new Intl.NumberFormat('es-CO', {
+    style: 'currency',
+    currency: 'COP',
+    maximumFractionDigits: 0,
+  }).format(valor)
+}
+
+function iniciales(nombre) {
+  if (!nombre) return 'DC'
+  const partes = nombre.trim().split(' ').filter(Boolean)
+  if (partes.length >= 2) {
+    return (partes[0][0] + partes[1][0]).toUpperCase()
+  }
+  return nombre.slice(0, 2).toUpperCase()
+}
+
+// Suscripción a eventos en tiempo real
+let desuscribirRealtime = null
+
+onMounted(async () => {
+  await cargarDocentes()
+
+  desuscribirRealtime = suscribirTiempoReal((evento) => {
+    if (evento === 'manual_sync' || evento === 'server_change') {
+      cargarDocentes(true)
+    }
+  })
+})
+
+onUnmounted(() => {
+  if (desuscribirRealtime) desuscribirRealtime()
+  if (toastTimeout) clearTimeout(toastTimeout)
+})
+</script>
+
+<template>
+  <div class="docentes-section-wrapper">
+    <!-- ENCABEZADO DE SECCIÓN -->
+    <div class="section-top-header">
+      <div class="title-block">
+        <h2 class="section-title">Directorio de Docentes</h2>
+        <p class="section-subtitle">
+          Cuerpo docente institucional, tarifas por hora base, áreas de especialidad y control de habilitación (Seccional Palmira).
+        </p>
+      </div>
+
+      <button
+        type="button"
+        class="btn-primary-action"
+        @click="abrirModalCrear"
+      >
+        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+        <span>Nuevo Docente</span>
+      </button>
+    </div>
+
+    <!-- TARJETAS DE MÉTRICAS GLOBALES (5 KPI CARDS ESTANDARIZADAS) -->
+    <div class="metricas-grid">
+      <!-- 1. Total Docentes -->
+      <div class="metric-card card-total">
+        <div class="metric-icon-box icon-red">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+        </div>
+        <div class="metric-body">
+          <span class="metric-label">Total Docentes</span>
+          <strong class="metric-val">{{ metricas.total }}</strong>
+          <span class="metric-sub">Docentes registrados</span>
+        </div>
+      </div>
+
+      <!-- 2. Docentes Activos -->
+      <div class="metric-card card-activos">
+        <div class="metric-icon-box icon-emerald">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+            <polyline points="22 4 12 14.01 9 11.01" />
+          </svg>
+        </div>
+        <div class="metric-body">
+          <span class="metric-label">Docentes Activos</span>
+          <strong class="metric-val">{{ metricas.activos }}</strong>
+          <span class="metric-sub">Habilitados para dictar cursos</span>
+        </div>
+      </div>
+
+      <!-- 3. Inhabilitados -->
+      <div class="metric-card card-inhabilitados">
+        <div class="metric-icon-box icon-rose">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+          </svg>
+        </div>
+        <div class="metric-body">
+          <span class="metric-label">Inhabilitados</span>
+          <strong class="metric-val">{{ metricas.inhabilitados }}</strong>
+          <span class="metric-sub">Docentes suspendidos temporalmente</span>
+        </div>
+      </div>
+
+      <!-- 4. Tarifa Hora Promedio -->
+      <div class="metric-card card-tarifa">
+        <div class="metric-icon-box icon-amber">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="12" y1="1" x2="12" y2="23" />
+            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+          </svg>
+        </div>
+        <div class="metric-body">
+          <span class="metric-label">Tarifa Hora Promedio</span>
+          <strong class="metric-val">{{ formatoMoneda(metricas.promedio_hora) }}</strong>
+          <span class="metric-sub">Honorario base por hora académica</span>
+        </div>
+      </div>
+
+      <!-- 5. Asignados a Ofertas -->
+      <div class="metric-card card-asignados">
+        <div class="metric-icon-box icon-indigo">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+            <path d="M6 12v5c3 3 9 3 12 0v-5" />
+          </svg>
+        </div>
+        <div class="metric-body">
+          <span class="metric-label">Con Cursos Activos</span>
+          <strong class="metric-val">{{ metricas.con_ofertas }}</strong>
+          <span class="metric-sub">Asignados a programas vigentes</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- BARRA DE CONTROL, FILTROS Y BÚSQUEDA ALINEADA -->
+    <div class="filters-panel">
+      <!-- Input de búsqueda -->
+      <div class="search-box">
+        <svg class="search-icon icon-svg" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="8" />
+          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+        <input
+          v-model="busqueda"
+          type="text"
+          class="search-input"
+          placeholder="Buscar por nombre, documento, correo o especialidad..."
+          @input="cargarDocentes(false)"
+        />
+        <button
+          v-if="busqueda"
+          type="button"
+          class="clear-search-btn"
+          @click="busqueda = ''; cargarDocentes(false)"
+          title="Limpiar búsqueda"
+        >
+          <svg class="icon-svg icon-sm" viewBox="0 0 24 24">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Filtro de estado al lado de la barra de búsqueda -->
+      <div class="filter-controls">
+        <select
+          v-model="filtroEstado"
+          class="filter-select"
+          @change="cargarDocentes(false)"
+        >
+          <option value="todos">Todos los estados</option>
+          <option value="activo">Solo Activos</option>
+          <option value="inactivo">Solo Inhabilitados</option>
+        </select>
+
+        <button
+          v-if="hayFiltrosActivos"
+          type="button"
+          class="btn-reset-filters"
+          @click="limpiarFiltros"
+          title="Restablecer filtros"
+        >
+          <svg class="icon-svg icon-xs" viewBox="0 0 24 24">
+            <polyline points="1 4 1 10 7 10" />
+            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+          </svg>
+          <span>Limpiar filtros</span>
+        </button>
+      </div>
+
+      <!-- Conteo de resultados en la misma fila -->
+      <div class="filters-status-bar">
+        <span class="results-count">
+          Mostrando <strong>{{ docentes.length }}</strong> docentes
+        </span>
+      </div>
+    </div>
+
+    <!-- TABLA PRINCIPAL DE DOCENTES -->
+    <div class="table-container-card">
+      <div v-if="cargando" class="loading-state">
+        <div class="spinner"></div>
+        <p>Cargando docentes de Educación Continua...</p>
+      </div>
+
+      <div v-else-if="errorCarga" class="error-state">
+        <p>{{ errorCarga }}</p>
+        <button type="button" class="btn-retry" @click="cargarDocentes(false)">
+          Reintentar
+        </button>
+      </div>
+
+      <div v-else-if="docentes.length === 0" class="empty-state">
+        <div class="empty-icon-wrap">
+          <svg class="icon-svg empty-svg" viewBox="0 0 24 24">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+          </svg>
+        </div>
+        <h4 class="empty-title">No se encontraron docentes</h4>
+        <p class="empty-desc">
+          No existen registros que coincidan con los criterios de búsqueda aplicados.
+        </p>
+        <button
+          v-if="hayFiltrosActivos"
+          type="button"
+          class="btn-reset-filters-empty"
+          @click="limpiarFiltros"
+        >
+          Restablecer filtros
+        </button>
+      </div>
+
+      <div v-else class="table-responsive">
+        <table class="docentes-table">
+          <thead>
+            <tr>
+              <th class="th-docente">Docente</th>
+              <th class="th-documento">Documento</th>
+              <th class="th-contacto">Contacto</th>
+              <th class="th-tarifa">Tarifa Hora Base</th>
+              <th class="th-ofertas">Ofertas Asignadas</th>
+              <th class="th-estado">Estado</th>
+              <th class="th-acciones">Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="doc in docentes"
+              :key="doc.docente_id"
+              :class="{ 'row-inactivo': doc.estado === 'inactivo' }"
+            >
+              <!-- Docente -->
+              <td class="td-docente">
+                <div class="docente-identity-cell">
+                  <div class="docente-avatar-circle">
+                    {{ iniciales(doc.nombres_apellidos) }}
+                  </div>
+                  <div class="docente-meta">
+                    <span class="docente-name">{{ doc.nombres_apellidos }}</span>
+                    <span class="docente-specialty">{{ doc.area_especialidad || 'Educación Continua' }}</span>
+                  </div>
+                </div>
+              </td>
+
+              <!-- Documento -->
+              <td class="td-documento">
+                <span class="doc-badge">{{ doc.numero_documento }}</span>
+              </td>
+
+              <!-- Contacto -->
+              <td class="td-contacto">
+                <div class="contact-info">
+                  <span class="contact-email" :title="doc.correo">
+                    {{ doc.correo || 'Sin correo registrado' }}
+                  </span>
+                  <span class="contact-phone">
+                    {{ doc.telefono || 'Sin teléfono' }}
+                  </span>
+                </div>
+              </td>
+
+              <!-- Tarifa Hora Base -->
+              <td class="td-tarifa">
+                <strong class="tarifa-val">{{ formatoMoneda(doc.valor_hora_base) }}</strong>
+                <span class="tarifa-unit">/ hora</span>
+              </td>
+
+              <!-- Ofertas Asignadas -->
+              <td class="td-ofertas">
+                <span
+                  class="badge-ofertas"
+                  :class="{ 'has-ofertas': (doc.ofertas_count || 0) > 0 }"
+                >
+                  {{ doc.ofertas_count || 0 }} {{ (doc.ofertas_count || 0) === 1 ? 'curso' : 'cursos' }}
+                </span>
+              </td>
+
+              <!-- Estado -->
+              <td class="td-estado">
+                <span
+                  class="status-pill"
+                  :class="doc.estado === 'activo' ? 'status-activo' : 'status-inactivo'"
+                >
+                  <span class="status-dot"></span>
+                  {{ doc.estado === 'activo' ? 'Activo' : 'Inhabilitado' }}
+                </span>
+              </td>
+
+              <!-- Acciones -->
+              <td class="td-acciones">
+                <div class="actions-group">
+                  <!-- Botón Editar -->
+                  <button
+                    type="button"
+                    class="btn-action btn-edit"
+                    title="Editar información del docente"
+                    @click="abrirModalEditar(doc)"
+                  >
+                    <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                    </svg>
+                  </button>
+
+                  <!-- Botón Inhabilitar / Habilitar -->
+                  <button
+                    type="button"
+                    class="btn-action"
+                    :class="doc.estado === 'activo' ? 'btn-disable' : 'btn-enable'"
+                    :title="doc.estado === 'activo' ? 'Inhabilitar docente' : 'Habilitar docente'"
+                    @click="solicitarToggleEstado(doc)"
+                  >
+                    <!-- Inhabilitar Icon -->
+                    <svg
+                      v-if="doc.estado === 'activo'"
+                      class="icon-svg"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                    </svg>
+                    <!-- Habilitar Icon -->
+                    <svg
+                      v-else
+                      class="icon-svg"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                    >
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- MODAL CREAR / EDITAR DOCENTE -->
+    <transition name="modal-fade">
+      <div v-if="modalDocente.visible" class="modal-backdrop" @click.self="cerrarModalDocente">
+        <div class="modal-card modal-docente-card" role="dialog" aria-modal="true">
+          <div class="modal-header">
+            <div class="modal-title-group">
+              <div class="modal-icon-badge">
+                <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                  <path d="M6 12v5c3 3 9 3 12 0v-5" />
+                </svg>
+              </div>
+              <div>
+                <h3 class="modal-title">
+                  {{ modalDocente.esEdicion ? 'Editar Información del Docente' : 'Registrar Nuevo Docente' }}
+                </h3>
+                <p class="modal-subtitle">
+                  Gestión del perfil académico y tarifa horaria en Univalle Seccional Palmira.
+                </p>
+              </div>
+            </div>
+
+            <button type="button" class="btn-close-modal" @click="cerrarModalDocente" aria-label="Cerrar modal">
+              <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+          <form @submit.prevent="guardarDocente" class="modal-body">
+            <div v-if="modalDocente.error" class="modal-alert-error">
+              <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="8" x2="12" y2="12" />
+                <line x1="12" y1="16" x2="12.01" y2="16" />
+              </svg>
+              <span>{{ modalDocente.error }}</span>
+            </div>
+
+            <div class="form-grid">
+              <!-- Documento de Identidad -->
+              <div class="form-group">
+                <label class="form-label" for="doc-num">Número de Documento <span class="req">*</span></label>
+                <input
+                  id="doc-num"
+                  v-model="modalDocente.form.numero_documento"
+                  type="text"
+                  class="form-input"
+                  placeholder="Ej. 1112223334"
+                  required
+                />
+              </div>
+
+              <!-- Nombres y Apellidos -->
+              <div class="form-group">
+                <label class="form-label" for="doc-nombre">Nombres y Apellidos <span class="req">*</span></label>
+                <input
+                  id="doc-nombre"
+                  v-model="modalDocente.form.nombres_apellidos"
+                  type="text"
+                  class="form-input"
+                  placeholder="Ej. Carlos Alberto Rodríguez Vélez"
+                  required
+                />
+              </div>
+
+              <!-- Correo Institucional -->
+              <div class="form-group">
+                <label class="form-label" for="doc-correo">Correo Electrónico</label>
+                <input
+                  id="doc-correo"
+                  v-model="modalDocente.form.correo"
+                  type="email"
+                  class="form-input"
+                  placeholder="ejemplo@correounivalle.edu.co"
+                />
+              </div>
+
+              <!-- Teléfono -->
+              <div class="form-group">
+                <label class="form-label" for="doc-tel">Teléfono de Contacto</label>
+                <input
+                  id="doc-tel"
+                  v-model="modalDocente.form.telefono"
+                  type="text"
+                  class="form-input"
+                  placeholder="Ej. 3157891234"
+                />
+              </div>
+
+              <!-- Tarifa Hora Base -->
+              <div class="form-group">
+                <label class="form-label" for="doc-tarifa">Tarifa Hora Base ($ COP) <span class="req">*</span></label>
+                <input
+                  id="doc-tarifa"
+                  v-model.number="modalDocente.form.valor_hora_base"
+                  type="number"
+                  min="0"
+                  step="1000"
+                  class="form-input"
+                  placeholder="Ej. 65000"
+                  required
+                />
+              </div>
+
+              <!-- Área de Especialidad -->
+              <div class="form-group">
+                <label class="form-label" for="doc-area">Área de Especialidad</label>
+                <input
+                  id="doc-area"
+                  v-model="modalDocente.form.area_especialidad"
+                  type="text"
+                  class="form-input"
+                  placeholder="Ej. Inteligencia Artificial, Marketing..."
+                />
+              </div>
+
+              <!-- Estado -->
+              <div class="form-group full-col">
+                <label class="form-label" for="doc-estado">Estado del Docente</label>
+                <select id="doc-estado" v-model="modalDocente.form.estado" class="form-input">
+                  <option value="activo">Activo (Habilitado para dictar cursos)</option>
+                  <option value="inactivo">Inactivo (Inhabilitado temporalmente)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="modal-footer">
+              <button
+                type="button"
+                class="btn-modal-cancel"
+                @click="cerrarModalDocente"
+                :disabled="modalDocente.procesando"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                class="btn-modal-submit"
+                :disabled="modalDocente.procesando"
+              >
+                <span v-if="modalDocente.procesando">Guardando...</span>
+                <span v-else>{{ modalDocente.esEdicion ? 'Actualizar Docente' : 'Registrar Docente' }}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </transition>
+
+    <!-- MODAL CONFIRMACIÓN INHABILITAR / HABILITAR -->
+    <transition name="modal-fade">
+      <div v-if="confirmEstado.visible" class="modal-backdrop" @click.self="confirmEstado.visible = false">
+        <div class="modal-card modal-confirm-card" role="dialog" aria-modal="true">
+          <div
+            class="confirm-icon-box"
+            :class="confirmEstado.docente?.estado === 'activo' ? 'icon-box-danger' : 'icon-box-success'"
+          >
+            <!-- Inhabilitar Icon -->
+            <svg
+              v-if="confirmEstado.docente?.estado === 'activo'"
+              class="icon-svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <circle cx="12" cy="12" r="10" />
+              <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+            </svg>
+            <!-- Habilitar Icon -->
+            <svg
+              v-else
+              class="icon-svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </div>
+
+          <h3 class="confirm-title">
+            {{ confirmEstado.docente?.estado === 'activo' ? '¿Inhabilitar Docente?' : '¿Habilitar Docente?' }}
+          </h3>
+
+          <p class="confirm-desc">
+            <template v-if="confirmEstado.docente?.estado === 'activo'">
+              ¿Está seguro de inhabilitar a <strong>{{ confirmEstado.docente?.nombres_apellidos }}</strong>?
+              El docente no podrá ser asignado a nuevos cursos hasta que sea rehabilitado.
+            </template>
+            <template v-else>
+              ¿Desea restablecer el acceso y estado activo de <strong>{{ confirmEstado.docente?.nombres_apellidos }}</strong>?
+              Podrá ser asignado nuevamente a programas académicos de Educación Continua.
+            </template>
+          </p>
+
+          <div class="confirm-actions">
+            <button
+              type="button"
+              class="btn-modal-cancel"
+              :disabled="confirmEstado.procesando"
+              @click="confirmEstado.visible = false"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              class="btn-modal-confirm"
+              :class="confirmEstado.docente?.estado === 'activo' ? 'btn-confirm-danger' : 'btn-confirm-success'"
+              :disabled="confirmEstado.procesando"
+              @click="ejecutarToggleEstado"
+            >
+              <span v-if="confirmEstado.procesando">Procesando...</span>
+              <span v-else>
+                {{ confirmEstado.docente?.estado === 'activo' ? 'Sí, inhabilitar' : 'Sí, habilitar' }}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </transition>
+
+    <!-- TOAST NOTIFICACIÓN -->
+    <transition name="toast-slide">
+      <div
+        v-if="toast.visible"
+        class="toast-notification"
+        :class="toast.tipo === 'success' ? 'toast-success' : 'toast-error'"
+      >
+        <svg v-if="toast.tipo === 'success'" class="icon-svg toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="20 6 9 17 4 12" />
+        </svg>
+        <svg v-else class="icon-svg toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+        <span>{{ toast.mensaje }}</span>
+      </div>
+    </transition>
+  </div>
+</template>
+
+<style scoped>
+.docentes-section-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* ENCABEZADO */
+.section-top-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.section-title {
+  font-size: 22px;
+  font-weight: 800;
+  color: #0F172A;
+  letter-spacing: -0.4px;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.section-subtitle {
+  font-size: 13.5px;
+  color: #64748B;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.btn-primary-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  background: #c20e1a;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 1px 3px rgba(194, 14, 26, 0.25);
+}
+
+.btn-primary-action:hover {
+  background: #9b1d1c;
+  transform: translateY(-1px);
+}
+
+.btn-primary-action .icon-svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* MÉTRICAS (EXACTAMENTE IGUAL A ASPIRANTES Y OFERTAS) */
+.metricas-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+}
+
+.metric-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 1.1rem 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.metric-icon-box {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.icon-red {
+  background: #FFF1F2;
+  color: #C20E1A;
+  border: 1px solid #FECDD3;
+}
+
+.icon-emerald {
+  background: #ECFDF5;
+  color: #059669;
+  border: 1px solid #A7F3D0;
+}
+
+.icon-rose {
+  background: #FFF1F2;
+  color: #E11D48;
+  border: 1px solid #FECDD3;
+}
+
+.icon-amber {
+  background: #FEF3C7;
+  color: #D97706;
+  border: 1px solid #FDE68A;
+}
+
+.icon-indigo {
+  background: #EEF2FF;
+  color: #4F46E5;
+  border: 1px solid #C7D2FE;
+}
+
+.metric-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.metric-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748B;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.metric-val {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: #0F172A;
+  line-height: 1.2;
+}
+
+.metric-sub {
+  font-size: 0.72rem;
+  color: #94A3B8;
+}
+
+/* FILTROS Y BÚSQUEDA ALINEADOS EN LÍNEA */
+.filters-panel {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.search-box {
+  flex: 1;
+  min-width: 280px;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  color: #94A3B8;
+  pointer-events: none;
+}
+
+.search-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 38px 0 40px;
+  background: #F8FAFC;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  font-size: 13.5px;
+  color: #0F172A;
+  outline: none;
+  transition: all 0.18s ease;
+  box-sizing: border-box;
+}
+
+.search-input:focus {
+  background: #FFFFFF;
+  border-color: #C20E1A;
+  box-shadow: 0 0 0 3px rgba(194, 14, 26, 0.12);
+}
+
+.clear-search-btn {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  color: #94A3B8;
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.clear-search-btn:hover {
+  color: #C20E1A;
+}
+
+.filter-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.filter-select {
+  height: 40px;
+  padding: 0 14px;
+  background: #F8FAFC;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #0F172A;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+  transition: all 0.18s ease;
+  min-width: 160px;
+}
+
+.filter-select:focus {
+  background: #FFFFFF;
+  border-color: #C20E1A;
+  box-shadow: 0 0 0 3px rgba(194, 14, 26, 0.12);
+}
+
+.btn-reset-filters {
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  background: #FFF1F2;
+  border: 1px solid #FECDD3;
+  color: #C20E1A;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+}
+
+.btn-reset-filters:hover {
+  background: #FFE4E6;
+}
+
+.filters-status-bar {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.results-count {
+  font-size: 13px;
+  color: #64748B;
+  white-space: nowrap;
+}
+
+.results-count strong {
+  color: #0F172A;
+}
+
+/* TABLA CARD */
+.table-container-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+}
+
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.docentes-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.docentes-table th {
+  background: #f8fafc;
+  padding: 12px 18px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.docentes-table td {
+  padding: 14px 18px;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+  font-size: 0.83rem;
+}
+
+.docentes-table tbody tr:hover {
+  background: #fbfcfe;
+}
+
+.docentes-table tbody tr.row-inactivo {
+  background: #fffafa;
+}
+
+/* IDENTIDAD DOCENTE */
+.docente-identity-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.docente-avatar-circle {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #c20e1a 0%, #9b1d1c 100%);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  box-shadow: 0 1px 3px rgba(194, 14, 26, 0.25);
+  flex-shrink: 0;
+}
+
+.docente-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.docente-name {
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.docente-specialty {
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
+.doc-badge {
+  font-family: monospace;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #334155;
+  background: #f1f5f9;
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+
+.contact-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.contact-email {
+  color: #0f172a;
+  font-weight: 500;
+  font-size: 0.78rem;
+}
+
+.contact-phone {
+  color: #64748b;
+  font-size: 0.72rem;
+}
+
+.tarifa-val {
+  font-size: 0.88rem;
+  color: #0b1c30;
+  font-weight: 700;
+}
+
+.tarifa-unit {
+  font-size: 0.7rem;
+  color: #64748b;
+  margin-left: 2px;
+}
+
+.badge-ofertas {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #64748b;
+  background: #f1f5f9;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  display: inline-block;
+}
+
+.badge-ofertas.has-ofertas {
+  background: #eff6ff;
+  color: #1e40af;
+  font-weight: 700;
+}
+
+/* ESTADO PILL */
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.status-activo {
+  background: #dcfce7;
+  color: #065f46;
+}
+
+.status-activo .status-dot {
+  background: #10b981;
+}
+
+.status-inactivo {
+  background: #ffe4e6;
+  color: #9f1239;
+}
+
+.status-inactivo .status-dot {
+  background: #e11d48;
+}
+
+/* ACCIONES */
+.actions-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-action {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  color: #64748b;
+}
+
+.btn-action .icon-svg {
+  width: 15px;
+  height: 15px;
+}
+
+.btn-edit:hover {
+  background: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
+.btn-disable:hover {
+  background: #fff1f2;
+  border-color: #fecdd3;
+  color: #e11d48;
+}
+
+.btn-enable:hover {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #059669;
+}
+
+/* ESTADOS DE CARGA Y VACÍO */
+.loading-state,
+.error-state,
+.empty-state {
+  padding: 48px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #f1f5f9;
+  border-top-color: #c20e1a;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.empty-icon-wrap {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+}
+
+.empty-svg {
+  width: 28px;
+  height: 28px;
+}
+
+.empty-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+}
+
+.empty-desc {
+  font-size: 0.82rem;
+  color: #64748b;
+  margin: 0;
+  max-width: 400px;
+}
+
+.btn-retry,
+.btn-reset-filters-empty {
+  padding: 8px 16px;
+  background: #c20e1a;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 8px;
+}
+
+/* MODALES */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+}
+
+.modal-card {
+  background: #ffffff;
+  border-radius: 14px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  width: 100%;
+  overflow: hidden;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-docente-card {
+  max-width: 620px;
+}
+
+.modal-confirm-card {
+  max-width: 440px;
+  padding: 24px;
+  text-align: center;
+  align-items: center;
+}
+
+.modal-header {
+  padding: 20px 24px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.modal-title-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.modal-icon-badge {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: #fee2e2;
+  color: #c20e1a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.modal-icon-badge .icon-svg {
+  width: 22px;
+  height: 22px;
+}
+
+.modal-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0;
+}
+
+.modal-subtitle {
+  font-size: 0.78rem;
+  color: #64748b;
+  margin: 2px 0 0 0;
+}
+
+.btn-close-modal {
+  background: none;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.btn-close-modal:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.btn-close-modal .icon-svg {
+  width: 20px;
+  height: 20px;
+}
+
+.modal-body {
+  padding: 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.modal-alert-error {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #fef2f2;
+  border: 1px solid #fecdd3;
+  border-radius: 8px;
+  color: #991b1b;
+  font-size: 0.8rem;
+}
+
+.modal-alert-error .icon-svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.form-group.full-col {
+  grid-column: 1 / -1;
+}
+
+.form-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.form-label .req {
+  color: #c20e1a;
+}
+
+.form-input {
+  height: 40px;
+  padding: 0 12px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  color: #0f172a;
+  transition: all 0.2s ease;
+}
+
+.form-input:focus {
+  border-color: #c20e1a;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(194, 14, 26, 0.1);
+}
+
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.btn-modal-cancel {
+  height: 38px;
+  padding: 0 16px;
+  background: none;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  color: #475569;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-modal-cancel:hover {
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.btn-modal-submit {
+  height: 38px;
+  padding: 0 20px;
+  background: #c20e1a;
+  border: none;
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 1px 3px rgba(194, 14, 26, 0.2);
+}
+
+.btn-modal-submit:hover {
+  background: #9b1d1c;
+}
+
+.btn-modal-submit:disabled,
+.btn-modal-cancel:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* CONFIRM MODAL */
+.confirm-icon-box {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 8px;
+}
+
+.confirm-icon-box .icon-svg {
+  width: 26px;
+  height: 26px;
+}
+
+.icon-box-danger {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.icon-box-success {
+  background: #dcfce7;
+  color: #16a34a;
+}
+
+.confirm-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0;
+}
+
+.confirm-desc {
+  font-size: 0.84rem;
+  color: #64748b;
+  margin: 8px 0 20px 0;
+  line-height: 1.45;
+}
+
+.confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.confirm-actions button {
+  flex: 1;
+}
+
+.btn-modal-confirm {
+  height: 38px;
+  border: none;
+  border-radius: 8px;
+  color: #ffffff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-confirm-danger {
+  background: #dc2626;
+}
+
+.btn-confirm-danger:hover {
+  background: #b91c1c;
+}
+
+.btn-confirm-success {
+  background: #16a34a;
+}
+
+.btn-confirm-success:hover {
+  background: #15803d;
+}
+
+/* TOAST */
+.toast-notification {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+  z-index: 2000;
+}
+
+.toast-success {
+  background: #065f46;
+  color: #ffffff;
+}
+
+.toast-error {
+  background: #991b1b;
+  color: #ffffff;
+}
+
+.toast-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* TRANSICIONES */
+.modal-fade-enter-active,
+.modal-fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.modal-fade-enter-from,
+.modal-fade-leave-to {
+  opacity: 0;
+}
+
+.toast-slide-enter-active,
+.toast-slide-leave-active {
+  transition: all 0.25s ease;
+}
+
+.toast-slide-enter-from,
+.toast-slide-leave-to {
+  opacity: 0;
+  transform: translateY(16px);
+}
+
+/* ICONOS UNIVERSALES */
+.icon-svg {
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.icon-xs {
+  width: 14px;
+  height: 14px;
+}
+
+.icon-sm {
+  width: 16px;
+  height: 16px;
+}
+
+.icon-md {
+  width: 20px;
+  height: 20px;
+}
+</style>

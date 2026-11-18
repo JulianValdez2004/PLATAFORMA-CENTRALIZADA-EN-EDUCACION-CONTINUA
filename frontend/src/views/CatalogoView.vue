@@ -394,7 +394,7 @@
 
         <div class="sidebar-footer-brand">
           <span>Universidad del Valle</span>
-          <small>Sede Palmira • Valle del Cauca</small>
+          <small>Seccional Palmira • Valle del Cauca</small>
         </div>
       </aside>
 
@@ -709,7 +709,7 @@
         </div>
 
         <div class="footer-col">
-          <h4>Sede Palmira</h4>
+          <h4>Seccional Palmira</h4>
           <address>
             Carrera 31 # 44-53<br />
             Palmira, Valle del Cauca, Colombia<br />

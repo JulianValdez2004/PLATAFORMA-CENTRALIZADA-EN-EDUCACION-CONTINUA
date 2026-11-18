@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import apiClient from '../../services/api'
 import { suscribirTiempoReal } from '../../services/realtime'
@@ -16,10 +16,20 @@ const busquedaCurso = ref('')
 const metricas = ref({
   cursosActivos: 6,
   totalAspirantes: 67,
-  pagosConfirmados: 48,
-  cuposDisponibles: 125,
+  recaudoPeriodo: 34500000,
+  pagoDocentes: 14800000,
   totalCupos: 190,
+  cuposDisponibles: 125,
 })
+
+function formatoMoneda(valor) {
+  if (valor === undefined || valor === null || isNaN(valor)) return '$ 0'
+  return new Intl.NumberFormat('es-CO', {
+    style: 'currency',
+    currency: 'COP',
+    maximumFractionDigits: 0,
+  }).format(valor)
+}
 
 // Lista de Operación por Curso
 const listaCursos = ref([
@@ -100,47 +110,29 @@ const listaCursos = ref([
 // Cargar métricas reales desde la API
 async function cargarMetricasResumen() {
   try {
-    const res = await apiClient.get('/admin/ofertas', { params: { incluir_todas: true } })
-    if (res.data && res.data.data) {
-      const ofertas = res.data.data
-      metricas.value.cursosActivos = ofertas.length
-
-      let totInscritos = 0
-      let totCupos = 0
-
-      const mapped = ofertas.map((o) => {
-        const cupo = Number(o.cupo_maximo || 30)
-        const ins = Number(o.inscritos_confirmados || 0)
-        totInscritos += ins
-        totCupos += cupo
-        const pct = cupo > 0 ? Math.round((ins / cupo) * 100) : 0
-
-        return {
-          id: o.oferta_academica_id,
-          codigo: `CUR-00${o.oferta_academica_id}`,
-          nombre: o.nombre,
-          modalidad: o.modalidad,
-          cupos: cupo,
-          inscritos: ins,
-          pagos: ins,
-          porcentaje: pct,
-          estadoClase: pct >= 50 ? 'activo' : 'proximo',
-          estadoTexto: pct >= 50 ? 'En curso' : 'Por iniciar',
-        }
-      })
-
-      if (mapped.length > 0) {
-        listaCursos.value = mapped
-        metricas.value.totalAspirantes = totInscritos
-        metricas.value.pagosConfirmados = totInscritos
-        metricas.value.totalCupos = totCupos
-        metricas.value.cuposDisponibles = Math.max(0, totCupos - totInscritos)
-      }
+    const res = await apiClient.get('/admin/resumen/metricas', {
+      params: { periodo: filtroPeriodo.value }
+    })
+    if (res.data && res.data.metricas) {
+      const m = res.data.metricas
+      metricas.value.cursosActivos = m.cursos_activos
+      metricas.value.totalAspirantes = m.total_aspirantes
+      metricas.value.recaudoPeriodo = m.recaudo_periodo
+      metricas.value.pagoDocentes = m.pago_docentes
+      metricas.value.totalCupos = m.total_cupos
+      metricas.value.cuposDisponibles = m.cupos_disponibles
+    }
+    if (res.data && res.data.cursos && res.data.cursos.length > 0) {
+      listaCursos.value = res.data.cursos
     }
   } catch (err) {
     console.warn('Error cargando métricas de resumen en vivo:', err)
   }
 }
+
+watch(filtroPeriodo, () => {
+  cargarMetricasResumen()
+})
 
 // Filtro de cursos
 const cursosFiltrados = computed(() => {
@@ -188,7 +180,7 @@ onUnmounted(() => {
       <div class="presentation-block">
         <h2 class="overview-main-title">Resumen institucional</h2>
         <p class="overview-description">
-          Seguimiento de demanda, ocupación y recaudo de la oferta de educación continua en tiempo real (Sede Palmira).
+          Seguimiento de demanda, ocupación y recaudo de la oferta de educación continua en tiempo real (Seccional Palmira).
         </p>
       </div>
 
@@ -256,94 +248,70 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <!-- 2. INDICADORES RESUMEN (4 CARDS MÉTRICAS EN TIEMPO REAL) -->
-    <section class="kpi-metrics-grid" aria-label="Indicadores resumen">
+    <!-- 2. INDICADORES RESUMEN (ESTILO ESTANDARIZADO ASPIRANTES) -->
+    <div class="metricas-grid">
       <!-- Card 1: Cursos Activos -->
-      <div class="kpi-card">
-        <div class="kpi-head">
-          <div class="kpi-icon-box icon-red">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
-              <path d="m9 9.5 2 2 4-4" />
-            </svg>
-          </div>
-          <span class="kpi-variation variation-pos">Vigentes</span>
+      <div class="metric-card">
+        <div class="metric-icon-box icon-red">
+          <svg class="icon-svg" viewBox="0 0 24 24">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
+            <path d="m9 9.5 2 2 4-4" />
+          </svg>
         </div>
-        <div class="kpi-body">
-          <div class="kpi-val-row">
-            <span class="kpi-number">{{ metricas.cursosActivos }}</span>
-            <span class="kpi-label">Cursos activos</span>
-          </div>
-          <p class="kpi-footer-note">Sede Palmira en periodo {{ filtroPeriodo }}</p>
+        <div class="metric-body">
+          <span class="metric-label">Cursos Activos</span>
+          <strong class="metric-val">{{ metricas.cursosActivos }}</strong>
+          <span class="metric-sub">Seccional Palmira en periodo {{ filtroPeriodo }}</span>
         </div>
       </div>
 
       <!-- Card 2: Aspirantes Inscritos -->
-      <div class="kpi-card">
-        <div class="kpi-head">
-          <div class="kpi-icon-box icon-blue">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-              <circle cx="9" cy="7" r="4" />
-              <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-            </svg>
-          </div>
-          <span class="kpi-variation variation-pos">En tiempo real</span>
+      <div class="metric-card">
+        <div class="metric-icon-box icon-blue">
+          <svg class="icon-svg" viewBox="0 0 24 24">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
         </div>
-        <div class="kpi-body">
-          <div class="kpi-val-row">
-            <span class="kpi-number">{{ metricas.totalAspirantes }}</span>
-            <span class="kpi-label">Aspirantes inscritos</span>
-          </div>
-          <p class="kpi-footer-note">Registrados en la plataforma</p>
+        <div class="metric-body">
+          <span class="metric-label">Aspirantes Inscritos</span>
+          <strong class="metric-val">{{ metricas.totalAspirantes }}</strong>
+          <span class="metric-sub">Registrados en la plataforma</span>
         </div>
       </div>
 
-      <!-- Card 3: Pagos / Inscripciones Confirmadas -->
-      <div class="kpi-card">
-        <div class="kpi-head">
-          <div class="kpi-icon-box icon-green">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z" />
-              <path d="m9 12 2 2 4-4" />
-            </svg>
-          </div>
-          <span class="kpi-variation variation-pos">Legalizados</span>
+      <!-- Card 3: Recaudo por Periodo -->
+      <div class="metric-card">
+        <div class="metric-icon-box icon-emerald">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="12" y1="1" x2="12" y2="23" />
+            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+          </svg>
         </div>
-        <div class="kpi-body">
-          <div class="kpi-val-row">
-            <span class="kpi-number">{{ metricas.pagosConfirmados }}</span>
-            <span class="kpi-label">Inscripciones confirmadas</span>
-          </div>
-          <p class="kpi-footer-note">Con recaudo y viabilidad activa</p>
+        <div class="metric-body">
+          <span class="metric-label">Recaudo por periodo</span>
+          <strong class="metric-val">{{ formatoMoneda(metricas.recaudoPeriodo) }}</strong>
+          <span class="metric-sub">Inscripciones pagadas en periodo {{ filtroPeriodo }}</span>
         </div>
       </div>
 
-      <!-- Card 4: Cupos Disponibles -->
-      <div class="kpi-card">
-        <div class="kpi-head">
-          <div class="kpi-icon-box icon-amber">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M19 9V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v3" />
-              <path d="M3 16a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v2H7v-2a2 2 0 0 0-4 0Z" />
-              <path d="M5 18v2" />
-              <path d="M19 18v2" />
-            </svg>
-          </div>
-          <span class="kpi-variation variation-pos">
-            {{ Math.round((metricas.cuposDisponibles / (metricas.totalCupos || 1)) * 100) }}% disp.
-          </span>
+      <!-- Card 4: Pago a Docentes -->
+      <div class="metric-card">
+        <div class="metric-icon-box icon-amber">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+            <path d="M6 12v5c3 3 9 3 12 0v-5" />
+          </svg>
         </div>
-        <div class="kpi-body">
-          <div class="kpi-val-row">
-            <span class="kpi-number">{{ metricas.cuposDisponibles }}</span>
-            <span class="kpi-label">Cupos disponibles</span>
-          </div>
-          <p class="kpi-footer-note">De {{ metricas.totalCupos }} cupos habilitados</p>
+        <div class="metric-body">
+          <span class="metric-label">Pago a docentes</span>
+          <strong class="metric-val">{{ formatoMoneda(metricas.pagoDocentes) }}</strong>
+          <span class="metric-sub">Honorarios en programas aceptados</span>
         </div>
       </div>
-    </section>
+    </div>
 
     <!-- 3. TABLA DE OPERACIÓN POR CURSO CON NAVEGACIÓN DIRECTA -->
     <section class="courses-table-card" aria-label="Operación consolidada por curso">
@@ -475,7 +443,7 @@ onUnmounted(() => {
       <!-- Paginación Institucional -->
       <footer class="table-card-pagination">
         <span class="pagination-counter-text">
-          Mostrando {{ cursosFiltrados.length }} programas activos en Sede Palmira
+          Mostrando {{ cursosFiltrados.length }} programas activos en Seccional Palmira
         </span>
         <button
           type="button"
@@ -601,98 +569,97 @@ onUnmounted(() => {
   height: 16px;
 }
 
-/* 2. KPIS GRID */
-.kpi-metrics-grid {
+/* 2. KPIS GRID (ESTILO ESTANDARIZADO ASPIRANTES) */
+.metricas-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 16px;
 }
 
-.kpi-card {
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 16px 18px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-height: 110px;
-  box-shadow: 0px 2px 6px 0px rgba(15, 23, 42, 0.03);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-
-.kpi-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0px 4px 12px 0px rgba(15, 23, 42, 0.06);
-}
-
-.kpi-head {
+.metric-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 1.1rem 1.25rem;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
+  gap: 1rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.kpi-icon-box {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
+.metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.metric-icon-box {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
-.kpi-icon-box svg {
-  width: 18px;
-  height: 18px;
+.icon-red {
+  background: #FFF1F2;
+  color: #C20E1A;
+  border: 1px solid #FECDD3;
 }
 
-.icon-red { background-color: #fff2f4; color: #c20e1a; }
-.icon-blue { background-color: #eff6ff; color: #1e40af; }
-.icon-green { background-color: #eaf7f0; color: #16794b; }
-.icon-amber { background-color: #fff7e6; color: #b45309; }
-
-.kpi-variation {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 4px;
+.icon-blue {
+  background: #F0F9FF;
+  color: #0284C7;
+  border: 1px solid #BAE6FD;
 }
 
-.variation-pos {
-  background-color: #f0fdf4;
-  color: #15803d;
+.icon-emerald {
+  background: #ECFDF5;
+  color: #059669;
+  border: 1px solid #A7F3D0;
 }
 
-.kpi-body {
+.icon-amber {
+  background: #FEF3C7;
+  color: #D97706;
+  border: 1px solid #FDE68A;
+}
+
+.icon-svg {
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.metric-body {
   display: flex;
   flex-direction: column;
-  gap: 3px;
 }
 
-.kpi-val-row {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.kpi-number {
-  font-size: 26px;
-  font-weight: 800;
-  color: #111827;
-  line-height: 1;
-}
-
-.kpi-label {
-  font-size: 13px;
+.metric-label {
+  font-size: 0.78rem;
   font-weight: 600;
-  color: #475569;
+  color: #64748B;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
-.kpi-footer-note {
-  font-size: 11px;
-  color: #64748b;
-  margin: 0;
+.metric-val {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: #0F172A;
+  line-height: 1.2;
+}
+
+.metric-sub {
+  font-size: 0.72rem;
+  color: #94A3B8;
 }
 
 /* 4. TABLA DE OPERACIÓN POR CURSO */

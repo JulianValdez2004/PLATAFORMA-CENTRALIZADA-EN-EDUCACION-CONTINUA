@@ -261,7 +261,7 @@
           </template>
 
           <footer class="console-footer">
-            <p>SIA • Sistema Integrado de Educación Continua — Sede Palmira</p>
+            <p>SIA • Sistema Integrado de Educación Continua — Seccional Palmira</p>
           </footer>
         </section>
 
@@ -298,7 +298,7 @@
         </div>
 
         <div class="footer-col">
-          <h4 class="footer-heading">Atención Sede Palmira</h4>
+          <h4 class="footer-heading">Atención Seccional Palmira</h4>
           <ul class="footer-links-list">
             <li><span>Carrera 31 con Calle 40 Esquina</span></li>
             <li><span>PBX: +57 (602) 321 2100 - Palmira</span></li>
@@ -345,7 +345,7 @@ function handleContinue() {
 
 function notifyAction(action) {
   if (action === 'recuperar') {
-    alert('Recuperación de contraseña: Por favor contacte al soporte institucional de Sede Palmira.')
+    alert('Recuperación de contraseña: Por favor contacte al soporte institucional de Seccional Palmira.')
   } else {
     alert('Registro: El portal de pre-inscripción de aspirantes se abrirá a continuación.')
   }

@@ -315,69 +315,69 @@ onUnmounted(() => {
 
 <template>
   <div class="admin-usuarios-container">
-    <!-- 1. MÉTRICAS CLAVE SUPERIORES -->
-    <section class="kpi-grid">
+    <!-- 1. MÉTRICAS CLAVE SUPERIORES (ESTILO ESTANDARIZADO ASPIRANTES) -->
+    <div class="metricas-grid">
       <!-- Total Personal -->
-      <div class="kpi-card">
-        <div class="kpi-text-block">
-          <span class="kpi-label">Total Personal del Sistema</span>
-          <span class="kpi-value">{{ metricas.total }}</span>
-          <span class="kpi-subtext">Cuentas institucionales activas</span>
-        </div>
-        <div class="kpi-icon-box box-slate">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <div class="metric-card">
+        <div class="metric-icon-box icon-red">
+          <svg class="icon-svg" viewBox="0 0 24 24">
             <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
             <circle cx="9" cy="7" r="4" />
             <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
             <path d="M16 3.13a4 4 0 0 1 0 7.75" />
           </svg>
         </div>
+        <div class="metric-body">
+          <span class="metric-label">Total Personal</span>
+          <strong class="metric-val">{{ metricas.total }}</strong>
+          <span class="metric-sub">Cuentas institucionales activas</span>
+        </div>
       </div>
 
       <!-- Administradores -->
-      <div class="kpi-card">
-        <div class="kpi-text-block">
-          <span class="kpi-label">Administradores</span>
-          <span class="kpi-value text-red">{{ metricas.administradores }}</span>
-          <span class="kpi-subtext sub-red">Control total de módulos</span>
-        </div>
-        <div class="kpi-icon-box box-red">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <div class="metric-card">
+        <div class="metric-icon-box icon-indigo">
+          <svg class="icon-svg" viewBox="0 0 24 24">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
           </svg>
         </div>
+        <div class="metric-body">
+          <span class="metric-label">Administradores</span>
+          <strong class="metric-val">{{ metricas.administradores }}</strong>
+          <span class="metric-sub">Control total de módulos</span>
+        </div>
       </div>
 
-      <!-- Monitores -->
-      <div class="kpi-card">
-        <div class="kpi-text-block">
-          <span class="kpi-label">Monitores de Apoyo</span>
-          <span class="kpi-value text-blue">{{ metricas.monitores }}</span>
-          <span class="kpi-subtext sub-blue">Gestión operativa de cursos</span>
-        </div>
-        <div class="kpi-icon-box box-blue">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <!-- Monitores de Apoyo -->
+      <div class="metric-card">
+        <div class="metric-icon-box icon-blue">
+          <svg class="icon-svg" viewBox="0 0 24 24">
             <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
             <path d="M6 12v5c3 3 9 3 12 0v-5" />
           </svg>
         </div>
+        <div class="metric-body">
+          <span class="metric-label">Monitores de Apoyo</span>
+          <strong class="metric-val">{{ metricas.monitores }}</strong>
+          <span class="metric-sub">Gestión operativa de cursos</span>
+        </div>
       </div>
 
       <!-- Monitores Estudiantes -->
-      <div class="kpi-card">
-        <div class="kpi-text-block">
-          <span class="kpi-label">Monitores Estudiantes</span>
-          <span class="kpi-value text-amber">{{ metricas.monitores_estudiantes }}</span>
-          <span class="kpi-subtext sub-amber">Estudiantes regulares activos</span>
-        </div>
-        <div class="kpi-icon-box box-amber">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <div class="metric-card">
+        <div class="metric-icon-box icon-amber">
+          <svg class="icon-svg" viewBox="0 0 24 24">
             <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
             <path d="M6 6h10M6 10h10" />
           </svg>
         </div>
+        <div class="metric-body">
+          <span class="metric-label">Monitores Estudiantes</span>
+          <strong class="metric-val">{{ metricas.monitores_estudiantes }}</strong>
+          <span class="metric-sub">Estudiantes regulares activos</span>
+        </div>
       </div>
-    </section>
+    </div>
 
     <!-- 2. BARRA DE HERRAMIENTAS Y CONTROL -->
     <section class="toolbar-box">
@@ -1044,58 +1044,31 @@ onUnmounted(() => {
   width: 100%;
 }
 
-/* 1. MÉTRICAS (KPIs) */
-.kpi-grid {
+/* 1. MÉTRICAS (KPIs ESTILO ESTANDARIZADO ASPIRANTES) */
+.metricas-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
 }
 
-.kpi-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
+.metric-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
   border-radius: 12px;
-  padding: 20px;
+  padding: 1.1rem 1.25rem;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  box-shadow: 0 1px 3px rgba(11, 28, 48, 0.04);
+  gap: 1rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.kpi-text-block {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
 }
 
-.kpi-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: #64748b;
-}
-
-.kpi-value {
-  font-size: 28px;
-  font-weight: 800;
-  color: #0b1c30;
-  line-height: 1.1;
-  letter-spacing: -0.5px;
-}
-
-.kpi-subtext {
-  font-size: 11px;
-  font-weight: 600;
-  color: #10b981;
-}
-
-.text-red { color: #c20e1a; }
-.sub-red { color: #c20e1a; }
-.text-blue { color: #1e40af; }
-.sub-blue { color: #2563eb; }
-.text-amber { color: #b45309; }
-.sub-amber { color: #d97706; }
-
-.kpi-icon-box {
+.metric-icon-box {
   width: 46px;
   height: 46px;
   border-radius: 10px;
@@ -1105,15 +1078,64 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-.kpi-icon-box svg {
-  width: 22px;
-  height: 22px;
+.icon-red {
+  background: #FFF1F2;
+  color: #C20E1A;
+  border: 1px solid #FECDD3;
 }
 
-.box-slate { background: #f1f5f9; color: #0b1c30; }
-.box-red { background: #fff1f2; color: #c20e1a; border: 1px solid #fecdd3; }
-.box-blue { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
-.box-amber { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
+.icon-indigo {
+  background: #EEF2FF;
+  color: #4F46E5;
+  border: 1px solid #C7D2FE;
+}
+
+.icon-blue {
+  background: #F0F9FF;
+  color: #0284C7;
+  border: 1px solid #BAE6FD;
+}
+
+.icon-amber {
+  background: #FEF3C7;
+  color: #D97706;
+  border: 1px solid #FDE68A;
+}
+
+.icon-svg {
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.metric-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.metric-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748B;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.metric-val {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: #0F172A;
+  line-height: 1.2;
+}
+
+.metric-sub {
+  font-size: 0.72rem;
+  color: #94A3B8;
+}
 
 /* 2. BARRA DE HERRAMIENTAS Y CONTROL */
 .toolbar-box {

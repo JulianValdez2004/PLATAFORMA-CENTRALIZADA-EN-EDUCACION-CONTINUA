@@ -76,6 +76,19 @@
         <button
           type="button"
           class="nav-item"
+          :class="{ active: seccionActiva === 'docentes' }"
+          @click="navegar('docentes')"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+            <path d="M6 12v5c3 3 9 3 12 0v-5" />
+          </svg>
+          <span class="nav-label">Docentes</span>
+        </button>
+
+        <button
+          type="button"
+          class="nav-item"
           :class="{ active: seccionActiva === 'inscripciones' }"
           @click="navegar('inscripciones')"
         >
@@ -464,7 +477,7 @@ const inicialesAdmin = computed(() => {
 })
 
 const etiquetaRolAdmin = computed(() => {
-  return 'Coordinador Palmira'
+  return 'Administrador'
 })
 
 const correoAdmin = computed(() => {
@@ -723,17 +736,18 @@ onUnmounted(() => {
 }
 
 .breadcrumb-tag {
-  font-size: 10.5px;
+  font-size: 0.72rem;
   font-weight: 700;
   color: #64748b;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .page-title {
-  font-size: 18px;
-  font-weight: 700;
-  color: #111827;
-  letter-spacing: -0.2px;
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.02em;
   margin: 0;
 }
 
@@ -785,13 +799,13 @@ onUnmounted(() => {
 
 .live-title {
   font-weight: 800;
-  font-size: 10.5px;
-  letter-spacing: 0.5px;
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
   color: #0f172a;
 }
 
 .live-time {
-  font-size: 11px;
+  font-size: 0.78rem;
   color: #64748b;
   font-weight: 500;
 }
@@ -833,45 +847,50 @@ onUnmounted(() => {
 }
 
 .btn-notif-bell {
-  width: 38px;
-  height: 38px;
-  border-radius: 8px;
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #f8fafc;
   border: 1px solid #e2e8f0;
-  background-color: #ffffff;
-  color: #475569;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  position: relative;
-  transition: all 0.15s ease;
+  color: #374151;
+  transition: all 0.2s ease;
 }
 
 .btn-notif-bell:hover {
-  background-color: #f8fafc;
-  color: #111827;
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #c20e1a;
 }
 
 .bell-icon {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 
 .notif-badge {
   position: absolute;
   top: -4px;
-  right: -4px;
-  background-color: #c20e1a;
+  right: -5px;
+  background-color: #e20613;
   color: #ffffff;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
-  min-width: 18px;
-  height: 18px;
-  border-radius: 9px;
+  line-height: 1;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  padding: 0 5px;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
   border: 2px solid #ffffff;
+  pointer-events: none;
 }
 
 .notif-popover {
@@ -979,31 +998,34 @@ onUnmounted(() => {
 .user-profile-button {
   display: flex;
   align-items: center;
-  gap: 10px;
-  background: transparent;
-  border: none;
+  gap: 0.65rem;
+  padding: 0.35rem 0.65rem 0.35rem 0.35rem;
+  border-radius: 9999px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
   cursor: pointer;
-  padding: 4px;
-  border-radius: 8px;
-  transition: background-color 0.15s ease;
+  transition: all 0.2s ease;
 }
 
 .user-profile-button:hover {
-  background-color: #f8fafc;
+  background: #f1f5f9;
+  border-color: #cbd5e1;
 }
 
 .user-avatar-circle {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background-color: #eff6ff;
-  color: #1e40af;
-  font-weight: 700;
-  font-size: 13px;
+  background: linear-gradient(135deg, #c20e1a 0%, #9b1d1c 100%);
+  color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid #bfdbfe;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  box-shadow: 0 1px 3px rgba(194, 14, 26, 0.3);
+  flex-shrink: 0;
 }
 
 .user-details-box {
@@ -1011,18 +1033,28 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: flex-start;
   text-align: left;
+  line-height: 1.2;
 }
 
 .user-full-name {
-  font-size: 13px;
+  font-size: 0.83rem;
   font-weight: 600;
-  color: #111827;
+  color: #0b1c30;
+  max-width: 160px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .user-role-chip {
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: 0.65rem;
+  font-weight: 700;
   color: #c20e1a;
+  background: #eff4ff;
+  padding: 0.1rem 0.45rem;
+  border-radius: 4px;
+  margin-top: 2px;
+  letter-spacing: 0.3px;
 }
 
 .chevron-arrow {
@@ -1030,6 +1062,8 @@ onUnmounted(() => {
   height: 16px;
   color: #64748b;
   transition: transform 0.2s ease;
+  margin-left: 0.15rem;
+  margin-right: 0.25rem;
 }
 
 .chevron-arrow.rotate-180 {

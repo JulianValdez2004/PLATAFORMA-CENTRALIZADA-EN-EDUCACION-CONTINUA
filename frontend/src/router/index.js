@@ -7,6 +7,8 @@ import AdminResumenSection from '../components/admin/AdminResumenSection.vue'
 import AdminOfertasSection from '../components/admin/AdminOfertasSection.vue'
 import AdminOfertaDetalleView from '../components/admin/AdminOfertaDetalleView.vue'
 import AdminUsuariosSection from '../components/admin/AdminUsuariosSection.vue'
+import AdminAspirantesSection from '../components/admin/AdminAspirantesSection.vue'
+import AdminDocentesSection from '../components/admin/AdminDocentesSection.vue'
 import AdminPlaceholderSection from '../components/admin/AdminPlaceholderSection.vue'
 
 const routes = [
@@ -96,12 +98,23 @@ const routes = [
       {
         path: 'aspirantes',
         name: 'admin-aspirantes',
-        component: AdminPlaceholderSection,
+        component: AdminAspirantesSection,
         meta: {
           title: 'Gestión de Aspirantes | SIA Educación Continua - Univalle Palmira',
           seccion: 'aspirantes',
           breadcrumb: 'GESTIÓN GENERAL / ASPIRANTES',
           pageTitle: 'Gestión de Aspirantes',
+        },
+      },
+      {
+        path: 'docentes',
+        name: 'admin-docentes',
+        component: AdminDocentesSection,
+        meta: {
+          title: 'Gestión de Docentes | SIA Educación Continua - Univalle Palmira',
+          seccion: 'docentes',
+          breadcrumb: 'GESTIÓN GENERAL / DOCENTES',
+          pageTitle: 'Gestión de Docentes',
         },
       },
       {
