@@ -141,8 +141,11 @@
           </div>
         </div>
 
-        <!-- CONDICIONAL 1: VINCULACIÓN ACADÉMICA UNIVALLE (EXPANDIBLE SI ESTUDIANTE O EGRESADO) -->
+        <!-- FORMULARIO DESPLEGABLE TRAS SELECCIONAR TIPO DE ASPIRANTE -->
         <transition name="slide">
+          <div v-if="formulario.tipo_aspirante_slug" class="form-sections-wrapper">
+            <!-- CONDICIONAL 1: VINCULACIÓN ACADÉMICA UNIVALLE (EXPANDIBLE SI ESTUDIANTE O EGRESADO) -->
+            <transition name="slide">
           <div v-if="esEstudianteOEgresado" class="dynamic-panel" id="panel-carrera">
             <div class="dynamic-panel-header">
               <svg class="dynamic-panel-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -535,8 +538,9 @@
             <span v-else>CREAR MI CUENTA DE ASPIRANTE</span>
           </button>
         </div>
-
-      </form>
+      </div>
+    </transition>
+  </form>
     </div>
   </div>
 </template>
@@ -557,7 +561,7 @@ const edadCalculada = ref(null)
 
 const formulario = reactive({
   tipo_aspirante_id: null,
-  tipo_aspirante_slug: 'externo',
+  tipo_aspirante_slug: null,
   carrera_id: null,
   nombres: '',
   apellidos: '',
@@ -588,9 +592,6 @@ onMounted(async () => {
     const cc = catalogosStore.tiposDocumento.find((t) => t.nombre.toLowerCase().includes('ciudadan'))
     formulario.tipo_documento_id = cc ? cc.tipo_documento_id : catalogosStore.tiposDocumento[0].tipo_documento_id
   }
-
-  // Configurar tipo_aspirante_id inicial para "externo"
-  seleccionarTipo('externo')
 
   // Establecer fecha de nacimiento por defecto (hace 20 años) para conveniencia visual
   const d = new Date()
