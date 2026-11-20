@@ -480,7 +480,7 @@
                 <button
                   type="button"
                   class="btn-inscribir-card"
-                  @click="iniciarInscripcion(curso)"
+                  @click="abrirDetalleCurso(curso)"
                   title="Inscribirme en este programa"
                 >
                   Inscribirme
@@ -493,16 +493,20 @@
     </div>
 
     <!-- ============================================================== -->
-    <!-- MODAL DE DETALLE DEL CURSO                                    -->
+    <!-- MODAL DE DETALLE DEL CURSO (EXPANDIDO Y DETALLADO)             -->
     <!-- ============================================================== -->
-    <div v-if="cursoSeleccionado" class="modal-backdrop" @click.self="cerrarModal">
-      <div class="modal-card" role="dialog" aria-modal="true">
+    <div v-if="cursoSeleccionado" class="modal-backdrop" @dblclick.self="cerrarModal">
+      <div class="modal-card modal-card-detailed" role="dialog" aria-modal="true">
         <header class="modal-header">
           <div class="modal-title-wrap">
-            <span class="modality-pill" :class="'pill-' + cursoSeleccionado.modalidad.toLowerCase()">
-              {{ cursoSeleccionado.modalidad.toUpperCase() }}
-            </span>
-            <span class="area-pill">{{ cursoSeleccionado.area }}</span>
+            <div class="modal-badges-row">
+              <span class="modality-pill" :class="'pill-' + (cursoSeleccionado.modalidad || 'presencial').toLowerCase()">
+                {{ (cursoSeleccionado.modalidad || 'Presencial').toUpperCase() }}
+              </span>
+              <span class="area-pill">{{ cursoSeleccionado.area || cursoSeleccionado.categoria?.nombre || 'Educación Continua' }}</span>
+              <span class="code-pill">CÓD: OF-{{ String(cursoSeleccionado.oferta_academica_id).padStart(4, '0') }}</span>
+              <span class="campus-pill">Seccional Palmira</span>
+            </div>
             <h2 class="modal-title">{{ cursoSeleccionado.nombre }}</h2>
           </div>
           <button type="button" class="btn-close-modal" @click="cerrarModal" aria-label="Cerrar modal">
@@ -510,28 +514,156 @@
           </button>
         </header>
 
-        <div class="modal-body">
-          <p class="modal-description">{{ cursoSeleccionado.descripcion }}</p>
-
-          <div class="modal-info-grid">
-            <div class="info-cell">
-              <span class="cell-label">Modalidad</span>
-              <span class="cell-value">{{ cursoSeleccionado.modalidad }}</span>
+        <div class="modal-body modal-body-scrollable">
+          <!-- Banner Resumen de Inversión y Cupos -->
+          <div class="course-highlight-bar">
+            <div class="highlight-item">
+              <span class="hl-label">Inversión del programa</span>
+              <strong class="hl-value hl-price">{{ formatearPrecio(cursoSeleccionado.precio_base) }}</strong>
             </div>
-            <div class="info-cell">
-              <span class="cell-label">Intensidad</span>
-              <span class="cell-value">{{ cursoSeleccionado.intensidad_horaria }} horas académicas</span>
+            <div class="highlight-item">
+              <span class="hl-label">Disponibilidad de cupos</span>
+              <strong class="hl-value hl-cupos">
+                {{ Math.max(0, (cursoSeleccionado.cupo_maximo || 30) - (cursoSeleccionado.inscritos_confirmados || 0)) }} disponibles
+              </strong>
+              <span class="hl-sub">de {{ cursoSeleccionado.cupo_maximo || 30 }} cupos máximos</span>
             </div>
-            <div class="info-cell">
-              <span class="cell-label">Periodo</span>
-              <span class="cell-value">{{ cursoSeleccionado.periodo_academico || '2026-1' }}</span>
-            </div>
-            <div class="info-cell">
-              <span class="cell-label">Inversión Base</span>
-              <span class="cell-value price-highlight">{{ formatearPrecio(cursoSeleccionado.precio_base) }}</span>
+            <div class="highlight-item">
+              <span class="hl-label">Estado de la convocatoria</span>
+              <span class="status-chip chip-open">Inscripción Abierta</span>
             </div>
           </div>
 
+          <!-- Descripción del Programa -->
+          <div class="modal-section-block">
+            <h3 class="section-block-title">
+              <svg class="block-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/>
+                <line x1="12" y1="16" x2="12" y2="12"/>
+                <line x1="12" y1="8" x2="12.01" y2="8"/>
+              </svg>
+              Descripción del Programa
+            </h3>
+            <p class="modal-description-full">
+              {{ cursoSeleccionado.descripcion || 'Programa de formación y actualización académica enfocado en el desarrollo de competencias prácticas, avalado por la Universidad del Valle Seccional Palmira.' }}
+            </p>
+          </div>
+
+          <!-- Cuadrícula de Especificaciones Clave -->
+          <div class="modal-section-block">
+            <h3 class="section-block-title">
+              <svg class="block-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+                <line x1="16" y1="2" x2="16" y2="6"/>
+                <line x1="8" y1="2" x2="8" y2="6"/>
+                <line x1="3" y1="10" x2="21" y2="10"/>
+              </svg>
+              Información Académica y Calendario
+            </h3>
+
+            <div class="detailed-info-grid">
+              <div class="spec-card">
+                <span class="spec-label">Modalidad</span>
+                <strong class="spec-val">{{ cursoSeleccionado.modalidad || 'Presencial' }}</strong>
+                <span class="spec-desc">Campus Palmira / Plataforma Virtual</span>
+              </div>
+
+              <div class="spec-card">
+                <span class="spec-label">Intensidad Horaria</span>
+                <strong class="spec-val">{{ cursoSeleccionado.intensidad_horaria || 40 }} Horas</strong>
+                <span class="spec-desc">Certificables institucionalmente</span>
+              </div>
+
+              <div class="spec-card">
+                <span class="spec-label">Periodo Académico</span>
+                <strong class="spec-val">{{ formatearPeriodo(cursoSeleccionado.periodo_academico) }}</strong>
+                <span class="spec-desc">Semestre académico vigente</span>
+              </div>
+
+              <div class="spec-card">
+                <span class="spec-label">Apertura Inscripciones</span>
+                <strong class="spec-val">{{ formatearFechaTexto(cursoSeleccionado.fecha_apertura, 'Convocatoria vigente') }}</strong>
+                <span class="spec-desc">Inicio del proceso de registro</span>
+              </div>
+
+              <div class="spec-card">
+                <span class="spec-label">Cierre de Inscripciones</span>
+                <strong class="spec-val text-red">{{ formatearFechaTexto(cursoSeleccionado.fecha_cierre_inscripciones, 'Hasta completar cupos') }}</strong>
+                <span class="spec-desc">Fecha límite para enviar soportes</span>
+              </div>
+
+              <div class="spec-card">
+                <span class="spec-label">Fecha oportuna de inicio de clases</span>
+                <strong class="spec-val text-blue">{{ formatearFechaTexto(cursoSeleccionado.fecha_inicio) }}</strong>
+                <span class="spec-desc">Primera sesión académica</span>
+              </div>
+
+              <div class="spec-card">
+                <span class="spec-label">Fecha de Finalización</span>
+                <strong class="spec-val">{{ formatearFechaTexto(cursoSeleccionado.fecha_fin) }}</strong>
+                <span class="spec-desc">Cierre y entrega de certificaciones</span>
+              </div>
+
+              <div class="spec-card">
+                <span class="spec-label">Docente(s) a Cargo</span>
+                <strong class="spec-val">
+                  {{ (cursoSeleccionado.docentes && cursoSeleccionado.docentes.length > 0)
+                    ? cursoSeleccionado.docentes.map(d => d.nombres_apellidos).join(', ')
+                    : 'Docente institucional asignado' }}
+                </strong>
+                <span class="spec-desc">Docente certificado Univalle</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Documentos Requeridos para la Inscripción -->
+          <div class="modal-section-block requirements-block">
+            <h3 class="section-block-title">
+              <svg class="block-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+                <line x1="16" y1="13" x2="8" y2="13"/>
+                <line x1="16" y1="17" x2="8" y2="17"/>
+                <polyline points="10 9 9 9 8 9"/>
+              </svg>
+              Documentos Requeridos para Formalizar Inscripción
+            </h3>
+            <p class="requirements-intro">
+              En el siguiente paso podrás descargar las plantillas oficiales y subir tus documentos en formato PDF o imagen (máx. 2 MB cada uno):
+            </p>
+            <div class="docs-checklist">
+              <div class="doc-check-item">
+                <span class="check-bullet">1</span>
+                <div>
+                  <strong>Documento de Identidad</strong>
+                  <p>Cédula de ciudadanía, tarjeta de identidad o documento válido al 150%.</p>
+                </div>
+              </div>
+              <div class="doc-check-item">
+                <span class="check-bullet">2</span>
+                <div>
+                  <strong>Ficha de Inscripción Diligenciada</strong>
+                  <p>Formato institucional descargable firmado por el aspirante.</p>
+                </div>
+              </div>
+              <div class="doc-check-item">
+                <span class="check-bullet">3</span>
+                <div>
+                  <strong>Comprobante de Pago</strong>
+                  <p>Consignación bancaria o recibo de caja de los derechos de matrícula.</p>
+                </div>
+              </div>
+              <div class="doc-check-item">
+                <span class="check-bullet">4</span>
+                <div>
+                  <strong>Consentimiento Informado (Menores de edad)</strong>
+                  <p>Obligatorio exclusivamente para aspirantes menores de 18 años, firmado por el acudiente.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Beneficios Institucionales -->
           <div class="benefit-box-modal">
             <h4>Beneficios para la Comunidad Univalle:</h4>
             <ul>
@@ -548,10 +680,14 @@
           </button>
           <button
             type="button"
-            class="btn-primary"
+            class="btn-primary btn-inscribir-modal"
             @click="iniciarInscripcion(cursoSeleccionado)"
           >
-            Inscribirme en este programa
+            <span>Inscribirme en este programa</span>
+            <svg class="btn-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="5" y1="12" x2="19" y2="12" />
+              <polyline points="12 5 19 12 12 19" />
+            </svg>
           </button>
         </footer>
       </div>
@@ -560,7 +696,7 @@
     <!-- ============================================================== -->
     <!-- MODAL DE AYUDA Y SOPORTE                                      -->
     <!-- ============================================================== -->
-    <div v-if="mostrarAyuda" class="modal-backdrop" @click.self="mostrarAyuda = false">
+    <div v-if="mostrarAyuda" class="modal-backdrop" @dblclick.self="mostrarAyuda = false">
       <div class="modal-card modal-support">
         <header class="modal-header">
           <h2 class="modal-title">Ayuda y Soporte Institucional</h2>
@@ -595,7 +731,7 @@
     <!-- ============================================================== -->
     <!-- MODAL DE MIS INSCRIPCIONES (ASPIRANTE)                         -->
     <!-- ============================================================== -->
-    <div v-if="mostrarModalInscripciones" class="modal-backdrop" @click.self="mostrarModalInscripciones = false">
+    <div v-if="mostrarModalInscripciones" class="modal-backdrop" @dblclick.self="mostrarModalInscripciones = false">
       <div class="modal-card" role="dialog" aria-modal="true">
         <header class="modal-header">
           <div class="modal-title-wrap">
@@ -630,7 +766,7 @@
     <!-- ============================================================== -->
     <!-- MODAL DE CONFIGURACIÓN (ASPIRANTE)                             -->
     <!-- ============================================================== -->
-    <div v-if="mostrarModalConfiguracion" class="modal-backdrop" @click.self="mostrarModalConfiguracion = false">
+    <div v-if="mostrarModalConfiguracion" class="modal-backdrop" @dblclick.self="mostrarModalConfiguracion = false">
       <div class="modal-card" role="dialog" aria-modal="true">
         <header class="modal-header">
           <div class="modal-title-wrap">
@@ -900,6 +1036,38 @@ function formatearPrecio(valor) {
   }).format(valor)
 }
 
+function formatearPeriodo(periodo) {
+  if (!periodo) return '2026-1'
+  if (typeof periodo === 'string') return periodo
+  if (periodo.codigo) return String(periodo.codigo)
+  if (periodo.anio && periodo.periodo) return `${periodo.anio}-${periodo.periodo}`
+  return '2026-1'
+}
+
+function formatearFechaTexto(fechaStr, textoFallback = 'Por programar') {
+  if (!fechaStr) return textoFallback
+  try {
+    const str = String(fechaStr).trim()
+    const partes = str.split(/[-T :]/)
+    if (partes.length >= 3) {
+      const anio = parseInt(partes[0], 10)
+      const mes = parseInt(partes[1], 10) - 1
+      const dia = parseInt(partes[2], 10)
+      const fecha = new Date(anio, mes, dia)
+      if (!isNaN(fecha.getTime())) {
+        return new Intl.DateTimeFormat('es-CO', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        }).format(fecha)
+      }
+    }
+  } catch (e) {
+    // fallback a valor original
+  }
+  return fechaStr
+}
+
 function abrirDetalleCurso(curso) {
   cursoSeleccionado.value = curso
 }
@@ -913,11 +1081,14 @@ function abrirRegistroModal() {
 }
 
 function iniciarInscripcion(curso) {
+  cerrarModal()
   if (!authStore.isAuthenticated) {
-    alert(`Para inscribirte en "${curso.nombre}", por favor inicia sesión o crea tu cuenta institucional en la siguiente pantalla.`)
-    router.push('/login')
+    router.push({
+      path: '/login',
+      query: { redirect: `/inscripcion/${curso.oferta_academica_id}` },
+    })
   } else {
-    alert(`¡Hola ${authStore.user?.nombres_apellidos || 'Participante'}! Has iniciado el proceso de inscripción para: "${curso.nombre}". Se registrará en tu panel de aspirante.`)
+    router.push(`/inscripcion/${curso.oferta_academica_id}`)
   }
 }
 </script>
@@ -2126,8 +2297,7 @@ function iniciarInscripcion(curso) {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.6);
-  backdrop-filter: blur(4px);
+  background: rgba(15, 23, 42, 0.65);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2143,6 +2313,260 @@ function iniciarInscripcion(curso) {
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
   overflow: hidden;
   animation: modalFadeIn 0.2s ease-out;
+}
+
+.modal-card-detailed {
+  max-width: 820px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.35rem;
+}
+
+.code-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #1e293b;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+  font-family: monospace;
+}
+
+.campus-pill {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #c20e1a;
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+}
+
+.modal-body-scrollable {
+  overflow-y: auto;
+  max-height: calc(90vh - 150px);
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.course-highlight-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1rem;
+  background: linear-gradient(135deg, #f8f9ff 0%, #edf2f7 100%);
+  border: 1px solid #cbd5e1;
+  border-left: 4px solid #c20e1a;
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+}
+
+.highlight-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.hl-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.hl-value {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #0b1c30;
+}
+
+.hl-price {
+  color: #c20e1a;
+}
+
+.hl-cupos {
+  color: #047857;
+}
+
+.hl-sub {
+  font-size: 0.75rem;
+  color: #64748b;
+}
+
+.status-chip {
+  display: inline-block;
+  padding: 0.25rem 0.6rem;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  width: fit-content;
+}
+
+.chip-open {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.modal-section-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.section-block-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #0b1c30;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 0.4rem;
+}
+
+.block-icon {
+  width: 18px;
+  height: 18px;
+  color: #c20e1a;
+}
+
+.modal-description-full {
+  font-size: 0.93rem;
+  line-height: 1.65;
+  color: #334155;
+}
+
+.detailed-info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.85rem;
+}
+
+.spec-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 0.75rem 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.spec-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+}
+
+.spec-val {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.spec-desc {
+  font-size: 0.73rem;
+  color: #94a3b8;
+}
+
+.text-red {
+  color: #c20e1a !important;
+}
+
+.text-blue {
+  color: #1d4ed8 !important;
+}
+
+.requirements-block {
+  background: #fffbeb;
+  border: 1px solid #fef3c7;
+  border-radius: 8px;
+  padding: 1.25rem;
+}
+
+.requirements-intro {
+  font-size: 0.88rem;
+  color: #78350f;
+  margin-bottom: 0.5rem;
+}
+
+.docs-checklist {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.75rem;
+}
+
+.doc-check-item {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  background: #ffffff;
+  border: 1px solid #fde68a;
+  border-radius: 6px;
+  padding: 0.75rem;
+}
+
+.check-bullet {
+  background: #d97706;
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 800;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.doc-check-item strong {
+  font-size: 0.88rem;
+  color: #0f172a;
+  display: block;
+}
+
+.doc-check-item p {
+  font-size: 0.78rem;
+  color: #64748b;
+  margin: 0.2rem 0 0 0;
+  line-height: 1.35;
+}
+
+.btn-inscribir-modal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #c20e1a !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  padding: 0.65rem 1.5rem !important;
+  border-radius: 6px !important;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-inscribir-modal:hover {
+  background: #9b1d1c !important;
+  transform: translateY(-1px);
+}
+
+.btn-arrow {
+  width: 18px;
+  height: 18px;
 }
 
 @keyframes modalFadeIn {

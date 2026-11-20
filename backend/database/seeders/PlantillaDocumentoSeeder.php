@@ -1,0 +1,61 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\PlantillaDocumento;
+use Illuminate\Database\Seeder;
+
+class PlantillaDocumentoSeeder extends Seeder
+{
+    public function run(): void
+    {
+        $plantillas = [
+            [
+                'nombre' => 'Ficha de Inscripción Institucional',
+                'tipo_soporte' => 'ficha_inscripcion',
+                'descripcion' => 'Formato oficial de inscripción para aspirantes a programas de Educación Continua - Seccional Palmira. Diligencie todos los campos personales y académicos antes de firmar.',
+                'ruta_drive_id' => 'PLANTILLA_FICHA_INSCRIPCION_UNIVALLE',
+                'url_drive_vista' => 'https://drive.google.com',
+                'nombre_archivo_original' => 'Ficha_Inscripcion_Educacion_Continua_Palmira.pdf',
+                'mime_type' => 'application/pdf',
+                'tamanio_bytes' => 184500,
+                'es_obligatorio' => true,
+                'solo_menor_edad' => false,
+                'activo' => true,
+            ],
+            [
+                'nombre' => 'Consentimiento Informado para Menores de Edad',
+                'tipo_soporte' => 'consentimiento_informado',
+                'descripcion' => 'Requisito legal obligatorio para aspirantes menores de 18 años. Debe ser diligenciado y firmado por el acudiente o tutor legal adjuntando copia del documento de identidad del acudiente.',
+                'ruta_drive_id' => 'PLANTILLA_CONSENTIMIENTO_INFORMADO_MENORES',
+                'url_drive_vista' => 'https://drive.google.com',
+                'nombre_archivo_original' => 'Consentimiento_Informado_Menores_Edad_Univalle.pdf',
+                'mime_type' => 'application/pdf',
+                'tamanio_bytes' => 125300,
+                'es_obligatorio' => true,
+                'solo_menor_edad' => true,
+                'activo' => true,
+            ],
+            [
+                'nombre' => 'Instructivo de Pago y Entidades Bancarias',
+                'tipo_soporte' => 'instructivo_pago',
+                'descripcion' => 'Guía con convenios bancarios, código de recaudo y pasos para efectuar el pago de derechos de matrícula en ventanilla o PSE.',
+                'ruta_drive_id' => 'PLANTILLA_INSTRUCTIVO_PAGO_CONVENIOS',
+                'url_drive_vista' => 'https://drive.google.com',
+                'nombre_archivo_original' => 'Guia_Pagos_Educacion_Continua.pdf',
+                'mime_type' => 'application/pdf',
+                'tamanio_bytes' => 98200,
+                'es_obligatorio' => false,
+                'solo_menor_edad' => false,
+                'activo' => true,
+            ],
+        ];
+
+        foreach ($plantillas as $item) {
+            PlantillaDocumento::updateOrCreate(
+                ['tipo_soporte' => $item['tipo_soporte']],
+                $item
+            );
+        }
+    }
+}
