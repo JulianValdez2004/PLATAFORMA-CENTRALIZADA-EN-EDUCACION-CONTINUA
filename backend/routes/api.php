@@ -4,7 +4,9 @@ use App\Http\Controllers\Api\AspiranteAdminController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\DocenteAdminController;
 use App\Http\Controllers\Api\DocumentoInscripcionController;
+use App\Http\Controllers\Api\InscripcionController;
 use App\Http\Controllers\Api\OfertaAcademicaController;
+use App\Http\Controllers\Api\PlantillaDocumentoController;
 use App\Http\Controllers\Api\RealtimeController;
 use App\Http\Controllers\Api\RegistroAspiranteController;
 use App\Http\Controllers\Api\ResumenAdminController;
@@ -85,9 +87,19 @@ Route::prefix('auth')->group(function () {
     });
 });
 
-// Subida de Comprobantes a Google Drive
+// Plantillas y Formatos Oficiales de Inscripción (Descarga para Aspirantes)
+Route::get('/plantillas-documentos', [PlantillaDocumentoController::class, 'index']);
+
+// Subida y Consulta de Comprobantes en Google Drive
 Route::post('/documentos-inscripcion', [DocumentoInscripcionController::class, 'store']);
+Route::get('/documentos-inscripcion/{id}', [DocumentoInscripcionController::class, 'show']);
 Route::get('/inscripciones/{inscripcionId}/documentos', [DocumentoInscripcionController::class, 'index']);
+
+// Inscripciones de Aspirantes
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/inscripciones', [InscripcionController::class, 'store']);
+    Route::get('/mis-inscripciones', [InscripcionController::class, 'misInscripciones']);
+});
 
 // Panel de Administración (Gestión de Personal, Cuentas y Ofertas)
 Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
@@ -96,6 +108,18 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
 
     // Resumen Institucional y Métricas
     Route::get('/resumen/metricas', [ResumenAdminController::class, 'metricas']);
+
+    // Gestión de Inscripciones (Revisión de documentos y cambios de estado)
+    Route::get('/inscripciones', [InscripcionController::class, 'index']);
+    Route::get('/inscripciones/{id}', [InscripcionController::class, 'show']);
+    Route::patch('/inscripciones/{id}/cambiar-estado', [InscripcionController::class, 'cambiarEstado']);
+
+    // Gestión de Plantillas Documentales de Inscripción
+    Route::get('/plantillas-documentos', [PlantillaDocumentoController::class, 'index']);
+    Route::post('/plantillas-documentos', [PlantillaDocumentoController::class, 'store']);
+    Route::put('/plantillas-documentos/{id}', [PlantillaDocumentoController::class, 'update']);
+    Route::patch('/plantillas-documentos/{id}/toggle-estado', [PlantillaDocumentoController::class, 'toggleEstado']);
+    Route::delete('/plantillas-documentos/{id}', [PlantillaDocumentoController::class, 'destroy']);
 
     // Gestión de Usuarios y Personal
     Route::get('/usuarios', [UsuarioAdminController::class, 'index']);

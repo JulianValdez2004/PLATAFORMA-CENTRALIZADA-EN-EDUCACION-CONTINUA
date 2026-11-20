@@ -5,16 +5,21 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\DocumentoInscripcion;
 use App\Models\Inscripcion;
+use App\Services\GoogleDriveService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 class DocumentoInscripcionController extends Controller
 {
+    public function __construct(
+        protected GoogleDriveService $driveService
+    ) {}
+
     /**
-     * Sube un comprobante a Google Drive mediante Service Account y guarda el ID en la BD.
+     * Sube un soporte/comprobante a Google Drive y guarda la referencia en la BD.
      */
     public function store(Request $request): JsonResponse
     {
@@ -41,7 +46,7 @@ class DocumentoInscripcionController extends Controller
                 $documentoPrevio->update(['es_actual' => false]);
             }
 
-            // 2. Subir a Google Drive usando stream para no saturar memoria RAM
+            // 2. Subir a Google Drive mediante GoogleDriveService
             $extension = $archivo->getClientOriginalExtension();
             $remoteFileName = sprintf(
                 'ins_%d_%s_v%d_%s.%s',
@@ -52,26 +57,19 @@ class DocumentoInscripcionController extends Controller
                 $extension
             );
 
-            $stream = fopen($archivo->getRealPath(), 'r+');
-            $subido = Storage::disk('google')->put($remoteFileName, $stream);
-            if (is_resource($stream)) {
-                fclose($stream);
-            }
-
-            if (!$subido) {
+            try {
+                $uploaded = $this->driveService->uploadFile($archivo, $remoteFileName);
+            } catch (Throwable $e) {
                 return response()->json([
-                    'error' => 'No fue posible transferir el archivo a Google Drive.'
+                    'error' => 'No fue posible transferir el archivo a Google Drive: ' . $e->getMessage()
                 ], Response::HTTP_INTERNAL_SERVER_ERROR);
             }
 
-            // 3. Obtener el ID alfanumérico del archivo en Google Drive vía metadata
-            $googleDriveFileId = Storage::disk('google')->getAdapter()->getMetadata($remoteFileName)->extraMetadata()['id'] ?? $remoteFileName;
-
-            // 4. Crear registro en BD guardando exclusivamente el ID alfanumérico
+            // 3. Crear registro en BD guardando el ID del archivo de Google Drive
             $nuevoDocumento = DocumentoInscripcion::create([
                 'inscripcion_id' => $inscripcion->inscripcion_id,
                 'tipo_soporte' => $validated['tipo_soporte'],
-                'ruta_relativa' => $googleDriveFileId,
+                'ruta_relativa' => $uploaded['id'],
                 'version' => $nuevaVersion,
                 'es_actual' => true,
                 'estado' => 'cargado',
@@ -84,6 +82,7 @@ class DocumentoInscripcionController extends Controller
                     'documento_inscripcion_id' => $nuevoDocumento->documento_inscripcion_id,
                     'tipo_soporte' => $nuevoDocumento->tipo_soporte,
                     'google_drive_file_id' => $nuevoDocumento->ruta_relativa,
+                    'webViewLink' => $uploaded['webViewLink'] ?? null,
                     'version' => $nuevoDocumento->version,
                     'cargado_en' => $nuevoDocumento->cargado_en,
                 ]
@@ -105,5 +104,33 @@ class DocumentoInscripcionController extends Controller
             'total' => $documentos->count(),
             'documentos' => $documentos
         ]);
+    }
+
+    /**
+     * Obtener metadatos y URL de vista previa del archivo en Google Drive.
+     */
+    public function show(int $id): JsonResponse
+    {
+        $documento = DocumentoInscripcion::findOrFail($id);
+        
+        try {
+            $meta = $this->driveService->getFile($documento->ruta_relativa);
+            return response()->json([
+                'documento' => $documento,
+                'drive' => [
+                    'id' => $meta->getId(),
+                    'name' => $meta->getName(),
+                    'mimeType' => $meta->getMimeType(),
+                    'size' => $meta->getSize(),
+                    'webViewLink' => $meta->getWebViewLink(),
+                    'webContentLink' => $meta->getWebContentLink(),
+                ]
+            ]);
+        } catch (Throwable $e) {
+            return response()->json([
+                'documento' => $documento,
+                'drive_error' => $e->getMessage()
+            ]);
+        }
     }
 }

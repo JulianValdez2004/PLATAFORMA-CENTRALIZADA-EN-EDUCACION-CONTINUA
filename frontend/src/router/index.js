@@ -9,7 +9,9 @@ import AdminOfertaDetalleView from '../components/admin/AdminOfertaDetalleView.v
 import AdminUsuariosSection from '../components/admin/AdminUsuariosSection.vue'
 import AdminAspirantesSection from '../components/admin/AdminAspirantesSection.vue'
 import AdminDocentesSection from '../components/admin/AdminDocentesSection.vue'
+import AdminInscripcionesSection from '../components/admin/AdminInscripcionesSection.vue'
 import AdminPlaceholderSection from '../components/admin/AdminPlaceholderSection.vue'
+import InscripcionCursoView from '../views/InscripcionCursoView.vue'
 
 const routes = [
   {
@@ -36,6 +38,15 @@ const routes = [
     meta: {
       title: 'Registro de Aspirante | SIA Educación Continua - Univalle Palmira',
       guestOnly: true,
+    },
+  },
+  {
+    path: '/inscripcion/:ofertaId',
+    name: 'inscripcion-curso',
+    component: InscripcionCursoView,
+    meta: {
+      title: 'Formulario de Inscripción | SIA Educación Continua - Univalle Palmira',
+      requiresAuth: true,
     },
   },
   {
@@ -120,12 +131,12 @@ const routes = [
       {
         path: 'inscripciones',
         name: 'admin-inscripciones',
-        component: AdminPlaceholderSection,
+        component: AdminInscripcionesSection,
         meta: {
-          title: 'Inscripciones y Recaudos | SIA Educación Continua - Univalle Palmira',
+          title: 'Inscripciones y Documentos | SIA Educación Continua - Univalle Palmira',
           seccion: 'inscripciones',
           breadcrumb: 'GESTIÓN GENERAL / INSCRIPCIONES',
-          pageTitle: 'Inscripciones y Pagos',
+          pageTitle: 'Gestión de Inscripciones y Documentos',
         },
       },
       {
