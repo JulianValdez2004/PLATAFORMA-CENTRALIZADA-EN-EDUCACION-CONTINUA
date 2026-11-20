@@ -30,6 +30,17 @@ class PeriodoAcademico extends Model
         return "{$this->anio}-{$this->periodo}";
     }
 
+    protected static function booted(): void
+    {
+        static::created(function (PeriodoAcademico $periodo) {
+            try {
+                app(\App\Services\GoogleDriveService::class)->obtenerOCrearCarpetaPeriodo($periodo->codigo);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("Drive: No se pudo auto-crear carpeta para periodo {$periodo->codigo}: " . $e->getMessage());
+            }
+        });
+    }
+
     public function ofertas(): HasMany
     {
         return $this->hasMany(OfertaAcademica::class, 'periodo_academico_id', 'periodo_academico_id');

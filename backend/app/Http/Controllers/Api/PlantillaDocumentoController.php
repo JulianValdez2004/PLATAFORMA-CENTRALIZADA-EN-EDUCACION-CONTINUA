@@ -64,8 +64,11 @@ class PlantillaDocumentoController extends Controller
                 $archivo->getClientOriginalExtension()
             );
 
-            // Subir a la carpeta configurada en Google Drive
-            $uploaded = $this->driveService->uploadFile($archivo, $nombreRemoto);
+            // Obtener o crear la carpeta institucional "documentos de inscripcion"
+            $carpetaPlantillasId = $this->driveService->obtenerCarpetaDocumentosInscripcion();
+
+            // Subir a la carpeta "documentos de inscripcion" en Google Drive
+            $uploaded = $this->driveService->uploadFile($archivo, $nombreRemoto, $carpetaPlantillasId);
 
             $plantilla = PlantillaDocumento::create([
                 'nombre' => $validated['nombre'],

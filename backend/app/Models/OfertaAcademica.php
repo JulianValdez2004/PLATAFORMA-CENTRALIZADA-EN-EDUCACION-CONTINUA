@@ -58,6 +58,19 @@ class OfertaAcademica extends Model
         'inscritos_confirmados',
     ];
 
+    protected static function booted(): void
+    {
+        static::created(function (OfertaAcademica $oferta) {
+            try {
+                $periodo = $oferta->periodoAcademico()->first();
+                $codigoPeriodo = $periodo ? $periodo->codigo : '2026-1';
+                app(\App\Services\GoogleDriveService::class)->obtenerOCrearCarpetaOferta($codigoPeriodo, $oferta->nombre);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("Drive: No se pudo auto-crear carpeta para oferta {$oferta->nombre}: " . $e->getMessage());
+            }
+        });
+    }
+
     /**
      * Calcula automáticamente el número mínimo de inscritos requerido para alcanzar la recaudación mínima.
      * Fórmula: ceil(recaudacion_minima / precio_base)

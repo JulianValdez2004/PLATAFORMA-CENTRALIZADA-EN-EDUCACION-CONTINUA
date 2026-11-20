@@ -1,39 +1,7 @@
 <template>
   <div class="registro-page-layout">
-    <!-- BARRA SUPERIOR DE NAVEGACIÓN -->
-    <header class="top-header">
-      <div class="brand-group" @click="router.push('/')">
-        <img
-          src="/logo-univalle-seccional-palmira.png"
-          alt="Universidad del Valle - Seccional Palmira"
-          class="header-logo"
-        />
-        <div class="brand-titles">
-          <span class="brand-univ">Universidad del Valle</span>
-          <span class="brand-campus">SECCIONAL PALMIRA</span>
-        </div>
-        <span class="badge-edu">EDUCACIÓN CONTINUA</span>
-      </div>
-
-      <div class="header-actions">
-        <router-link to="/" class="nav-action-link">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="action-icon">
-            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-            <polyline points="9 22 9 12 15 12 15 22" />
-          </svg>
-          <span>Catálogo de Cursos</span>
-        </router-link>
-
-        <router-link to="/login" class="nav-action-link link-login-highlight">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="action-icon">
-            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
-            <polyline points="10 17 15 12 10 7" />
-            <line x1="15" y1="12" x2="3" y2="12" />
-          </svg>
-          <span>¿Ya tienes cuenta? Iniciar Sesión</span>
-        </router-link>
-      </div>
-    </header>
+    <!-- HEADER INSTITUCIONAL UNIFICADO -->
+    <AppPublicHeader />
 
     <div class="container">
       <!-- HERO INSTITUCIONAL -->
@@ -427,7 +395,7 @@
           </div>
         </transition>
 
-        <!-- CONDICIONAL 3: INFORMACIÓN LABORAL (SOLO MAYORES DE 18 Y EGRESADOS O EXTERNOS) -->
+        <!-- CONDICIONAL 3: INFORMACIÓN LABORAL (OBLIGATORIA PARA MAYORES DE 18 Y EGRESADOS O EXTERNOS) -->
         <transition name="slide">
           <div v-if="puedeLlenarInformacionLaboral" class="dynamic-panel">
             <div class="dynamic-panel-header">
@@ -435,29 +403,31 @@
                 <rect width="20" height="14" x="2" y="7" rx="2" ry="2" />
                 <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
               </svg>
-              <span class="dynamic-panel-title">Información Laboral (Opcional)</span>
+              <span class="dynamic-panel-title">Información Laboral (Obligatoria para Mayores de Edad Egresados / Externos)</span>
             </div>
             <p class="dynamic-panel-desc">
-              Esta información nos permite caracterizar perfiles ocupacionales y diseñar ofertas acordes a las necesidades del sector productivo regional.
+              Esta información es obligatoria para caracterizar los perfiles ocupacionales y diseñar ofertas acordes a las necesidades del sector productivo regional.
             </p>
 
             <div class="grid-2">
               <div class="form-group">
-                <label class="label">Empresa o Entidad donde labora</label>
+                <label class="label">Empresa o Entidad donde labora <span class="req">*</span></label>
                 <input
                   type="text"
                   v-model="formulario.empresa"
                   class="input"
                   placeholder="Ej. Ingenio Providencia / Independiente"
+                  :required="puedeLlenarInformacionLaboral"
                 />
               </div>
               <div class="form-group">
-                <label class="label">Cargo u Ocupación actual</label>
+                <label class="label">Cargo u Ocupación actual <span class="req">*</span></label>
                 <input
                   type="text"
                   v-model="formulario.profesion"
                   class="input"
                   placeholder="Ej. Coordinador de Sistemas / Analista"
+                  :required="puedeLlenarInformacionLaboral"
                 />
               </div>
             </div>
@@ -514,9 +484,22 @@
               type="password"
               v-model="formulario.password_confirmation"
               class="input"
+              :class="{
+                'input-valid': passwordCoincide === true,
+                'input-invalid': passwordCoincide === false
+              }"
               placeholder="Repite tu contraseña"
               required
             />
+            <!-- Validación reactiva mientras el usuario escribe -->
+            <div v-if="formulario.password_confirmation" class="password-match-status">
+              <span v-if="passwordCoincide" class="match-text match-ok">
+                ✔ Las contraseñas coinciden
+              </span>
+              <span v-else class="match-text match-err">
+                ✖ Las contraseñas no coinciden
+              </span>
+            </div>
           </div>
         </div>
 
@@ -542,6 +525,9 @@
     </transition>
   </form>
     </div>
+
+    <!-- FOOTER INSTITUCIONAL OFICIAL UNIFICADO -->
+    <AppPublicFooter />
   </div>
 </template>
 
@@ -550,7 +536,8 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useCatalogosStore } from '../stores/catalogos'
-import { notificarCambio } from '../services/realtime'
+import AppPublicHeader from '../components/layout/AppPublicHeader.vue'
+import AppPublicFooter from '../components/layout/AppPublicFooter.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -652,6 +639,12 @@ const puedeLlenarInformacionLaboral = computed(() => {
   return esMayor && esEgresadoOExterno
 })
 
+// Validación reactiva en tiempo real al escribir la confirmación de contraseña
+const passwordCoincide = computed(() => {
+  if (!formulario.password_confirmation) return null
+  return formulario.password === formulario.password_confirmation
+})
+
 async function ejecutarRegistro() {
   errorMensaje.value = null
 
@@ -661,8 +654,16 @@ async function ejecutarRegistro() {
   }
 
   if (formulario.password !== formulario.password_confirmation) {
-    errorMensaje.value = 'Las contraseñas ingresadas no coinciden. Por favor verifícalas.'
+    errorMensaje.value = 'Las contraseñas ingresadas no coinciden. Por favor verifícalas antes de continuar.'
     return
+  }
+
+  // Validación obligatoria de información laboral para egresados o externos mayores de edad
+  if (puedeLlenarInformacionLaboral.value) {
+    if (!formulario.empresa || !formulario.empresa.trim() || !formulario.profesion || !formulario.profesion.trim()) {
+      errorMensaje.value = 'Para aspirantes externos o egresados mayores de edad, los campos de empresa/institución y cargo u ocupación son obligatorios.'
+      return
+    }
   }
 
   const payload = {
@@ -693,18 +694,13 @@ async function ejecutarRegistro() {
   }
 
   if (puedeLlenarInformacionLaboral.value) {
-    if (formulario.empresa) payload.empresa = formulario.empresa
-    if (formulario.profesion) payload.profesion = formulario.profesion
+    payload.empresa = formulario.empresa.trim()
+    payload.profesion = formulario.profesion.trim()
   }
 
   const res = await authStore.register(payload)
 
   if (res.success) {
-    // Sincronización en tiempo real con el panel de administración
-    notificarCambio('nuevo_aspirante', {
-      ciudad: formulario.ciudad,
-      tipo_aspirante_id: formulario.tipo_aspirante_id,
-    })
     alert(`¡Cuenta creada con éxito! Bienvenido(a) al SIA Educación Continua, ${res.data.usuario.nombres_apellidos}.`)
     router.push('/')
   } else {
@@ -729,7 +725,40 @@ async function ejecutarRegistro() {
   width: 100%;
   background-color: #f8f9ff;
   color: #111827;
-  padding-bottom: 4rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.container {
+  max-width: 900px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem 4rem;
+  flex: 1;
+}
+
+.input.input-valid {
+  border-color: #10b981;
+  background-color: #f0fdf4;
+}
+
+.input.input-invalid {
+  border-color: #ef4444;
+  background-color: #fef2f2;
+}
+
+.password-match-status {
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.match-text.match-ok {
+  color: #059669;
+}
+
+.match-text.match-err {
+  color: #dc2626;
 }
 
 /* TOP HEADER */

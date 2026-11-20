@@ -5,12 +5,17 @@ namespace App\Services;
 use Google\Client;
 use Google\Service\Drive;
 use Google\Service\Drive\DriveFile;
+use Google\Service\Drive\Permission;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
 use Exception;
+use Throwable;
 
 class GoogleDriveService
 {
+    const CARPETA_DOCUMENTOS_INSCRIPCION = 'documentos de inscripcion';
+    const CARPETA_INSCRIPCIONES = 'inscripciones';
+
     protected ?Client $client = null;
     protected ?Drive $driveService = null;
     protected string $folderId;
@@ -81,9 +86,10 @@ class GoogleDriveService
     public function testConnection(): array
     {
         $service = $this->getDriveService();
+        $targetFolder = $this->folderId ?: 'root';
 
         // Check folder metadata
-        $folder = $service->files->get($this->folderId, [
+        $folder = $service->files->get($targetFolder, [
             'fields' => 'id, name, mimeType, capabilities, owners, driveId',
             'supportsAllDrives' => true,
         ]);
@@ -93,8 +99,133 @@ class GoogleDriveService
             'message' => 'Conexión a Google Drive exitosa',
             'folder_id' => $folder->getId(),
             'folder_name' => $folder->getName(),
-            'can_add_children' => $folder->getCapabilities()?->canAddChildren ?? false,
+            'can_add_children' => $folder->getCapabilities()?->canAddChildren ?? true,
         ];
+    }
+
+    /**
+     * Busca o crea una carpeta por su nombre dentro de una carpeta padre.
+     * Operación idempotente: si ya existe la retorna, si no existe la crea.
+     *
+     * @param string $folderName Nombre de la carpeta
+     * @param string|null $parentId ID de la carpeta padre (si es null usa la raíz o base)
+     * @return string ID de la carpeta en Google Drive
+     */
+    public function findOrCreateFolder(string $folderName, ?string $parentId = null): string
+    {
+        $service = $this->getDriveService();
+        $parent = $parentId ?: ($this->folderId ?: 'root');
+
+        $safeName = str_replace("'", "\\'", trim($folderName));
+        $query = "name = '{$safeName}' and mimeType = 'application/vnd.google-apps.folder' and '{$parent}' in parents and trashed = false";
+
+        $response = $service->files->listFiles([
+            'q' => $query,
+            'spaces' => 'drive',
+            'fields' => 'files(id, name)',
+            'pageSize' => 1,
+            'supportsAllDrives' => true,
+            'includeItemsFromAllDrives' => true,
+        ]);
+
+        $files = $response->getFiles();
+        if (!empty($files)) {
+            return $files[0]->getId();
+        }
+
+        // Crear carpeta si no existe
+        $folderMetadata = new DriveFile([
+            'name' => trim($folderName),
+            'mimeType' => 'application/vnd.google-apps.folder',
+            'parents' => [$parent],
+        ]);
+
+        $created = $service->files->create($folderMetadata, [
+            'fields' => 'id, name',
+            'supportsAllDrives' => true,
+        ]);
+
+        Log::info("GoogleDrive: Carpeta creada '{$folderName}' (ID: {$created->getId()}) dentro de padre '{$parent}'");
+
+        return $created->getId();
+    }
+
+    /**
+     * Obtiene o crea la carpeta principal "documentos de inscripcion".
+     * Destinada a plantillas y formatos oficiales institucionales.
+     */
+    public function obtenerCarpetaDocumentosInscripcion(): string
+    {
+        return $this->findOrCreateFolder(self::CARPETA_DOCUMENTOS_INSCRIPCION);
+    }
+
+    /**
+     * Obtiene o crea la carpeta principal "inscripciones".
+     * Raíz de las postulaciones de aspirantes.
+     */
+    public function obtenerCarpetaInscripciones(): string
+    {
+        return $this->findOrCreateFolder(self::CARPETA_INSCRIPCIONES);
+    }
+
+    /**
+     * Capa 1: Obtiene o crea la carpeta del periodo académico (ej: "2026-1")
+     * dentro de la carpeta principal "inscripciones".
+     *
+     * @param string $codigoPeriodo Ej: "2026-1"
+     */
+    public function obtenerOCrearCarpetaPeriodo(string $codigoPeriodo): string
+    {
+        $inscripcionesFolderId = $this->obtenerCarpetaInscripciones();
+        $nombreLimpio = trim($codigoPeriodo) ?: '2026-1';
+        return $this->findOrCreateFolder($nombreLimpio, $inscripcionesFolderId);
+    }
+
+    /**
+     * Capa 2: Obtiene o crea la carpeta del programa / oferta académica
+     * dentro de la carpeta del periodo académico correspondiente.
+     *
+     * @param string $codigoPeriodo Ej: "2026-1"
+     * @param string $nombreOferta Ej: "Diplomado en Inteligencia Artificial y Machine Learning"
+     */
+    public function obtenerOCrearCarpetaOferta(string $codigoPeriodo, string $nombreOferta): string
+    {
+        $periodoFolderId = $this->obtenerOCrearCarpetaPeriodo($codigoPeriodo);
+        $nombreLimpio = trim(str_replace(['/', '\\'], '-', $nombreOferta)) ?: 'Programa Academico';
+        return $this->findOrCreateFolder($nombreLimpio, $periodoFolderId);
+    }
+
+    /**
+     * Capa 3: Obtiene o crea la subcarpeta del aspirante
+     * dentro de la carpeta de la oferta académica.
+     * Nombre estructurado: "Nombres Apellidos - Documento"
+     *
+     * @param string $codigoPeriodo Ej: "2026-1"
+     * @param string $nombreOferta Ej: "Diplomado en Inteligencia Artificial"
+     * @param string $nombreAspirante Ej: "Juan Carlos Pérez"
+     * @param string $numeroDocumento Ej: "1118234567"
+     */
+    public function obtenerOCrearCarpetaAspirante(
+        string $codigoPeriodo,
+        string $nombreOferta,
+        string $nombreAspirante,
+        string $numeroDocumento
+    ): string {
+        $ofertaFolderId = $this->obtenerOCrearCarpetaOferta($codigoPeriodo, $nombreOferta);
+        $nombreLimpio = trim(str_replace(['/', '\\'], '-', "{$nombreAspirante} - {$numeroDocumento}"));
+        return $this->findOrCreateFolder($nombreLimpio, $ofertaFolderId);
+    }
+
+    /**
+     * Alias de conveniencia para obtenerOCrearCarpetaAspirante.
+     */
+    public function obtenerCarpetaAspirante(
+        string $codigoPeriodo,
+        string $nombreOferta,
+        string $nombreAspirante,
+        string $numeroDocumento
+    ): string {
+        return $this->obtenerOCrearCarpetaAspirante($codigoPeriodo, $nombreOferta, $nombreAspirante, $numeroDocumento);
     }
 
     /**
@@ -103,12 +234,12 @@ class GoogleDriveService
      * @param UploadedFile $file
      * @param string|null $customFileName
      * @param string|null $targetFolderId
-     * @return array [id, name, mimeType, size, webViewLink]
+     * @return array [id, name, mimeType, size, webViewLink, webContentLink]
      */
     public function uploadFile(UploadedFile $file, ?string $customFileName = null, ?string $targetFolderId = null): array
     {
         $service = $this->getDriveService();
-        $parentFolder = $targetFolderId ?: $this->folderId;
+        $parentFolder = $targetFolderId ?: ($this->folderId ?: 'root');
 
         $fileName = $customFileName ?: $file->getClientOriginalName();
         $mimeType = $file->getMimeType() ?: 'application/octet-stream';
@@ -133,7 +264,7 @@ class GoogleDriveService
             'name' => $uploadedFile->getName(),
             'mime_type' => $uploadedFile->getMimeType(),
             'size' => $uploadedFile->getSize(),
-            'webViewLink' => $uploadedFile->getWebViewLink(),
+            'webViewLink' => $uploadedFile->getWebViewLink() ?? "https://drive.google.com/file/d/{$uploadedFile->getId()}/view",
             'webContentLink' => $uploadedFile->getWebContentLink(),
         ];
     }
@@ -144,7 +275,7 @@ class GoogleDriveService
     public function uploadRaw(string $content, string $fileName, string $mimeType = 'text/plain', ?string $targetFolderId = null): array
     {
         $service = $this->getDriveService();
-        $parentFolder = $targetFolderId ?: $this->folderId;
+        $parentFolder = $targetFolderId ?: ($this->folderId ?: 'root');
 
         $fileMetadata = new DriveFile([
             'name' => $fileName,
@@ -164,7 +295,7 @@ class GoogleDriveService
             'name' => $uploadedFile->getName(),
             'mime_type' => $uploadedFile->getMimeType(),
             'size' => $uploadedFile->getSize(),
-            'webViewLink' => $uploadedFile->getWebViewLink(),
+            'webViewLink' => $uploadedFile->getWebViewLink() ?? "https://drive.google.com/file/d/{$uploadedFile->getId()}/view",
         ];
     }
 
@@ -175,7 +306,8 @@ class GoogleDriveService
     {
         $service = $this->getDriveService();
         return $service->files->get($fileId, [
-            'fields' => 'id, name, mimeType, size, webViewLink, webContentLink, createdTime'
+            'fields' => 'id, name, mimeType, size, webViewLink, webContentLink, createdTime',
+            'supportsAllDrives' => true,
         ]);
     }
 
@@ -185,7 +317,7 @@ class GoogleDriveService
     public function downloadFile(string $fileId)
     {
         $service = $this->getDriveService();
-        $response = $service->files->get($fileId, ['alt' => 'media']);
+        $response = $service->files->get($fileId, ['alt' => 'media', 'supportsAllDrives' => true]);
         return $response->getBody()->getContents();
     }
 
@@ -195,7 +327,7 @@ class GoogleDriveService
     public function deleteFile(string $fileId): bool
     {
         $service = $this->getDriveService();
-        $service->files->delete($fileId);
+        $service->files->delete($fileId, ['supportsAllDrives' => true]);
         return true;
     }
 
@@ -205,13 +337,15 @@ class GoogleDriveService
     public function listFiles(?string $folderId = null, int $pageSize = 20): array
     {
         $service = $this->getDriveService();
-        $parent = $folderId ?: $this->folderId;
+        $parent = $folderId ?: ($this->folderId ?: 'root');
 
         $query = "'{$parent}' in parents and trashed = false";
         $results = $service->files->listFiles([
             'q' => $query,
             'pageSize' => $pageSize,
             'fields' => 'files(id, name, mimeType, size, webViewLink, createdTime)',
+            'supportsAllDrives' => true,
+            'includeItemsFromAllDrives' => true,
         ]);
 
         $files = [];
@@ -221,7 +355,7 @@ class GoogleDriveService
                 'name' => $file->getName(),
                 'mime_type' => $file->getMimeType(),
                 'size' => $file->getSize(),
-                'webViewLink' => $file->getWebViewLink(),
+                'webViewLink' => $file->getWebViewLink() ?? "https://drive.google.com/file/d/{$file->getId()}/view",
             ];
         }
 

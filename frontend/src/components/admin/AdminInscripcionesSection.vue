@@ -93,7 +93,22 @@ const modalRevision = reactive({
   error: '',
   nuevoEstado: 'aprobada',
   observacion: '',
+  docsRevision: [],
 })
+
+// Determina si algún documento evaluado se encuentra en estado rechazado
+const hayDocumentosRechazados = computed(() => {
+  return modalRevision.docsRevision.some((d) => d.estado === 'rechazado')
+})
+
+function cambiarEstadoDoc(doc, nuevoEstadoDoc) {
+  doc.estado = nuevoEstadoDoc
+  // Si se rechaza un documento y la decisión general estaba en "aprobada",
+  // cambiar automáticamente a "devuelta" para guiar al revisor
+  if (nuevoEstadoDoc === 'rechazado' && modalRevision.nuevoEstado === 'aprobada') {
+    modalRevision.nuevoEstado = 'devuelta'
+  }
+}
 
 // Toast
 const toast = reactive({
@@ -156,9 +171,25 @@ async function cargarPlantillas(silencioso = false) {
 // Abrir modal de revisión para una inscripción
 function abrirModalRevision(ins) {
   modalRevision.inscripcion = ins
-  modalRevision.nuevoEstado = ins.estado_inscripcion === 'pendiente' ? 'aprobada' : ins.estado_inscripcion
   modalRevision.observacion = ''
   modalRevision.error = ''
+
+  // Mapear documentos para revisión individual
+  modalRevision.docsRevision = (ins.documentos || []).map((doc) => ({
+    documento_inscripcion_id: doc.documento_inscripcion_id,
+    tipo_soporte: doc.tipo_soporte,
+    ruta_relativa: doc.ruta_relativa,
+    estado: doc.estado === 'rechazado' ? 'rechazado' : (doc.estado === 'cargado' ? 'valido' : doc.estado),
+    observacion: doc.observacion || '',
+  }))
+
+  const tieneRechazados = modalRevision.docsRevision.some((d) => d.estado === 'rechazado')
+  if (tieneRechazados) {
+    modalRevision.nuevoEstado = ins.estado_inscripcion === 'rechazada' ? 'rechazada' : 'devuelta'
+  } else {
+    modalRevision.nuevoEstado = ins.estado_inscripcion === 'pendiente' ? 'aprobada' : ins.estado_inscripcion
+  }
+
   modalRevision.visible = true
 }
 
@@ -174,15 +205,22 @@ async function guardarRevision() {
     const payload = {
       nuevo_estado: modalRevision.nuevoEstado,
       observacion: modalRevision.observacion,
+      documentos: modalRevision.docsRevision.map((d) => ({
+        documento_inscripcion_id: d.documento_inscripcion_id,
+        estado: d.estado,
+        observacion: d.estado === 'rechazado' ? d.observacion : null,
+      })),
     }
 
     const res = await apiClient.patch(`/admin/inscripciones/${insId}/cambiar-estado`, payload)
 
     // Actualizar en memoria local
     modalRevision.inscripcion.estado_inscripcion = res.data.data.estado_inscripcion
+    modalRevision.inscripcion.documentos = res.data.data.documentos
     const item = inscripciones.value.find((i) => i.inscripcion_id === insId)
     if (item) {
       item.estado_inscripcion = res.data.data.estado_inscripcion
+      item.documentos = res.data.data.documentos
     }
 
     mostrarNotificacion(`Inscripción #INS-${insId} actualizada a: ${res.data.data.estado_inscripcion.toUpperCase()}`)
@@ -782,48 +820,128 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- LISTA DE DOCUMENTOS SUBIDOS CON BOTÓN DE GOOGLE DRIVE -->
+          <!-- LISTA DE DOCUMENTOS SUBIDOS CON CHECKLIST DE EVALUACIÓN INDIVIDUAL -->
           <div class="review-docs-section">
-            <h4 class="section-subheading">Documentos Adjuntados por el Aspirante (Google Drive):</h4>
+            <div class="section-subheading-row">
+              <h4 class="section-subheading">Evaluación de Soportes Documentales (Google Drive):</h4>
+              <span class="subheading-hint">Evalúa individualmente cada documento antes de definir el estado general</span>
+            </div>
+
             <div class="review-docs-grid">
               <div
-                v-for="doc in modalRevision.inscripcion?.documentos"
+                v-for="doc in modalRevision.docsRevision"
                 :key="doc.documento_inscripcion_id"
                 class="review-doc-card"
+                :class="{ 'card-doc-rejected': doc.estado === 'rechazado' }"
               >
-                <div class="doc-card-info">
-                  <svg class="file-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                    <polyline points="14 2 14 8 20 8" />
-                  </svg>
-                  <div>
-                    <strong class="doc-title">{{ doc.tipo_soporte }}</strong>
-                    <span class="doc-sub">Cargado: {{ formatearFecha(doc.cargado_en) }}</span>
+                <div class="review-doc-main-row">
+                  <div class="doc-card-info">
+                    <svg class="file-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <polyline points="14 2 14 8 20 8" />
+                    </svg>
+                    <div>
+                      <strong class="doc-title">{{ doc.tipo_soporte }}</strong>
+                      <span class="doc-status-badge" :class="'badge-' + doc.estado">
+                        {{ doc.estado === 'rechazado' ? 'Rechazado' : (doc.estado === 'valido' ? 'Válido' : 'Pendiente') }}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="doc-actions-right">
+                    <button
+                      type="button"
+                      class="btn-open-drive"
+                      @click="verDocumentoDrive(doc)"
+                      title="Ver soporte digital en Google Drive"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                        <polyline points="15 3 21 3 21 9" />
+                        <line x1="10" y1="14" x2="21" y2="3" />
+                      </svg>
+                      <span>Abrir en Drive</span>
+                    </button>
+
+                    <!-- CHECKLIST TOGGLES: VÁLIDO / RECHAZADO -->
+                    <div class="checklist-toggle-group">
+                      <button
+                        type="button"
+                        class="toggle-eval-btn toggle-valid"
+                        :class="{ active: doc.estado === 'valido' }"
+                        @click="cambiarEstadoDoc(doc, 'valido')"
+                        title="Marcar como documento válido"
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                        <span>Válido</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        class="toggle-eval-btn toggle-reject"
+                        :class="{ active: doc.estado === 'rechazado' }"
+                        @click="cambiarEstadoDoc(doc, 'rechazado')"
+                        title="Marcar como soporte rechazado"
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                          <line x1="18" y1="6" x2="6" y2="18" />
+                          <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
+                        <span>Rechazado</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  class="btn-open-drive"
-                  @click="verDocumentoDrive(doc)"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                    <polyline points="15 3 21 3 21 9" />
-                    <line x1="10" y1="14" x2="21" y2="3" />
-                  </svg>
-                  <span>Abrir en Drive</span>
-                </button>
+                <!-- OBSERVACIÓN INDIVIDUAL CUANDO EL SOPORTE ES RECHAZADO -->
+                <div v-if="doc.estado === 'rechazado'" class="doc-obs-box">
+                  <label class="doc-obs-label">
+                    <span class="obs-icon">✍</span> Observación individual para este documento (el aspirante deberá corregirlo):
+                  </label>
+                  <input
+                    v-model="doc.observacion"
+                    type="text"
+                    class="doc-obs-input"
+                    placeholder="Ej: Archivo borroso, ilegible o formato incorrecto..."
+                  />
+                </div>
               </div>
             </div>
           </div>
 
-          <!-- FORMULARIO DE DECISIÓN -->
+          <!-- FORMULARIO DE DECISIÓN GENERAL -->
           <div class="decision-form">
-            <label class="form-label">Decisión Administrativa:</label>
+            <label class="form-label">Decisión Administrativa General:</label>
+
+            <!-- AVISO DE RESTRICCIÓN CUANDO HAY DOCUMENTOS RECHAZADOS -->
+            <div v-if="hayDocumentosRechazados" class="alert-blocked-approval">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="8" x2="12" y2="12" />
+                <line x1="12" y1="16" x2="12.01" y2="16" />
+              </svg>
+              <span>
+                <strong>Aprobación bloqueada:</strong> Existen documentos marcados como <em>Rechazados</em>. Debes seleccionar <strong>Devolver con Observación</strong> para que el aspirante subsane o <strong>Rechazar</strong>.
+              </span>
+            </div>
+
             <div class="radio-decision-group">
-              <label class="radio-pill" :class="{ selected: modalRevision.nuevoEstado === 'aprobada' }">
-                <input type="radio" value="aprobada" v-model="modalRevision.nuevoEstado" />
+              <label
+                class="radio-pill"
+                :class="{
+                  selected: modalRevision.nuevoEstado === 'aprobada',
+                  'radio-pill-disabled': hayDocumentosRechazados
+                }"
+                :title="hayDocumentosRechazados ? 'No disponible mientras existan documentos rechazados' : 'Aprobar la inscripción'"
+              >
+                <input
+                  type="radio"
+                  value="aprobada"
+                  v-model="modalRevision.nuevoEstado"
+                  :disabled="hayDocumentosRechazados"
+                />
                 <span>Aprobar Inscripción</span>
               </label>
 
@@ -838,11 +956,11 @@ onUnmounted(() => {
               </label>
             </div>
 
-            <label class="form-label mt-3">Observaciones para el Aspirante:</label>
+            <label class="form-label mt-3">Observaciones Generales de la Revisión:</label>
             <textarea
               v-model="modalRevision.observacion"
               class="textarea-observacion"
-              placeholder="Indica al aspirante si debe corregir algún soporte o las instrucciones para el inicio de clases..."
+              placeholder="Indica al aspirante indicaciones generales sobre el proceso o instrucciones para el inicio de clases..."
               rows="3"
             ></textarea>
           </div>
@@ -1583,28 +1701,211 @@ onUnmounted(() => {
   margin: 0.2rem 0 0 0;
 }
 
+.section-subheading-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin-bottom: 0.75rem;
+}
+
 .section-subheading {
-  font-size: 0.9rem;
+  font-size: 0.92rem;
   font-weight: 800;
   color: #0b1c30;
-  margin-bottom: 0.75rem;
+  margin: 0;
+}
+
+.subheading-hint {
+  font-size: 0.78rem;
+  color: #64748b;
 }
 
 .review-docs-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 0.75rem;
+  gap: 0.85rem;
 }
 
 .review-doc-card {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  gap: 0.75rem;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-left: 4px solid #1d4ed8;
   border-radius: 6px;
-  padding: 0.75rem 1rem;
+  padding: 0.85rem 1rem;
+  transition: all 0.2s ease;
+}
+
+.review-doc-card.card-doc-rejected {
+  border-left-color: #dc2626;
+  background: #fffafa;
+  border-color: #fca5a5;
+}
+
+.review-doc-main-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.doc-card-info {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.file-svg {
+  width: 22px;
+  height: 22px;
+  color: #1d4ed8;
+}
+
+.card-doc-rejected .file-svg {
+  color: #dc2626;
+}
+
+.doc-title {
+  font-size: 0.9rem;
+  color: #0f172a;
+  display: block;
+  font-weight: 700;
+}
+
+.doc-status-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 9999px;
+  text-transform: uppercase;
+  display: inline-block;
+  margin-top: 0.15rem;
+}
+
+.doc-status-badge.badge-valido {
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+}
+
+.doc-status-badge.badge-rechazado {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.doc-status-badge.badge-cargado {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.doc-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.checklist-toggle-group {
+  display: inline-flex;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+}
+
+.toggle-eval-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.toggle-eval-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.toggle-eval-btn.toggle-valid.active {
+  background: #059669;
+  color: #ffffff;
+}
+
+.toggle-eval-btn.toggle-reject.active {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.doc-obs-box {
+  background: #fff;
+  border: 1px dashed #f87171;
+  border-radius: 6px;
+  padding: 0.65rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.doc-obs-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #b91c1c;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.doc-obs-input {
+  width: 100%;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.85rem;
+  border: 1px solid #fca5a5;
+  border-radius: 4px;
+  background: #fff;
+  outline: none;
+  color: #1e293b;
+}
+
+.doc-obs-input:focus {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.15);
+}
+
+.alert-blocked-approval {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  padding: 0.65rem 0.85rem;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.alert-blocked-approval svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: #d97706;
+}
+
+.radio-pill-disabled {
+  opacity: 0.5;
+  cursor: not-allowed !important;
+  background: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #94a3b8 !important;
 }
 
 .doc-card-info {

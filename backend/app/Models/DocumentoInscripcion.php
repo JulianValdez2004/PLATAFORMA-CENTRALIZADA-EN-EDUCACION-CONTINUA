@@ -16,29 +16,32 @@ class DocumentoInscripcion extends Model
         'inscripcion_id',
         'tipo_soporte',
         'ruta_relativa',
-        'version',
-        'es_actual',
         'estado',
-        'cargado_en',
-        'revisado_por',
-        'revisado_en'
+        'observacion',
     ];
 
     protected $casts = [
-        'version' => 'integer',
-        'es_actual' => 'boolean',
-        'cargado_en' => 'datetime',
-        'revisado_en' => 'datetime',
+        'observacion' => 'string',
     ];
+
+    protected $appends = [
+        'url_drive_vista',
+    ];
+
+    public function getUrlDriveVistaAttribute(): ?string
+    {
+        if (!$this->ruta_relativa) {
+            return null;
+        }
+        if (str_starts_with($this->ruta_relativa, 'http')) {
+            return $this->ruta_relativa;
+        }
+        return "https://drive.google.com/file/d/{$this->ruta_relativa}/view";
+    }
 
     public function inscripcion(): BelongsTo
     {
         return $this->belongsTo(Inscripcion::class, 'inscripcion_id', 'inscripcion_id');
-    }
-
-    public function revisadoPorUsuario(): BelongsTo
-    {
-        return $this->belongsTo(Usuario::class, 'revisado_por', 'usuario_id');
     }
 
     public function cuotasComoComprobante(): HasMany

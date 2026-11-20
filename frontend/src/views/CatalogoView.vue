@@ -29,6 +29,13 @@
             Oferta Académica
             <span class="active-indicator" aria-hidden="true"></span>
           </router-link>
+          <router-link
+            v-if="authStore.isAuthenticated"
+            to="/mis-inscripciones"
+            class="nav-link"
+          >
+            Mis Inscripciones
+          </router-link>
           <a href="#ayuda-soporte" class="nav-link" @click.prevent="mostrarAyuda = true">
             Ayuda y Soporte
           </a>
@@ -447,6 +454,9 @@
                 {{ curso.modalidad.toUpperCase() }}
               </span>
               <span class="area-pill">{{ curso.area }}</span>
+              <span v-if="estaInscrito(curso.oferta_academica_id)" class="enrolled-badge-cover">
+                ✔ Ya Inscrito
+              </span>
             </div>
 
             <!-- Contenido de la Tarjeta -->
@@ -478,6 +488,16 @@
                 </button>
 
                 <button
+                  v-if="estaInscrito(curso.oferta_academica_id)"
+                  type="button"
+                  class="btn-inscribir-card btn-inscribir-card-enrolled"
+                  @click="irAMisInscripciones"
+                  title="Ya estás inscrito en este programa. Haz clic para consultar tu estado."
+                >
+                  ✔ Ya Inscrito
+                </button>
+                <button
+                  v-else
                   type="button"
                   class="btn-inscribir-card"
                   @click="abrirDetalleCurso(curso)"
@@ -532,6 +552,21 @@
               <span class="hl-label">Estado de la convocatoria</span>
               <span class="status-chip chip-open">Inscripción Abierta</span>
             </div>
+          </div>
+
+          <!-- Aviso de Ya Inscrito en el Modal -->
+          <div v-if="estaInscrito(cursoSeleccionado.oferta_academica_id)" class="already-enrolled-modal-banner">
+            <div class="aemb-icon">✔</div>
+            <div class="aemb-content">
+              <strong>Ya te encuentras postulado a este programa académico</strong>
+              <p>
+                Radicado institucional: <code>#INS-{{ obtenerInscripcion(cursoSeleccionado.oferta_academica_id)?.inscripcion_id }}</code> ·
+                Estado: <span class="aemb-status-chip">{{ (obtenerInscripcion(cursoSeleccionado.oferta_academica_id)?.estado_inscripcion || 'en espera').toUpperCase() }}</span>
+              </p>
+            </div>
+            <button type="button" class="btn-aemb-view" @click="irAMisInscripciones">
+              Ver estado &rarr;
+            </button>
           </div>
 
           <!-- Descripción del Programa -->
@@ -679,6 +714,19 @@
             Cerrar
           </button>
           <button
+            v-if="estaInscrito(cursoSeleccionado.oferta_academica_id)"
+            type="button"
+            class="btn-primary btn-inscribir-modal btn-modal-already-enrolled"
+            @click="irAMisInscripciones"
+          >
+            <span>✔ Ya Inscrito · Consultar Estado</span>
+            <svg class="btn-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="5" y1="12" x2="19" y2="12" />
+              <polyline points="12 5 19 12 12 19" />
+            </svg>
+          </button>
+          <button
+            v-else
             type="button"
             class="btn-primary btn-inscribir-modal"
             @click="iniciarInscripcion(cursoSeleccionado)"
@@ -724,41 +772,6 @@
         </div>
         <footer class="modal-footer">
           <button type="button" class="btn-primary" @click="mostrarAyuda = false">Entendido</button>
-        </footer>
-      </div>
-    </div>
-
-    <!-- ============================================================== -->
-    <!-- MODAL DE MIS INSCRIPCIONES (ASPIRANTE)                         -->
-    <!-- ============================================================== -->
-    <div v-if="mostrarModalInscripciones" class="modal-backdrop" @dblclick.self="mostrarModalInscripciones = false">
-      <div class="modal-card" role="dialog" aria-modal="true">
-        <header class="modal-header">
-          <div class="modal-title-wrap">
-            <span class="modality-pill pill-virtual">PORTAL DEL ASPIRANTE</span>
-            <h2 class="modal-title">Mis Inscripciones</h2>
-          </div>
-          <button type="button" class="btn-close-modal" @click="mostrarModalInscripciones = false" aria-label="Cerrar modal">&times;</button>
-        </header>
-
-        <div class="modal-body">
-          <div class="empty-inscriptions-box">
-            <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-            </svg>
-            <h3>Aún no tienes inscripciones registradas</h3>
-            <p>
-              Explora la oferta académica disponible en el catálogo y selecciona <strong>"Inscribirme"</strong>
-              en el curso o diplomado de tu interés para comenzar tu proceso de formación continua.
-            </p>
-          </div>
-        </div>
-
-        <footer class="modal-footer">
-          <button type="button" class="btn-primary" @click="mostrarModalInscripciones = false">
-            Explorar Cursos
-          </button>
         </footer>
       </div>
     </div>
@@ -880,10 +893,47 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useOfertasStore } from '../stores/ofertas'
+import apiClient from '../services/api'
 
 const router = useRouter()
 const authStore = useAuthStore()
 const ofertasStore = useOfertasStore()
+
+const misInscripcionesMap = ref(new Map())
+
+async function cargarMisInscripciones() {
+  if (!authStore.isAuthenticated) {
+    misInscripcionesMap.value = new Map()
+    return
+  }
+  try {
+    const res = await apiClient.get('/mis-inscripciones')
+    const map = new Map()
+    ;(res.data.data || []).forEach(ins => {
+      if (ins.oferta_academica_id) {
+        map.set(Number(ins.oferta_academica_id), ins)
+      }
+    })
+    misInscripcionesMap.value = map
+  } catch {
+    misInscripcionesMap.value = new Map()
+  }
+}
+
+function estaInscrito(ofertaId) {
+  if (!ofertaId) return false
+  return misInscripcionesMap.value.has(Number(ofertaId))
+}
+
+function obtenerInscripcion(ofertaId) {
+  if (!ofertaId) return null
+  return misInscripcionesMap.value.get(Number(ofertaId))
+}
+
+function irAMisInscripciones() {
+  cerrarModal()
+  router.push('/mis-inscripciones')
+}
 
 const categoriaActiva = ref('Todos')
 const cursoSeleccionado = ref(null)
@@ -968,7 +1018,7 @@ function marcarTodasLeidas() {
 
 function abrirInscripcionesModal() {
   mostrarMenuUsuario.value = false
-  mostrarModalInscripciones.value = true
+  router.push('/mis-inscripciones')
 }
 
 function abrirConfiguracionModal() {
@@ -1004,7 +1054,10 @@ function handlePageShow(event) {
 }
 
 onMounted(async () => {
-  await ofertasStore.cargarOfertas()
+  await Promise.all([
+    ofertasStore.cargarOfertas(),
+    cargarMisInscripciones(),
+  ])
   document.addEventListener('click', handleClickOutside)
   window.addEventListener('pageshow', handlePageShow)
 })
@@ -1082,6 +1135,10 @@ function abrirRegistroModal() {
 
 function iniciarInscripcion(curso) {
   cerrarModal()
+  if (estaInscrito(curso.oferta_academica_id)) {
+    router.push('/mis-inscripciones')
+    return
+  }
   if (!authStore.isAuthenticated) {
     router.push({
       path: '/login',
@@ -2764,7 +2821,7 @@ function iniciarInscripcion(curso) {
 .footer-brand span {
   font-size: 0.8rem;
   font-weight: 800;
-  color: #dc911b;
+  color: #ffffff;
   letter-spacing: 0.08em;
 }
 
@@ -2858,5 +2915,109 @@ function iniciarInscripcion(curso) {
   .footer-container {
     grid-template-columns: 1fr;
   }
+}
+
+/* ESTILOS DE YA INSCRITO */
+.enrolled-badge-cover {
+  position: absolute;
+  top: 0.85rem;
+  right: 0.85rem;
+  background: #16a34a;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  z-index: 2;
+}
+
+.btn-inscribir-card-enrolled {
+  background: #15803d !important;
+  color: #ffffff !important;
+  border: 1px solid #16a34a !important;
+}
+
+.btn-inscribir-card-enrolled:hover {
+  background: #166534 !important;
+}
+
+.already-enrolled-modal-banner {
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  padding: 0.85rem 1.15rem;
+  margin: 1rem 0;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+}
+
+.aemb-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #16a34a;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 0.9rem;
+  flex-shrink: 0;
+}
+
+.aemb-content {
+  flex: 1;
+  min-width: 220px;
+}
+
+.aemb-content strong {
+  display: block;
+  font-size: 0.92rem;
+  color: #14532d;
+  margin-bottom: 0.15rem;
+}
+
+.aemb-content p {
+  font-size: 0.82rem;
+  color: #166534;
+  margin: 0;
+}
+
+.aemb-status-chip {
+  background: #dcfce7;
+  color: #15803d;
+  font-weight: 700;
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+}
+
+.btn-aemb-view {
+  background: #15803d;
+  color: #ffffff;
+  border: none;
+  padding: 0.45rem 0.85rem;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.btn-aemb-view:hover {
+  background: #166534;
+}
+
+.btn-modal-already-enrolled {
+  background: #15803d !important;
+  border-color: #16a34a !important;
+}
+
+.btn-modal-already-enrolled:hover {
+  background: #166534 !important;
 }
 </style>

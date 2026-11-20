@@ -13,7 +13,7 @@ class TestGoogleDrive extends Command
      *
      * @var string
      */
-    protected $signature = 'drive:test {--upload : Whether to test creating and deleting a test file}';
+    protected $signature = 'drive:test {--upload : Whether to test creating and deleting a test file} {--folders : Test hierarchical folder creation}';
 
     /**
      * The console command description.
@@ -40,6 +40,39 @@ class TestGoogleDrive extends Command
             $this->info("✔ Total de archivos encontrados: " . count($files));
             foreach ($files as $file) {
                 $this->line("   - " . $file['name'] . " (ID: " . $file['id'] . ", Tipo: " . $file['mime_type'] . ")");
+            }
+
+            if ($this->option('folders')) {
+                $this->comment("3. Probando creación y resolución de la jerarquía de carpetas...");
+
+                $this->line("   -> Creando/Obteniendo carpeta principal: 'documentos de inscripcion'...");
+                $docsFolderId = $driveService->obtenerCarpetaDocumentosInscripcion();
+                $this->info("   ✔ Carpeta 'documentos de inscripcion' OK! (ID: {$docsFolderId})");
+
+                $this->line("   -> Creando/Obteniendo carpeta principal: 'inscripciones'...");
+                $insFolderId = $driveService->obtenerCarpetaInscripciones();
+                $this->info("   ✔ Carpeta 'inscripciones' OK! (ID: {$insFolderId})");
+
+                $this->line("   -> Capa 1: Creando carpeta de periodo: '2026-1'...");
+                $periodoId = $driveService->obtenerOCrearCarpetaPeriodo('2026-1');
+                $this->info("   ✔ Capa 1 '2026-1' OK! (ID: {$periodoId})");
+
+                $this->line("   -> Capa 2: Creando carpeta de programa: 'Diplomado en Inteligencia Artificial'...");
+                $ofertaId = $driveService->obtenerOCrearCarpetaOferta('2026-1', 'Diplomado en Inteligencia Artificial');
+                $this->info("   ✔ Capa 2 'Diplomado en Inteligencia Artificial' OK! (ID: {$ofertaId})");
+
+                $this->line("   -> Capa 3: Creando carpeta de aspirante: 'Aspirante Prueba Univalle - 1118234567'...");
+                $aspiranteFolderId = $driveService->obtenerOCrearCarpetaAspirante('2026-1', 'Diplomado en Inteligencia Artificial', 'Aspirante Prueba Univalle', '1118234567');
+                $this->info("   ✔ Capa 3 'Aspirante Prueba Univalle - 1118234567' OK! (ID: {$aspiranteFolderId})");
+
+                $this->line("   -> Subiendo documento de prueba dentro de la carpeta del aspirante...");
+                $testDoc = $driveService->uploadRaw("Contenido prueba cédula", "TEST_DOCUMENTO_IDENTIDAD_1118234567.txt", "text/plain", $aspiranteFolderId);
+                $this->info("   ✔ Documento almacenado en la carpeta del aspirante! (ID: {$testDoc['id']})");
+                $this->line("      Enlace de vista previa: " . ($testDoc['webViewLink'] ?? 'N/A'));
+
+                $this->line("   -> Eliminando documento de prueba...");
+                $driveService->deleteFile($testDoc['id']);
+                $this->info("   ✔ Documento de prueba eliminado correctamente de la carpeta del aspirante.");
             }
 
             if ($this->option('upload')) {

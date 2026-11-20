@@ -99,13 +99,11 @@ Route::get('/inscripciones/{inscripcionId}/documentos', [DocumentoInscripcionCon
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/inscripciones', [InscripcionController::class, 'store']);
     Route::get('/mis-inscripciones', [InscripcionController::class, 'misInscripciones']);
+    Route::post('/mis-inscripciones/{id}/corregir-documentos', [InscripcionController::class, 'corregirDocumentos']);
 });
 
 // Panel de Administración (Gestión de Personal, Cuentas y Ofertas)
 Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
-    // Sincronización en tiempo real administrativa
-    Route::get('/realtime-poll', [RealtimeController::class, 'poll']);
-
     // Resumen Institucional y Métricas
     Route::get('/resumen/metricas', [ResumenAdminController::class, 'metricas']);
 

@@ -72,64 +72,19 @@ export function suscribirTiempoReal(callback) {
   }
 }
 
-// Consulta periódica al servidor para detectar cambios externos
+// Consulta periódica al servidor deshabilitada a petición del usuario para evitar sobrecarga de recursos.
+// Los datos se actualizan de forma óptima al navegar entre pantallas o al ejecutar métodos CRUD.
 export async function verificarCambiosServidor() {
-  if (sincronizando.value) return
-  sincronizando.value = true
-  try {
-    const res = await apiClient.get('/realtime-poll')
-    if (res.data && res.data.signature) {
-      const nuevaFirma = res.data.signature
-      conectado.value = true
-
-      // Si la firma cambió con respecto a la anterior, disparar actualización global
-      if (ultimaFirma.value && ultimaFirma.value !== nuevaFirma) {
-        ultimaFirma.value = nuevaFirma
-        emitirActualizacion('database_changed', res.data.metricas_globales)
-      } else {
-        ultimaFirma.value = nuevaFirma
-      }
-      ultimaActualizacion.value = new Date()
-    }
-  } catch (err) {
-    // Si falla la conexión temporalmente, marcar reconexión
-    conectado.value = false
-  } finally {
-    sincronizando.value = false
-  }
+  // Sin polling periódico en red
+  sincronizando.value = false
 }
 
-// Temporizador inteligente de sondeo (polling cada 6 segundos cuando la pestaña está visible)
-let intervaloPoll = null
-
 export function iniciarServicioTiempoReal() {
-  if (typeof window === 'undefined') return
-
-  if (intervaloPoll) clearInterval(intervaloPoll)
-
-  // Ejecución inicial inmediata
-  verificarCambiosServidor()
-
-  // Polling regular
-  intervaloPoll = setInterval(() => {
-    if (!document.hidden) {
-      verificarCambiosServidor()
-    }
-  }, 6000)
-
-  // Sincronizar de inmediato cuando el usuario vuelve a la pestaña
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) {
-      verificarCambiosServidor()
-    }
-  })
+  // Polling deshabilitado: no se ejecutan peticiones en segundo plano en bucle
 }
 
 export function detenerServicioTiempoReal() {
-  if (intervaloPoll) {
-    clearInterval(intervaloPoll)
-    intervaloPoll = null
-  }
+  // No-op
 }
 
 // Helper: texto legible de tiempo

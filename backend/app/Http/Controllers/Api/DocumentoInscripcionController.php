@@ -33,26 +33,26 @@ class DocumentoInscripcionController extends Controller
         $archivo = $request->file('archivo');
 
         return DB::transaction(function () use ($inscripcion, $archivo, $validated) {
-            // 1. Obtener última versión del tipo de soporte para esta inscripción
+            // 1. Obtener soporte previo si existe
             $documentoPrevio = DocumentoInscripcion::where('inscripcion_id', $inscripcion->inscripcion_id)
                 ->where('tipo_soporte', $validated['tipo_soporte'])
-                ->where('es_actual', true)
-                ->lockForUpdate()
                 ->first();
 
-            $nuevaVersion = $documentoPrevio ? ($documentoPrevio->version + 1) : 1;
-
-            if ($documentoPrevio) {
-                $documentoPrevio->update(['es_actual' => false]);
+            // Si ya existía un archivo en Drive para este tipo, se elimina para ahorrar espacio
+            if ($documentoPrevio && !empty($documentoPrevio->ruta_relativa) && !str_starts_with($documentoPrevio->ruta_relativa, 'TEMP_DRIVE') && !str_starts_with($documentoPrevio->ruta_relativa, 'http')) {
+                try {
+                    $this->driveService->deleteFile($documentoPrevio->ruta_relativa);
+                } catch (Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning("No se pudo eliminar soporte previo de Drive: " . $e->getMessage());
+                }
             }
 
             // 2. Subir a Google Drive mediante GoogleDriveService
             $extension = $archivo->getClientOriginalExtension();
             $remoteFileName = sprintf(
-                'ins_%d_%s_v%d_%s.%s',
+                'ins_%d_%s_%s.%s',
                 $inscripcion->inscripcion_id,
                 preg_replace('/[^A-Za-z0-9_]/', '', $validated['tipo_soporte']),
-                $nuevaVersion,
                 uniqid(),
                 $extension
             );
@@ -65,16 +65,23 @@ class DocumentoInscripcionController extends Controller
                 ], Response::HTTP_INTERNAL_SERVER_ERROR);
             }
 
-            // 3. Crear registro en BD guardando el ID del archivo de Google Drive
-            $nuevoDocumento = DocumentoInscripcion::create([
-                'inscripcion_id' => $inscripcion->inscripcion_id,
-                'tipo_soporte' => $validated['tipo_soporte'],
-                'ruta_relativa' => $uploaded['id'],
-                'version' => $nuevaVersion,
-                'es_actual' => true,
-                'estado' => 'cargado',
-                'cargado_en' => now(),
-            ]);
+            // 3. Crear o actualizar registro en BD
+            if ($documentoPrevio) {
+                $documentoPrevio->update([
+                    'ruta_relativa' => $uploaded['id'],
+                    'estado' => 'cargado',
+                    'observacion' => null,
+                ]);
+                $nuevoDocumento = $documentoPrevio;
+            } else {
+                $nuevoDocumento = DocumentoInscripcion::create([
+                    'inscripcion_id' => $inscripcion->inscripcion_id,
+                    'tipo_soporte' => $validated['tipo_soporte'],
+                    'ruta_relativa' => $uploaded['id'],
+                    'estado' => 'cargado',
+                    'observacion' => null,
+                ]);
+            }
 
             return response()->json([
                 'mensaje' => 'Documento almacenado exitosamente en Google Drive.',
@@ -83,8 +90,7 @@ class DocumentoInscripcionController extends Controller
                     'tipo_soporte' => $nuevoDocumento->tipo_soporte,
                     'google_drive_file_id' => $nuevoDocumento->ruta_relativa,
                     'webViewLink' => $uploaded['webViewLink'] ?? null,
-                    'version' => $nuevoDocumento->version,
-                    'cargado_en' => $nuevoDocumento->cargado_en,
+                    'estado' => $nuevoDocumento->estado,
                 ]
             ], Response::HTTP_CREATED);
         });
@@ -96,7 +102,7 @@ class DocumentoInscripcionController extends Controller
     public function index(int $inscripcionId): JsonResponse
     {
         $documentos = DocumentoInscripcion::where('inscripcion_id', $inscripcionId)
-            ->orderBy('cargado_en', 'desc')
+            ->orderBy('documento_inscripcion_id', 'asc')
             ->get();
 
         return response()->json([

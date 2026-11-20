@@ -12,6 +12,7 @@ import AdminDocentesSection from '../components/admin/AdminDocentesSection.vue'
 import AdminInscripcionesSection from '../components/admin/AdminInscripcionesSection.vue'
 import AdminPlaceholderSection from '../components/admin/AdminPlaceholderSection.vue'
 import InscripcionCursoView from '../views/InscripcionCursoView.vue'
+import MisInscripcionesView from '../views/MisInscripcionesView.vue'
 
 const routes = [
   {
@@ -20,6 +21,15 @@ const routes = [
     component: CatalogoView,
     meta: {
       title: 'Oferta Académica | Educación Continua - Univalle Palmira',
+    },
+  },
+  {
+    path: '/mis-inscripciones',
+    name: 'mis-inscripciones',
+    component: MisInscripcionesView,
+    meta: {
+      title: 'Mis Inscripciones | SIA Educación Continua - Univalle Palmira',
+      requiresAuth: true,
     },
   },
   {

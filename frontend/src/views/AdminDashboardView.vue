@@ -180,42 +180,27 @@
         </div>
 
         <div class="topbar-actions">
-          <!-- Indicador de Sincronización en Tiempo Real -->
-          <div
-            class="realtime-status-pill"
-            :class="{ 'syncing': realtimeService.sincronizando.value }"
-            title="Sincronización de datos en tiempo real"
+          <!-- Botón de Actualizar Datos bajo demanda (sin polling continuo) -->
+          <button
+            type="button"
+            class="btn-sync-action-clean"
+            @click="forzarRefresco"
+            title="Actualizar datos de la pantalla"
           >
-            <span
-              class="live-pulse-dot"
-              :class="{ 'dot-active': realtimeService.conectado.value }"
-            ></span>
-            <div class="live-text-wrap">
-              <span class="live-title">{{ realtimeService.conectado.value ? 'EN VIVO' : 'CONECTANDO' }}</span>
-              <span class="live-time">• Sincronizado {{ realtimeService.textoTiempoSincronizacion.value }}</span>
-            </div>
-            <button
-              type="button"
-              class="btn-sync-action"
-              :disabled="realtimeService.sincronizando.value"
-              @click="forzarRefresco"
-              title="Sincronizar ahora con la base de datos"
+            <svg
+              class="sync-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
             >
-              <svg
-                class="sync-icon"
-                :class="{ spinning: realtimeService.sincronizando.value }"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-              >
-                <path d="M21 2v6h-6" />
-                <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
-                <path d="M3 22v-6h6" />
-                <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
-              </svg>
-            </button>
-          </div>
+              <path d="M21 2v6h-6" />
+              <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
+              <path d="M3 22v-6h6" />
+              <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
+            </svg>
+            <span>Actualizar</span>
+          </button>
 
           <!-- Botón de Notificaciones Estandarizado -->
           <div class="notif-wrapper" ref="notifRef">
@@ -510,15 +495,11 @@ function handlePageShow(event) {
 }
 
 onMounted(() => {
-  // Iniciar sondeo inteligente y suscripción a eventos en tiempo real
-  realtimeService.iniciarServicioTiempoReal()
-
   document.addEventListener('click', handleClickOutside)
   window.addEventListener('pageshow', handlePageShow)
 })
 
 onUnmounted(() => {
-  realtimeService.detenerServicioTiempoReal()
   document.removeEventListener('click', handleClickOutside)
   window.removeEventListener('pageshow', handlePageShow)
 })
@@ -758,16 +739,30 @@ onUnmounted(() => {
 }
 
 /* PILL DE TIEMPO REAL */
-.realtime-status-pill {
+.btn-sync-action-clean {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 20px;
-  padding: 5px 12px;
-  box-shadow: 0px 1px 2px 0px rgba(15, 23, 42, 0.04);
-  font-size: 12px;
+  gap: 6px;
+  background-color: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-sync-action-clean:hover {
+  background-color: #f1f5f9;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.btn-sync-action-clean .sync-icon {
+  width: 14px;
+  height: 14px;
 }
 
 .live-pulse-dot {

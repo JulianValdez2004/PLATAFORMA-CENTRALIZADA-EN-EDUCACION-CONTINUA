@@ -1,0 +1,182 @@
+<template>
+  <footer class="official-footer">
+    <div class="footer-container">
+      <div class="footer-col brand-col">
+        <div class="footer-brand" @click="irAlCatalogo" role="button" tabindex="0">
+          <img src="/logo-univalle-seccional-palmira.png" alt="Universidad del Valle - Seccional Palmira" class="footer-logo" />
+          <div>
+            <h3>Universidad del Valle</h3>
+            <span class="campus-white">SECCIONAL PALMIRA</span>
+          </div>
+        </div>
+        <p class="footer-subtext">
+          Plataforma Centralizada de Gestión Académica y Liquidación de Educación Continua.
+        </p>
+      </div>
+
+      <div class="footer-col">
+        <h4>Seccional Palmira</h4>
+        <address>
+          Carrera 31 # 44-53<br />
+          Palmira, Valle del Cauca, Colombia<br />
+          PBX: +57 (602) 271 8000
+        </address>
+      </div>
+
+      <div class="footer-col">
+        <h4>Educación Continua</h4>
+        <p>Cursos de Actualización</p>
+        <p>Diplomados Profesionales</p>
+        <p>Talleres y Certificaciones</p>
+      </div>
+
+      <div class="footer-col">
+        <h4>Acceso Rápido</h4>
+        <router-link to="/login" class="footer-link">Portal de Usuarios (Login)</router-link>
+        <router-link to="/registro" class="footer-link">Registro de Aspirantes</router-link>
+        <router-link to="/mis-inscripciones" class="footer-link">Mis Inscripciones</router-link>
+        <span class="cert-status">Vigilada Mineducación</span>
+      </div>
+    </div>
+
+    <div class="footer-bottom-line">
+      <p>© 2026 Universidad del Valle - Seccional Palmira. Todos los derechos reservados.</p>
+    </div>
+  </footer>
+</template>
+
+<script setup>
+import { useRouter } from 'vue-router'
+
+const router = useRouter()
+
+function irAlCatalogo() {
+  router.push('/')
+}
+</script>
+
+<style scoped>
+.official-footer {
+  background: #0f172a;
+  color: #ffffff;
+  padding: 3rem 0 1.5rem;
+  margin-top: auto;
+  border-top: 4px solid #c20e1a;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.footer-container {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 2rem;
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: 3rem;
+}
+
+.footer-brand {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  cursor: pointer;
+}
+
+.footer-logo {
+  height: 48px;
+  filter: brightness(0) invert(1);
+}
+
+.footer-brand h3 {
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0;
+  color: #ffffff;
+}
+
+/* Reemplazado color amarillo por blanco puro institucional */
+.campus-white {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #ffffff !important;
+  letter-spacing: 0.08em;
+  display: block;
+  margin-top: 2px;
+}
+
+.footer-subtext {
+  font-size: 0.85rem;
+  color: #94a3b8;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.footer-col h4 {
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin: 0 0 1rem 0;
+  color: #ffffff;
+  border-bottom: 2px solid #c20e1a;
+  padding-bottom: 0.35rem;
+  display: inline-block;
+}
+
+.footer-col address,
+.footer-col p {
+  font-size: 0.85rem;
+  color: #94a3b8;
+  line-height: 1.6;
+  font-style: normal;
+  margin: 0 0 0.35rem 0;
+}
+
+.footer-link {
+  display: block;
+  font-size: 0.85rem;
+  color: #94a3b8;
+  text-decoration: none;
+  margin-bottom: 0.5rem;
+  transition: color 0.15s ease;
+}
+
+.footer-link:hover {
+  color: #ffffff;
+}
+
+.cert-status {
+  display: inline-block;
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  color: #64748b;
+  font-style: italic;
+}
+
+.footer-bottom-line {
+  max-width: 1440px;
+  margin: 2.5rem auto 0;
+  padding: 1.5rem 2rem 0;
+  border-top: 1px solid #1e293b;
+  text-align: center;
+  font-size: 0.8rem;
+  color: #64748b;
+}
+
+.footer-bottom-line p {
+  margin: 0;
+}
+
+@media (max-width: 1024px) {
+  .footer-container {
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .footer-container {
+    grid-template-columns: 1fr;
+    gap: 1.75rem;
+  }
+}
+</style>

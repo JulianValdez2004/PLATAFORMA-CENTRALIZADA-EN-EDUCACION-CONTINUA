@@ -98,6 +98,15 @@ class RegistroAspiranteController extends Controller
                     'error' => "El aspirante es menor de edad ({$edad} años). Los datos del acudiente o representante legal son obligatorios.",
                 ], Response::HTTP_UNPROCESSABLE_ENTITY);
             }
+        } else {
+            // REGLA 3: Si es mayor de edad y es Externo o Egresado, la información laboral es obligatoria
+            if (($esEgresado || $esExterno)) {
+                if (empty(trim($validated['empresa'] ?? '')) || empty(trim($validated['profesion'] ?? ''))) {
+                    return response()->json([
+                        'error' => 'Para aspirantes externos o egresados mayores de edad, los campos de información laboral (empresa y cargo/ocupación) son obligatorios.',
+                    ], Response::HTTP_UNPROCESSABLE_ENTITY);
+                }
+            }
         }
 
         // 4. Ejecución Transaccional Atómica (DB::transaction)

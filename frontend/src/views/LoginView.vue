@@ -1,347 +1,323 @@
 <template>
-  <div class="full-screen-login-page">
-    <!-- Barra Superior de Navegación Institucional -->
-    <header class="top-nav-bar">
-      <div class="nav-brand" @click="router.push('/')">
-        <img
-          src="/logo-univalle-seccional-palmira.png"
-          alt="Universidad del Valle - Seccional Palmira"
-          class="nav-logo"
-        />
-        <div class="nav-brand-texts">
-          <span class="univ-title">Universidad del Valle</span>
-          <span class="campus-sub">SECCIONAL PALMIRA • EDUCACIÓN CONTINUA</span>
-        </div>
-      </div>
+  <div class="login-page-layout">
+    <!-- Header Institucional Unificado -->
+    <AppPublicHeader />
 
-      <div class="nav-return">
-        <router-link to="/" class="btn-return-catalog">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="back-icon">
-            <line x1="19" y1="12" x2="5" y2="12" />
-            <polyline points="12 19 5 12 12 5" />
-          </svg>
-          <span>Volver a la Oferta Académica</span>
-        </router-link>
-      </div>
-    </header>
+    <!-- Contenedor Principal del Layout SIA -->
+    <main class="login-main-container">
+      <div class="login-card-wrapper">
+        <!-- ============================================================== -->
+        <!-- COLUMNA IZQUIERDA: HERO INSTITUCIONAL (ROJO UNIVALLE #C20E1A)   -->
+        <!-- ============================================================== -->
+        <section class="hero-brand-column" aria-label="Información Institucional">
+          <div class="geometric-shape shape-1" aria-hidden="true"></div>
+          <div class="geometric-shape shape-2" aria-hidden="true"></div>
 
-    <!-- Contenedor Principal Full-Screen Split (50% Hero / 50% Consola) -->
-    <main class="split-viewport-main">
-      <!-- ============================================================== -->
-      <!-- COLUMNA IZQUIERDA: HERO INSTITUCIONAL (ROJO UNIVALLE #C20E1A)   -->
-      <!-- ============================================================== -->
-      <section class="hero-brand-column" aria-label="Información Institucional">
-        <div class="geometric-shape shape-1" aria-hidden="true"></div>
-        <div class="geometric-shape shape-2" aria-hidden="true"></div>
+          <div class="hero-inner-content">
+            <div class="hero-header-badge">
+              <span class="eyebrow-pill">PORTAL UNIFICADO SIA</span>
+            </div>
 
-        <div class="hero-inner-content">
-          <div class="hero-header-badge">
-            <span class="eyebrow-pill">PORTAL UNIFICADO SIA</span>
-          </div>
+            <h1 class="hero-main-title">
+              Plataforma Centralizada de <br />
+              <span class="gold-highlight">Educación Continua</span>
+            </h1>
 
-          <h1 class="hero-main-title">
-            Plataforma Centralizada de <br />
-            <span class="gold-highlight">Educación Continua</span>
-          </h1>
+            <div class="accent-bar" aria-hidden="true"></div>
 
-          <div class="accent-bar" aria-hidden="true"></div>
-
-          <p class="hero-intro-text">
-            Accede a tu cuenta institucional o de participante para gestionar inscripciones,
-            consultar el catálogo de programas, liquidaciones y certificaciones de la
-            Universidad del Valle Seccional Palmira.
-          </p>
-
-          <ul class="hero-benefits-list">
-            <li class="benefit-item">
-              <span class="benefit-icon-wrapper" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
-                  <path d="M6 12v5c3 3 9 3 12 0v-5" />
-                </svg>
-              </span>
-              <div>
-                <strong>Programas con Aval Oficial</strong>
-                <p>Cursos y diplomados certificados con código seguro QR verificable.</p>
-              </div>
-            </li>
-
-            <li class="benefit-item">
-              <span class="benefit-icon-wrapper" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect width="20" height="14" x="2" y="5" rx="2" />
-                  <line x1="2" x2="22" y1="10" y2="10" />
-                  <path d="M7 15h.01M11 15h2" />
-                </svg>
-              </span>
-              <div>
-                <strong>Tarifas y Descuentos Institucionales</strong>
-                <p>Beneficios para egresados, estudiantes y comunidad de la región.</p>
-              </div>
-            </li>
-
-            <li class="benefit-item">
-              <span class="benefit-icon-wrapper" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  <path d="m9 12 2 2 4-4" />
-                </svg>
-              </span>
-              <div>
-                <strong>Gestión Centralizada y Conexión Drive</strong>
-                <p>Carga segura de comprobantes y validación en tiempo real.</p>
-              </div>
-            </li>
-          </ul>
-        </div>
-
-        <footer class="hero-footer-bar">
-          <blockquote class="institutional-quote">
-            <svg class="quote-svg" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M14.017 21v-7.391c0-5.704 3.731-9.57 8.983-10.609l.995 2.151c-2.432.917-3.995 3.638-3.995 5.849h4v10h-9.983zm-14.017 0v-7.391c0-5.704 3.748-9.57 9-10.609l.996 2.151c-2.433.917-3.996 3.638-3.996 5.849h3.983v10h-9.983z" />
-            </svg>
-            <span>«Un espacio para seguir aprendiendo.»</span>
-          </blockquote>
-
-          <div class="campus-meta">
-            <span class="campus-tag">SECCIONAL PALMIRA</span>
-            <span class="campus-dot">•</span>
-            <span class="campus-tag">UNIVERSIDAD DEL VALLE</span>
-          </div>
-        </footer>
-      </section>
-
-      <!-- ============================================================== -->
-      <!-- COLUMNA DERECHA: CONSOLA DE ACCESO FULL-HEIGHT                 -->
-      <!-- ============================================================== -->
-      <section class="login-console-column" aria-label="Consola de autenticación">
-        <div class="console-box-wrapper">
-          <!-- Cabecera de la Consola -->
-          <header class="console-box-header">
-            <img
-              src="/logo-univalle-seccional-palmira.png"
-              alt="Universidad del Valle"
-              class="console-logo"
-            />
-            <h2 class="console-heading">Iniciar Sesión</h2>
-            <p class="console-subheading">
-              Ingresa tus credenciales para acceder a tu panel de gestión académica
+            <p class="hero-intro-text">
+              Accede a tu cuenta institucional o de participante para gestionar inscripciones,
+              consultar el catálogo de programas, liquidaciones y certificaciones de la
+              Universidad del Valle Seccional Palmira.
             </p>
-          </header>
 
-          <!-- Si el usuario ya está autenticado -->
-          <div v-if="authStore.isAuthenticated" class="session-active-card">
-            <div class="session-active-icon">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                <polyline points="22 4 12 14.01 9 11.01" />
-              </svg>
-            </div>
-            <h3>Sesión Activa</h3>
-            <p>Has iniciado sesión como <strong>{{ authStore.user?.nombres_apellidos || authStore.user?.nombre_usuario }}</strong>.</p>
-            <span class="badge-role">{{ authStore.user?.rol?.nombre || 'Usuario' }}</span>
+            <ul class="hero-benefits-list">
+              <li class="benefit-item">
+                <span class="benefit-icon-wrapper" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+                    <path d="M6 12v5c3 3 9 3 12 0v-5" />
+                  </svg>
+                </span>
+                <div>
+                  <strong>Programas con Aval Oficial</strong>
+                  <p>Cursos y diplomados certificados con código seguro QR verificable.</p>
+                </div>
+              </li>
 
-            <div class="session-actions">
-              <button type="button" class="btn-primary-action" @click="router.push('/')">
-                Ir al Catálogo de Cursos
-              </button>
-              <button type="button" class="btn-logout-action" @click="authStore.logout()">
-                Cerrar Sesión
-              </button>
-            </div>
+              <li class="benefit-item">
+                <span class="benefit-icon-wrapper" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect width="20" height="14" x="2" y="5" rx="2" />
+                    <line x1="2" x2="22" y1="10" y2="10" />
+                    <path d="M7 15h.01M11 15h2" />
+                  </svg>
+                </span>
+                <div>
+                  <strong>Tarifas y Descuentos Institucionales</strong>
+                  <p>Beneficios para egresados, estudiantes y comunidad de la región.</p>
+                </div>
+              </li>
+
+              <li class="benefit-item">
+                <span class="benefit-icon-wrapper" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    <path d="m9 12 2 2 4-4" />
+                  </svg>
+                </span>
+                <div>
+                  <strong>Gestión Centralizada y Conexión Drive</strong>
+                  <p>Carga segura de comprobantes y validación jerárquica.</p>
+                </div>
+              </li>
+            </ul>
           </div>
 
-          <!-- Formulario de Login -->
-          <div v-else class="form-container">
-            <!-- Pestañas de Selección de Rol -->
-            <div class="role-selector-tabs" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                :aria-selected="rolSeleccionado === 'aspirante'"
-                :class="['role-tab', { active: rolSeleccionado === 'aspirante' }]"
-                @click="seleccionarRol('aspirante')"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="tab-svg">
-                  <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
-                  <circle cx="12" cy="7" r="4" />
-                </svg>
-                <span>Aspirante</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                :aria-selected="rolSeleccionado === 'monitor'"
-                :class="['role-tab', { active: rolSeleccionado === 'monitor' }]"
-                @click="seleccionarRol('monitor')"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="tab-svg">
-                  <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-                  <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-                </svg>
-                <span>Monitor</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                :aria-selected="rolSeleccionado === 'administrador'"
-                :class="['role-tab', { active: rolSeleccionado === 'administrador' }]"
-                @click="seleccionarRol('administrador')"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="tab-svg">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
-                <span>Admin</span>
-              </button>
-            </div>
-
-            <!-- Alerta de Error -->
-            <div v-if="authStore.error || errorLocal" class="alert-box-error" role="alert">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="alert-icon">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" y1="8" x2="12" y2="12" />
-                <line x1="12" y1="16" x2="12.01" y2="16" />
+          <footer class="hero-footer-bar">
+            <blockquote class="institutional-quote">
+              <svg class="quote-svg" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M14.017 21v-7.391c0-5.704 3.731-9.57 8.983-10.609l.995 2.151c-2.432.917-3.995 3.638-3.995 5.849h4v10h-9.983zm-14.017 0v-7.391c0-5.704 3.748-9.57 9-10.609l.996 2.151c-2.433.917-3.996 3.638-3.996 5.849h3.983v10h-9.983z" />
               </svg>
-              <span>{{ authStore.error || errorLocal }}</span>
+              <span>«Un espacio para seguir aprendiendo.»</span>
+            </blockquote>
+
+            <div class="campus-meta">
+              <span class="campus-tag">SECCIONAL PALMIRA</span>
+              <span class="campus-dot">•</span>
+              <span class="campus-tag">UNIVERSIDAD DEL VALLE</span>
+            </div>
+          </footer>
+        </section>
+
+        <!-- ============================================================== -->
+        <!-- COLUMNA DERECHA: CONSOLA DE ACCESO                             -->
+        <!-- ============================================================== -->
+        <section class="login-console-column" aria-label="Consola de autenticación">
+          <div class="console-box-wrapper">
+            <!-- Cabecera de la Consola -->
+            <header class="console-box-header">
+              <img
+                src="/logo-univalle-seccional-palmira.png"
+                alt="Universidad del Valle"
+                class="console-logo"
+              />
+              <h2 class="console-heading">Iniciar Sesión</h2>
+              <p class="console-subheading">
+                Ingresa tus credenciales para acceder a tu panel de gestión académica
+              </p>
+            </header>
+
+            <!-- Si el usuario ya está autenticado -->
+            <div v-if="authStore.isAuthenticated" class="session-active-card">
+              <div class="session-active-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                  <polyline points="22 4 12 14.01 9 11.01" />
+                </svg>
+              </div>
+              <h3>Sesión Activa</h3>
+              <p>Has iniciado sesión como <strong>{{ authStore.user?.nombres_apellidos || authStore.user?.nombre_usuario }}</strong>.</p>
+              <span class="badge-role">{{ authStore.user?.rol?.nombre || 'Usuario' }}</span>
+
+              <div class="session-actions">
+                <button type="button" class="btn-primary-action" @click="router.push('/')">
+                  Ir al Catálogo de Cursos
+                </button>
+                <button type="button" class="btn-logout-action" @click="authStore.logout()">
+                  Cerrar Sesión
+                </button>
+              </div>
             </div>
 
-            <!-- Formulario Reactivo -->
-            <form @submit.prevent="ejecutarLogin" class="login-native-form" novalidate>
-              <!-- Campo Usuario / Correo -->
-              <div class="form-field-group">
-                <label for="input-login" class="field-label">
-                  Correo Institucional o Usuario
-                </label>
-                <div class="input-container" :class="{ focused: inputFocus === 'login' }">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="field-icon">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+            <!-- Formulario de Login -->
+            <div v-else class="form-container">
+              <!-- Pestañas de Selección de Rol -->
+              <div class="role-selector-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="rolSeleccionado === 'aspirante'"
+                  :class="['role-tab', { active: rolSeleccionado === 'aspirante' }]"
+                  @click="seleccionarRol('aspirante')"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="tab-svg">
+                    <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
                     <circle cx="12" cy="7" r="4" />
                   </svg>
-                  <input
-                    id="input-login"
-                    v-model="formulario.login"
-                    type="text"
-                    required
-                    autocomplete="username"
-                    :placeholder="placeholderPorRol"
-                    class="native-input"
-                    @focus="inputFocus = 'login'"
-                    @blur="inputFocus = null"
-                  />
-                </div>
+                  <span>Aspirante</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="rolSeleccionado === 'monitor'"
+                  :class="['role-tab', { active: rolSeleccionado === 'monitor' }]"
+                  @click="seleccionarRol('monitor')"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="tab-svg">
+                    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+                    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+                  </svg>
+                  <span>Monitor</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="rolSeleccionado === 'administrador'"
+                  :class="['role-tab', { active: rolSeleccionado === 'administrador' }]"
+                  @click="seleccionarRol('administrador')"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="tab-svg">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  </svg>
+                  <span>Admin</span>
+                </button>
               </div>
 
-              <!-- Campo Contraseña -->
-              <div class="form-field-group">
-                <div class="label-row">
-                  <label for="input-password" class="field-label">Contraseña</label>
-                  <a href="#recuperar" class="forgot-link" @click.prevent="olvideContrasena">
-                    ¿Olvidaste tu contraseña?
-                  </a>
+              <!-- Alerta de Error -->
+              <div v-if="authStore.error || errorLocal" class="alert-box-error" role="alert">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="alert-icon">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="12" />
+                  <line x1="12" y1="16" x2="12.01" y2="16" />
+                </svg>
+                <span>{{ authStore.error || errorLocal }}</span>
+              </div>
+
+              <!-- Formulario Reactivo -->
+              <form @submit.prevent="ejecutarLogin" class="login-native-form" novalidate>
+                <!-- Campo Usuario / Correo -->
+                <div class="form-field-group">
+                  <label for="input-login" class="field-label">
+                    Correo Institucional o Usuario
+                  </label>
+                  <div class="input-container" :class="{ focused: inputFocus === 'login' }">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="field-icon">
+                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                      <circle cx="12" cy="7" r="4" />
+                    </svg>
+                    <input
+                      id="input-login"
+                      v-model="formulario.login"
+                      type="text"
+                      required
+                      autocomplete="username"
+                      :placeholder="placeholderPorRol"
+                      class="native-input"
+                      @focus="inputFocus = 'login'"
+                      @blur="inputFocus = null"
+                    />
+                  </div>
                 </div>
-                <div class="input-container" :class="{ focused: inputFocus === 'password' }">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="field-icon">
-                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                  </svg>
-                  <input
-                    id="input-password"
-                    v-model="formulario.password"
-                    :type="mostrarPassword ? 'text' : 'password'"
-                    required
-                    autocomplete="current-password"
-                    placeholder="••••••••••••"
-                    class="native-input"
-                    @focus="inputFocus = 'password'"
-                    @blur="inputFocus = null"
-                  />
+
+                <!-- Campo Contraseña -->
+                <div class="form-field-group">
+                  <div class="label-row">
+                    <label for="input-password" class="field-label">Contraseña</label>
+                    <a href="#recuperar" class="forgot-link" @click.prevent="olvideContrasena">
+                      ¿Olvidaste tu contraseña?
+                    </a>
+                  </div>
+                  <div class="input-container" :class="{ focused: inputFocus === 'password' }">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="field-icon">
+                      <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    </svg>
+                    <input
+                      id="input-password"
+                      v-model="formulario.password"
+                      :type="mostrarPassword ? 'text' : 'password'"
+                      required
+                      autocomplete="current-password"
+                      placeholder="••••••••••••"
+                      class="native-input"
+                      @focus="inputFocus = 'password'"
+                      @blur="inputFocus = null"
+                    />
+                    <button
+                      type="button"
+                      class="toggle-pass-btn"
+                      @click="mostrarPassword = !mostrarPassword"
+                      :aria-label="mostrarPassword ? 'Ocultar contraseña' : 'Ver contraseña'"
+                    >
+                      <svg v-if="!mostrarPassword" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="pass-eye">
+                        <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                      <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="pass-eye">
+                        <path d="m2 2 20 20M9.88 9.88a3 3 0 1 0 4.24 4.24" />
+                        <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
+                        <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Recordar sesión -->
+                <div class="form-checkbox-row">
+                  <label class="checkbox-label">
+                    <input type="checkbox" v-model="formulario.recordarme" class="native-checkbox" />
+                    <span>Recordar sesión en este equipo</span>
+                  </label>
+                </div>
+
+                <!-- Botón Submit -->
+                <button
+                  type="submit"
+                  class="btn-submit-login"
+                  :disabled="authStore.cargando"
+                  id="btn-login-submit"
+                >
+                  <div v-if="authStore.cargando" class="btn-spinner"></div>
+                  <span v-else>INICIAR SESIÓN</span>
+                </button>
+              </form>
+
+              <!-- Credenciales de prueba rápida -->
+              <div class="seed-credentials-helper">
+                <span class="helper-title">Cuentas de prueba rápida:</span>
+                <div class="helper-tags">
                   <button
                     type="button"
-                    class="toggle-pass-btn"
-                    @click="mostrarPassword = !mostrarPassword"
-                    :aria-label="mostrarPassword ? 'Ocultar contraseña' : 'Ver contraseña'"
+                    class="seed-tag"
+                    @click="cargarCredencial('aspirante.demo', 'Aspirante2026*', 'aspirante')"
                   >
-                    <svg v-if="!mostrarPassword" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="pass-eye">
-                      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-                      <circle cx="12" cy="12" r="3" />
-                    </svg>
-                    <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="pass-eye">
-                      <path d="m2 2 20 20M9.88 9.88a3 3 0 1 0 4.24 4.24" />
-                      <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" />
-                      <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61" />
-                    </svg>
+                    Aspirante Demo
+                  </button>
+                  <button
+                    type="button"
+                    class="seed-tag"
+                    @click="cargarCredencial('admin.palmira', 'AdminUnivalle2026*', 'administrador')"
+                  >
+                    Administrador
+                  </button>
+                  <button
+                    type="button"
+                    class="seed-tag"
+                    @click="cargarCredencial('monitor.palmira', 'MonitorUnivalle2026*', 'monitor')"
+                  >
+                    Monitor
                   </button>
                 </div>
               </div>
 
-              <!-- Recordar sesión -->
-              <div class="form-checkbox-row">
-                <label class="checkbox-label">
-                  <input type="checkbox" v-model="formulario.recordarme" class="native-checkbox" />
-                  <span>Recordar sesión en este equipo</span>
-                </label>
-              </div>
-
-              <!-- Botón Submit -->
-              <button
-                type="submit"
-                class="btn-submit-login"
-                :disabled="authStore.cargando"
-                id="btn-login-submit"
-              >
-                <div v-if="authStore.cargando" class="btn-spinner"></div>
-                <span v-else>INICIAR SESIÓN</span>
-              </button>
-            </form>
-
-            <!-- Credenciales de prueba rápida -->
-            <div class="seed-credentials-helper">
-              <span class="helper-title">Cuentas de prueba rápida:</span>
-              <div class="helper-tags">
-                <button
-                  type="button"
-                  class="seed-tag"
-                  @click="cargarCredencial('aspirante.demo', 'Aspirante2026*', 'aspirante')"
-                >
-                  Aspirante Demo
-                </button>
-                <button
-                  type="button"
-                  class="seed-tag"
-                  @click="cargarCredencial('admin.palmira', 'AdminUnivalle2026*', 'administrador')"
-                >
-                  Administrador
-                </button>
-                <button
-                  type="button"
-                  class="seed-tag"
-                  @click="cargarCredencial('monitor.palmira', 'MonitorUnivalle2026*', 'monitor')"
-                >
-                  Monitor
+              <!-- Registro Aspirante -->
+              <div class="register-prompt">
+                <span>¿No tienes una cuenta de aspirante?</span>
+                <button type="button" class="register-link" @click="registrarNuevoAspirante">
+                  Crear cuenta de participante
                 </button>
               </div>
-            </div>
-
-            <!-- Registro Aspirante -->
-            <div class="register-prompt">
-              <span>¿No tienes una cuenta de aspirante?</span>
-              <button type="button" class="register-link" @click="registrarNuevoAspirante">
-                Crear cuenta de participante
-              </button>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
     </main>
 
-    <!-- Footer Compacto -->
-    <footer class="compact-screen-footer">
-      <span>Universidad del Valle • Seccional Palmira</span>
-      <span>Educación Continua • PBX: +57 (602) 271 8000</span>
-      <span>Vigilada Mineducación</span>
-    </footer>
+    <!-- Footer Institucional Unificado Oficial -->
+    <AppPublicFooter />
   </div>
 </template>
 
@@ -349,6 +325,8 @@
 import { ref, reactive, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import AppPublicHeader from '../components/layout/AppPublicHeader.vue'
+import AppPublicFooter from '../components/layout/AppPublicFooter.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -432,7 +410,7 @@ function registrarNuevoAspirante() {
    Azul Marino:      #0B1C30
    ========================================================================== */
 
-.full-screen-login-page {
+.login-page-layout {
   min-height: 100vh;
   width: 100%;
   display: flex;
@@ -443,94 +421,37 @@ function registrarNuevoAspirante() {
 }
 
 /* ==========================================================================
-   BARRA SUPERIOR DE NAVEGACIÓN
+   CONTENEDOR PRINCIPAL DEL LAYOUT SIA (UNIFICADO CON REGISTRO E INSCRIPCIONES)
    ========================================================================== */
-.top-nav-bar {
-  height: 64px;
-  background: #ffffff;
-  border-bottom: 1px solid #e2e8f0;
-  padding: 0 2rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-  position: relative;
-  z-index: 20;
-}
-
-.nav-brand {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  cursor: pointer;
-}
-
-.nav-logo {
-  height: 40px;
-  width: auto;
-  object-fit: contain;
-}
-
-.nav-brand-texts {
-  display: flex;
-  flex-direction: column;
-}
-
-.univ-title {
-  font-size: 1.1rem;
-  font-weight: 800;
-  color: #0f172a;
-  line-height: 1.2;
-}
-
-.campus-sub {
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: #c20e1a;
-  letter-spacing: 0.06em;
-}
-
-.btn-return-catalog {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.88rem;
-  font-weight: 700;
-  color: #c20e1a;
-  padding: 0.5rem 1rem;
-  border-radius: 6px;
-  background: #fef2f2;
-  border: 1px solid #fee2e2;
-  transition: all 0.2s ease;
-}
-
-.btn-return-catalog:hover {
-  background: #fee2e2;
-  transform: translateX(-2px);
-}
-
-.back-icon {
-  width: 16px;
-  height: 16px;
-}
-
-/* ==========================================================================
-   SPLIT VIEWPORT MAIN (50% HERO / 50% CONSOLE)
-   ========================================================================== */
-.split-viewport-main {
+.login-main-container {
   flex: 1;
   display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
-  min-height: calc(100vh - 64px - 40px);
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 2.5rem 1.5rem 3.5rem;
+}
+
+.login-card-wrapper {
+  display: flex;
+  width: 100%;
+  background: #ffffff;
+  border-radius: 20px;
+  box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.08), 0 4px 6px -2px rgba(15, 23, 42, 0.03);
+  border: 1px solid #e2e8f0;
+  overflow: hidden;
+  min-height: 580px;
 }
 
 /* HERO BRAND COLUMN */
 .hero-brand-column {
-  flex: 1;
+  flex: 1.1;
   position: relative;
-  background: #c20e1a;
+  background: linear-gradient(145deg, #c20e1a 0%, #9b1d1c 100%);
   color: #ffffff;
-  padding: 3.5rem 3rem 2.5rem 3.5rem;
+  padding: 3rem 2.5rem 2rem 2.5rem;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -586,13 +507,13 @@ function registrarNuevoAspirante() {
 }
 
 .gold-highlight {
-  color: #dc911b;
+  color: #ffffff;
 }
 
 .accent-bar {
   width: 70px;
   height: 4px;
-  background: #dc911b;
+  background: #ffffff;
   border-radius: 2px;
   margin-bottom: 1.5rem;
 }
@@ -672,7 +593,7 @@ function registrarNuevoAspirante() {
 .quote-svg {
   width: 16px;
   height: 16px;
-  fill: #dc911b;
+  fill: #ffffff;
 }
 
 .campus-meta {
@@ -686,7 +607,7 @@ function registrarNuevoAspirante() {
 }
 
 .campus-dot {
-  color: #dc911b;
+  color: #ffffff;
 }
 
 /* ==========================================================================
@@ -1061,30 +982,17 @@ function registrarNuevoAspirante() {
 }
 
 /* ==========================================================================
-   FOOTER COMPACTO
-   ========================================================================== */
-.compact-screen-footer {
-  height: 40px;
-  background: #ffffff;
-  border-top: 1px solid #e2e8f0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2rem;
-  font-size: 0.75rem;
-  color: #94a3b8;
-  padding: 0 1rem;
-}
-
-/* ==========================================================================
    RESPONSIVIDAD PANTALLAS
    ========================================================================== */
-@media (max-width: 1024px) {
-  .split-viewport-main {
+@media (max-width: 960px) {
+  .login-main-container {
+    padding: 1.5rem 1rem 2.5rem;
+  }
+  .login-card-wrapper {
     flex-direction: column;
   }
   .hero-brand-column {
-    padding: 2.5rem 1.5rem;
+    padding: 2.25rem 1.5rem;
   }
   .shape-1, .shape-2 {
     display: none;
@@ -1093,7 +1001,7 @@ function registrarNuevoAspirante() {
     max-width: 100%;
   }
   .login-console-column {
-    padding: 2.5rem 1.5rem;
+    padding: 2.25rem 1.5rem;
   }
 }
 </style>

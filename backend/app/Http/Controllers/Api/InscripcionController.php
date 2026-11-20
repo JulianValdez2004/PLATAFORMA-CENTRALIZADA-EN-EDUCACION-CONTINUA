@@ -33,7 +33,7 @@ class InscripcionController extends Controller
             'ofertaAcademica.tipoInscripcion',
             'ofertaAcademica.periodoAcademico',
             'documentos' => function ($q) {
-                $q->where('es_actual', true);
+                $q->orderBy('documento_inscripcion_id', 'asc');
             },
         ]);
 
@@ -69,23 +69,42 @@ class InscripcionController extends Controller
     public function misInscripciones(Request $request): JsonResponse
     {
         $usuario = $request->user();
-        if (!$usuario || !$usuario->aspirante) {
-            return response()->json(['error' => 'Aspirante no encontrado para el usuario actual.'], 404);
+        if (!$usuario) {
+            return response()->json(['error' => 'No autenticado.'], 401);
+        }
+
+        $aspirante = $usuario->aspirante;
+        if (!$aspirante) {
+            $aspirante = Aspirante::where('usuario_id', $usuario->usuario_id)->first();
+        }
+
+        if (!$aspirante) {
+            return response()->json([
+                'status' => 'success',
+                'total' => 0,
+                'data' => [],
+            ]);
         }
 
         $inscripciones = Inscripcion::with([
             'ofertaAcademica.tipoInscripcion',
             'ofertaAcademica.periodoAcademico',
+            'ofertaAcademica.categoria',
             'ofertaAcademica.docentes',
             'documentos' => function ($q) {
-                $q->where('es_actual', true);
+                $q->orderBy('documento_inscripcion_id', 'asc');
             },
-        ])->where('aspirante_id', $usuario->aspirante->aspirante_id)
+            'revisiones' => function ($q) {
+                $q->orderBy('fecha_revision', 'desc');
+            },
+        ])->where('aspirante_id', $aspirante->aspirante_id)
           ->orderBy('fecha_inscripcion', 'desc')
+          ->orderBy('inscripcion_id', 'desc')
           ->get();
 
         return response()->json([
             'status' => 'success',
+            'total' => $inscripciones->count(),
             'data' => $inscripciones,
         ]);
     }
@@ -136,6 +155,42 @@ class InscripcionController extends Controller
             $aspirante = Aspirante::find($request->aspirante_id);
         }
 
+        // Si el usuario autenticado aún no tiene perfil de aspirante (ej. admin o usuario institucional probando la plataforma),
+        // se auto-aprovisiona de inmediato para permitir la postulación sin fricción
+        if (!$aspirante && $usuario) {
+            $tipoDoc = DB::table('tbl_tipos_documento_identidad')->first();
+            $tipoAsp = DB::table('tbl_tipos_aspirantes')->first();
+
+            $nombres = 'Usuario';
+            $apellidos = 'Univalle';
+            $telefono = '3150000000';
+
+            if ($usuario->administrador) {
+                $nombres = $usuario->administrador->nombres ?? $nombres;
+                $apellidos = $usuario->administrador->apellidos ?? $apellidos;
+                $telefono = $usuario->administrador->telefono ?? $telefono;
+            } elseif (!empty($usuario->nombre_usuario)) {
+                $nombres = ucfirst($usuario->nombre_usuario);
+            }
+
+            $numDoc = '1118' . str_pad((string) $usuario->usuario_id, 6, '0', STR_PAD_LEFT);
+
+            $aspirante = Aspirante::firstOrCreate(
+                ['usuario_id' => $usuario->usuario_id],
+                [
+                    'tipo_aspirante_id' => $tipoAsp ? $tipoAsp->tipo_aspirante_id : 1,
+                    'tipo_documento_id' => $tipoDoc ? $tipoDoc->tipo_documento_id : 1,
+                    'numero_documento' => $numDoc,
+                    'nombres' => $nombres,
+                    'apellidos' => $apellidos,
+                    'fecha_nacimiento' => '1998-01-15',
+                    'ciudad' => 'Palmira',
+                    'genero' => 'No especificado',
+                    'telefono' => $telefono,
+                ]
+            );
+        }
+
         if (!$aspirante) {
             return response()->json([
                 'error' => 'No se encontró un perfil de aspirante asociado para formalizar la inscripción.'
@@ -144,19 +199,30 @@ class InscripcionController extends Controller
 
         $oferta = OfertaAcademica::findOrFail($validated['oferta_academica_id']);
 
-        // Verificar si ya existe una inscripción previa para esta oferta
+        // Validar que el aspirante no se inscriba dos veces en el mismo programa académico
         $inscripcionExistente = Inscripcion::where('aspirante_id', $aspirante->aspirante_id)
             ->where('oferta_academica_id', $oferta->oferta_academica_id)
             ->first();
 
-        if ($inscripcionExistente && in_array(strtolower($inscripcionExistente->estado_inscripcion), ['pendiente', 'aprobada', 'aceptada'])) {
+        if ($inscripcionExistente) {
+            $estadoFormateado = match(strtolower($inscripcionExistente->estado_inscripcion)) {
+                'pendiente', 'en espera' => 'en espera de revisión',
+                'aprobada', 'aceptada' => 'aprobada',
+                'devuelta' => 'devuelta para corrección',
+                'rechazada' => 'rechazada',
+                default => $inscripcionExistente->estado_inscripcion
+            };
+
             return response()->json([
-                'error' => 'Ya posees una inscripción registrada o en proceso para este programa académico.'
+                'error' => "Ya te encuentras inscrito en este programa académico. Tu solicitud actual se encuentra {$estadoFormateado} (Radicado #INS-{$inscripcionExistente->inscripcion_id}).",
+                'inscripcion_id' => $inscripcionExistente->inscripcion_id,
+                'estado' => $inscripcionExistente->estado_inscripcion,
+                'ya_inscrito' => true,
             ], Response::HTTP_CONFLICT);
         }
 
         return DB::transaction(function () use ($aspirante, $oferta, $request, $esMenorEdad) {
-            // 1. Crear el registro de inscripción en estado 'pendiente' (pendiente de revisión)
+            // 1. Crear el registro de inscripción en estado 'pendiente'
             $inscripcion = Inscripcion::create([
                 'aspirante_id' => $aspirante->aspirante_id,
                 'oferta_academica_id' => $oferta->oferta_academica_id,
@@ -164,7 +230,31 @@ class InscripcionController extends Controller
                 'fecha_inscripcion' => now(),
             ]);
 
-            // 2. Mapear y subir cada uno de los archivos a Google Drive
+            // 2. Obtener o crear la subcarpeta del aspirante en Google Drive siguiendo la jerarquía:
+            // "inscripciones" -> "{periodo}" -> "{programa}" -> "{aspirante - documento}"
+            $codigoPeriodo = '2026-1';
+            if (!empty($oferta->periodo_academico) && is_string($oferta->periodo_academico)) {
+                $codigoPeriodo = $oferta->periodo_academico;
+            } elseif ($oferta->periodoAcademico()->first()) {
+                $codigoPeriodo = $oferta->periodoAcademico()->first()->codigo ?? '2026-1';
+            }
+
+            $nombreAspirante = trim("{$aspirante->nombres} {$aspirante->apellidos}") ?: 'Aspirante';
+            $documentoAspirante = trim((string) $aspirante->numero_documento) ?: (string) $aspirante->aspirante_id;
+
+            $carpetaAspiranteId = null;
+            try {
+                $carpetaAspiranteId = $this->driveService->obtenerOCrearCarpetaAspirante(
+                    $codigoPeriodo,
+                    $oferta->nombre,
+                    $nombreAspirante,
+                    $documentoAspirante
+                );
+            } catch (Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning("No se pudo obtener carpeta jerárquica para aspirante en Drive: " . $e->getMessage());
+            }
+
+            // 3. Mapear y subir cada uno de los archivos a la carpeta del aspirante
             $archivosMap = [
                 'documento_identidad' => 'Documento de Identidad',
                 'ficha_inscripcion' => 'Ficha de Inscripción',
@@ -182,19 +272,18 @@ class InscripcionController extends Controller
                     $file = $request->file($inputKey);
                     $ext = $file->getClientOriginalExtension();
                     $remoteName = sprintf(
-                        'INS_%d_%s_%s.%s',
-                        $inscripcion->inscripcion_id,
+                        '%s_%s.%s',
                         strtoupper(preg_replace('/[^A-Za-z0-9_]/', '', $inputKey)),
-                        time(),
+                        $documentoAspirante,
                         $ext
                     );
 
-                    // Subir a Google Drive
+                    // Subir a Google Drive directamente dentro de la carpeta del aspirante
                     try {
-                        $uploaded = $this->driveService->uploadFile($file, $remoteName);
+                        $uploaded = $this->driveService->uploadFile($file, $remoteName, $carpetaAspiranteId);
                         $driveId = $uploaded['id'];
                     } catch (Throwable $e) {
-                        // Fallback temporal si hubiera algún problema de red con Drive
+                        \Illuminate\Support\Facades\Log::error("Error subiendo soporte {$remoteName} a Drive: " . $e->getMessage());
                         $driveId = 'TEMP_DRIVE_' . uniqid();
                     }
 
@@ -202,10 +291,8 @@ class InscripcionController extends Controller
                         'inscripcion_id' => $inscripcion->inscripcion_id,
                         'tipo_soporte' => $tipoNombre,
                         'ruta_relativa' => $driveId,
-                        'version' => 1,
-                        'es_actual' => true,
                         'estado' => 'cargado',
-                        'cargado_en' => now(),
+                        'observacion' => null,
                     ]);
 
                     $documentosGuardados[] = [
@@ -245,7 +332,10 @@ class InscripcionController extends Controller
             'ofertaAcademica.periodoAcademico',
             'ofertaAcademica.docentes',
             'documentos' => function ($q) {
-                $q->orderBy('version', 'desc');
+                $q->orderBy('documento_inscripcion_id', 'asc');
+            },
+            'revisiones' => function ($q) {
+                $q->orderBy('fecha_revision', 'desc');
             },
         ])->findOrFail($id);
 
@@ -257,15 +347,20 @@ class InscripcionController extends Controller
 
     /**
      * Cambio de estado administrativo (Aprobar, Devolver con observación, Rechazar).
+     * Aplica checklist de documentos y restringe aprobación si hay algún soporte rechazado.
      */
     public function cambiarEstado(Request $request, int $id): JsonResponse
     {
         $validated = $request->validate([
             'nuevo_estado' => 'required|string|in:aprobada,aceptada,devuelta,en_devolucion,rechazada,pendiente',
             'observacion' => 'nullable|string|max:1000',
+            'documentos' => 'nullable|array',
+            'documentos.*.documento_inscripcion_id' => 'required_with:documentos|integer|exists:tbl_documentos_inscripcion,documento_inscripcion_id',
+            'documentos.*.estado' => 'required_with:documentos|string|in:cargado,valido,rechazado',
+            'documentos.*.observacion' => 'nullable|string|max:1000',
         ]);
 
-        $inscripcion = Inscripcion::findOrFail($id);
+        $inscripcion = Inscripcion::with('documentos')->findOrFail($id);
         $usuario = $request->user();
 
         $estadoNormalizado = match ($validated['nuevo_estado']) {
@@ -274,14 +369,42 @@ class InscripcionController extends Controller
             default => $validated['nuevo_estado'],
         };
 
+        // 1. Actualizar estado y observación individual de cada soporte evaluado
+        if (!empty($validated['documentos'])) {
+            foreach ($validated['documentos'] as $docData) {
+                $doc = $inscripcion->documentos->firstWhere('documento_inscripcion_id', $docData['documento_inscripcion_id']);
+                if ($doc) {
+                    $doc->estado = $docData['estado'];
+                    $doc->observacion = ($docData['estado'] === 'rechazado') ? ($docData['observacion'] ?? null) : null;
+                    $doc->save();
+                }
+            }
+        }
+
+        // 2. Regla de negocio: Si algún documento está marcado como "rechazado",
+        // queda bloqueada la opción de "Aprobar" (solo se permite Devolver o Rechazar).
+        $hayDocumentosRechazados = DocumentoInscripcion::where('inscripcion_id', $inscripcion->inscripcion_id)
+            ->where('estado', 'rechazado')
+            ->exists();
+
+        if ($hayDocumentosRechazados && in_array($estadoNormalizado, ['aprobada', 'aceptada'])) {
+            return response()->json([
+                'error' => 'No es posible aprobar la inscripción mientras existan documentos rechazados. Debes devolver la inscripción al aspirante para que subsane los soportes o rechazarla.'
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        // 3. Actualizar estado de la inscripción
         $inscripcion->estado_inscripcion = $estadoNormalizado;
         if (in_array($estadoNormalizado, ['aprobada', 'aceptada'])) {
             $inscripcion->aceptado_por = $usuario ? $usuario->usuario_id : null;
             $inscripcion->aceptado_en = now();
+        } else {
+            $inscripcion->aceptado_por = null;
+            $inscripcion->aceptado_en = null;
         }
         $inscripcion->save();
 
-        // Registrar trazabilidad en tbl_revisiones_inscripcion
+        // 4. Registrar trazabilidad en tbl_revisiones_inscripcion
         RevisionInscripcion::create([
             'inscripcion_id' => $inscripcion->inscripcion_id,
             'usuario_revisor_id' => $usuario ? $usuario->usuario_id : 1,
@@ -290,9 +413,137 @@ class InscripcionController extends Controller
             'fecha_revision' => now(),
         ]);
 
+        $inscripcion->load(['documentos', 'revisiones']);
+
         return response()->json([
             'status' => 'success',
             'mensaje' => 'Estado de la inscripción actualizado correctamente a: ' . ucfirst($estadoNormalizado),
+            'data' => $inscripcion,
+        ]);
+    }
+
+    /**
+     * Subsanación de documentos rechazados por parte del aspirante.
+     * Elimina el archivo rechazado de Google Drive para liberar espacio y guarda el nuevo.
+     */
+    public function corregirDocumentos(Request $request, int $id): JsonResponse
+    {
+        $usuario = $request->user();
+        if (!$usuario) {
+            return response()->json(['error' => 'No autenticado.'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $aspirante = $usuario->aspirante ?: Aspirante::where('usuario_id', $usuario->usuario_id)->first();
+        if (!$aspirante) {
+            return response()->json(['error' => 'No se encontró el registro de aspirante asociado.'], Response::HTTP_NOT_FOUND);
+        }
+
+        $inscripcion = Inscripcion::with(['ofertaAcademica.periodoAcademico', 'documentos'])->findOrFail($id);
+
+        if ($inscripcion->aspirante_id !== $aspirante->aspirante_id) {
+            return response()->json(['error' => 'No estás autorizado para modificar esta inscripción.'], Response::HTTP_FORBIDDEN);
+        }
+
+        if (!in_array($inscripcion->estado_inscripcion, ['devuelta', 'en_devolucion'])) {
+            return response()->json(['error' => 'Solo se pueden subsanar documentos de inscripciones en estado devuelta.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $archivos = $request->file('archivos') ?: $request->allFiles();
+        if (empty($archivos)) {
+            return response()->json(['error' => 'No se adjuntó ningún archivo para corregir.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        // Carpeta jerárquica del aspirante en Google Drive
+        $oferta = $inscripcion->ofertaAcademica;
+        $periodoCodigo = is_string($oferta->periodo_academico)
+            ? $oferta->periodo_academico
+            : ($oferta->periodoAcademico?->codigo ?? '2026-1');
+        $nombrePrograma = $oferta->nombre;
+        $nombreAspirante = trim("{$aspirante->nombres} {$aspirante->apellidos}");
+        $documentoAspirante = $aspirante->numero_documento;
+
+        $carpetaAspiranteId = $this->driveService->obtenerOCrearCarpetaAspirante(
+            $periodoCodigo,
+            $nombrePrograma,
+            $nombreAspirante,
+            $documentoAspirante
+        );
+
+        $documentosActualizados = [];
+
+        foreach ($archivos as $key => $file) {
+            if (!$file || !$file->isValid()) continue;
+
+            $doc = null;
+            if (is_numeric($key)) {
+                $doc = $inscripcion->documentos->firstWhere('documento_inscripcion_id', (int) $key);
+            } else {
+                $doc = $inscripcion->documentos->first(function ($d) use ($key) {
+                    return strtolower($d->tipo_soporte) === strtolower($key) ||
+                           strtoupper(preg_replace('/[^A-Za-z0-9_]/', '', $d->tipo_soporte)) === strtoupper(preg_replace('/[^A-Za-z0-9_]/', '', $key));
+                });
+            }
+
+            if (!$doc) continue;
+
+            // 1. ELIMINAR el documento anterior rechazado de Google Drive para no duplicar almacenamiento
+            $oldDriveId = $doc->ruta_relativa;
+            if (!empty($oldDriveId) && !str_starts_with($oldDriveId, 'TEMP_DRIVE') && !str_starts_with($oldDriveId, 'http')) {
+                try {
+                    $this->driveService->deleteFile($oldDriveId);
+                } catch (Throwable $e) {
+                    \Illuminate\Support\Facades\Log::warning("No se pudo eliminar el archivo rechazado {$oldDriveId} de Drive: " . $e->getMessage());
+                }
+            }
+
+            // 2. Subir el nuevo archivo corregido a Google Drive
+            $ext = $file->getClientOriginalExtension();
+            $remoteName = sprintf(
+                '%s_%s.%s',
+                strtoupper(preg_replace('/[^A-Za-z0-9_]/', '', $doc->tipo_soporte)),
+                $documentoAspirante,
+                $ext
+            );
+
+            try {
+                $uploaded = $this->driveService->uploadFile($file, $remoteName, $carpetaAspiranteId);
+                $newDriveId = $uploaded['id'];
+            } catch (Throwable $e) {
+                \Illuminate\Support\Facades\Log::error("Error subiendo soporte corregido a Drive: " . $e->getMessage());
+                $newDriveId = 'TEMP_DRIVE_' . uniqid();
+            }
+
+            // 3. Actualizar registro: nuevo Drive ID, estado 'cargado' y limpiar observación
+            $doc->ruta_relativa = $newDriveId;
+            $doc->estado = 'cargado';
+            $doc->observacion = null;
+            $doc->save();
+
+            $documentosActualizados[] = $doc->documento_inscripcion_id;
+        }
+
+        if (empty($documentosActualizados)) {
+            return response()->json(['error' => 'No se encontraron soportes válidos para actualizar con los archivos enviados.'], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        // 4. Cambiar estado de la inscripción a 'pendiente' para reingresar a la cola de revisión
+        $inscripcion->estado_inscripcion = 'pendiente';
+        $inscripcion->save();
+
+        // 5. Registrar trazabilidad
+        RevisionInscripcion::create([
+            'inscripcion_id' => $inscripcion->inscripcion_id,
+            'usuario_revisor_id' => $usuario->usuario_id,
+            'estado_resultante' => 'pendiente',
+            'observacion_general' => 'Documentos corregidos y reenviados por el aspirante.',
+            'fecha_revision' => now(),
+        ]);
+
+        $inscripcion->load(['documentos', 'revisiones']);
+
+        return response()->json([
+            'status' => 'success',
+            'mensaje' => 'Documentos corregidos exitosamente. Tu solicitud ha regresado a estado Pendiente de Revisión.',
             'data' => $inscripcion,
         ]);
     }

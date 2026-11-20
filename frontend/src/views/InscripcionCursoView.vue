@@ -3,6 +3,8 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import apiClient from '../services/api'
+import AppPublicHeader from '../components/layout/AppPublicHeader.vue'
+import AppPublicFooter from '../components/layout/AppPublicFooter.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -15,6 +17,7 @@ const cargando = ref(true)
 const enviando = ref(false)
 const errorCarga = ref('')
 const errorEnvio = ref('')
+const inscripcionExistente = ref(null)
 
 // Control menor de edad
 const esMenorEdad = ref(false)
@@ -151,6 +154,20 @@ async function cargarDatos() {
       // Fallback si no carga plantillas
       plantillas.value = []
     }
+
+    // 3. Verificar si el usuario ya cuenta con una inscripción previa
+    if (authStore.isAuthenticated) {
+      try {
+        const resMis = await apiClient.get('/mis-inscripciones')
+        const misIns = resMis.data.data || []
+        const previa = misIns.find(item => Number(item.oferta_academica_id) === Number(ofertaId))
+        if (previa) {
+          inscripcionExistente.value = previa
+        }
+      } catch {
+        // Silencioso
+      }
+    }
   } catch (err) {
     console.error('Error cargando curso para inscripción:', err)
     errorCarga.value = 'No fue posible cargar la información de la oferta académica. Verifica que el programa exista.'
@@ -220,18 +237,25 @@ async function enviarInscripcion() {
 
     const res = await apiClient.post('/inscripciones', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
+      timeout: 120000,
     })
 
-    const datosRespuesta = res.data.data
-    modalExito.inscripcionId = datosRespuesta.inscripcion_id
-    modalExito.mensaje = res.data.mensaje || 'Inscripción enviada exitosamente.'
-    modalExito.programa = datosRespuesta.programa || oferta.value?.nombre
+    const datosRespuesta = res.data?.data || res.data || {}
+    modalExito.inscripcionId = datosRespuesta.inscripcion_id || 'OK'
+    modalExito.mensaje = res.data?.mensaje || 'Inscripción enviada exitosamente.'
+    modalExito.programa = datosRespuesta.programa || oferta.value?.nombre || 'Programa Académico'
     modalExito.visible = true
   } catch (err) {
     console.error('Error enviando inscripción:', err)
-    errorEnvio.value = err.response?.data?.error ||
-      err.response?.data?.message ||
-      'Ocurrió un error al procesar tu inscripción y transferir los documentos a Google Drive. Por favor intenta de nuevo.'
+    if (err.response?.data?.errors) {
+      const errs = err.response.data.errors
+      const mensajes = Object.values(errs).flat()
+      errorEnvio.value = mensajes.join(' ')
+    } else {
+      errorEnvio.value = err.response?.data?.error ||
+        err.response?.data?.message ||
+        'Ocurrió un error al procesar tu inscripción y transferir los documentos a Google Drive. Por favor intenta de nuevo.'
+    }
   } finally {
     enviando.value = false
   }
@@ -248,30 +272,8 @@ onMounted(() => {
 
 <template>
   <div class="inscripcion-layout">
-    <!-- HEADER INSTITUCIONAL -->
-    <header class="inscripcion-header">
-      <div class="header-inner">
-        <div class="brand-block" @click="irAlCatalogo">
-          <img
-            src="/logo-univalle-seccional-palmira.png"
-            alt="Universidad del Valle - Seccional Palmira"
-            class="header-logo"
-          />
-          <div class="brand-text">
-            <span class="univ-title">Universidad del Valle</span>
-            <span class="campus-sub">SECCIONAL PALMIRA &bull; EDUCACIÓN CONTINUA</span>
-          </div>
-        </div>
-
-        <button type="button" class="btn-back-nav" @click="irAlCatalogo">
-          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="19" y1="12" x2="5" y2="12" />
-            <polyline points="12 19 5 12 12 5" />
-          </svg>
-          <span>Volver al Catálogo</span>
-        </button>
-      </div>
-    </header>
+    <!-- HEADER INSTITUCIONAL UNIFICADO -->
+    <AppPublicHeader />
 
     <!-- CUERPO PRINCIPAL -->
     <main class="inscripcion-main">
@@ -356,8 +358,40 @@ onMounted(() => {
 
         <!-- COLUMNA DERECHA: DOCUMENTOS Y ADJUNTOS -->
         <section class="form-container">
-          <!-- PASO 1: DESCARGA DE FORMATOS OFICIALES -->
-          <div class="step-card">
+          <!-- AVISO SI YA SE ENCUENTRA INSCRITO -->
+          <div v-if="inscripcionExistente" class="already-enrolled-form-card">
+            <div class="aefc-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <polyline points="20 6 9 17 4 12" />
+              </svg>
+            </div>
+            <div class="aefc-body">
+              <h3 class="aefc-title">Ya te encuentras formalmente inscrito en este programa</h3>
+              <p class="aefc-text">
+                Tu solicitud ya fue registrada en la plataforma con el número de radicado <strong>#INS-{{ inscripcionExistente.inscripcion_id }}</strong>
+                el día <strong>{{ formatearFechaTexto(inscripcionExistente.fecha_inscripcion) }}</strong>.
+              </p>
+              <div class="aefc-status-row">
+                <span class="aefc-label">Estado actual:</span>
+                <span class="aefc-chip">{{ (inscripcionExistente.estado_inscripcion || 'en espera').toUpperCase() }}</span>
+              </div>
+              <p class="aefc-subhint">
+                No es necesario volver a postularte. Puedes hacer seguimiento a tus documentos y a la respuesta institucional desde el módulo de Mis Inscripciones.
+              </p>
+              <div class="aefc-actions">
+                <button type="button" class="btn-primary" @click="router.push('/mis-inscripciones')">
+                  Ir a Mis Inscripciones
+                </button>
+                <button type="button" class="btn-secondary" @click="irAlCatalogo">
+                  Explorar otros programas
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <template v-else>
+            <!-- PASO 1: DESCARGA DE FORMATOS OFICIALES -->
+            <div class="step-card">
             <div class="step-header">
               <span class="step-number">1</span>
               <div>
@@ -706,6 +740,7 @@ onMounted(() => {
               </button>
             </div>
           </div>
+          </template>
         </section>
       </div>
     </main>
@@ -759,6 +794,9 @@ onMounted(() => {
         </div>
       </div>
     </div>
+
+    <!-- FOOTER INSTITUCIONAL OFICIAL UNIFICADO -->
+    <AppPublicFooter />
   </div>
 </template>
 
@@ -1701,5 +1739,109 @@ input:checked + .slider:before {
 
 .btn-primary:hover {
   background: #9b1d1c;
+}
+
+/* AVISO YA INSCRITO EN FORMULARIO */
+.already-enrolled-form-card {
+  background: #ffffff;
+  border: 1px solid #bbf7d0;
+  border-left: 6px solid #16a34a;
+  border-radius: 8px;
+  padding: 2.5rem 2rem;
+  display: flex;
+  gap: 1.5rem;
+  align-items: flex-start;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+}
+
+.aefc-icon {
+  width: 48px;
+  height: 48px;
+  background: #dcfce7;
+  color: #16a34a;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.aefc-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.aefc-body {
+  flex: 1;
+}
+
+.aefc-title {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #0b1c30;
+  margin: 0 0 0.5rem;
+}
+
+.aefc-text {
+  font-size: 0.95rem;
+  color: #334155;
+  margin: 0 0 1rem;
+  line-height: 1.5;
+}
+
+.aefc-status-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.75rem;
+}
+
+.aefc-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.aefc-chip {
+  background: #dcfce7;
+  color: #15803d;
+  font-weight: 800;
+  font-size: 0.82rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: 9999px;
+  letter-spacing: 0.3px;
+}
+
+.aefc-subhint {
+  font-size: 0.85rem;
+  color: #64748b;
+  margin: 0 0 1.5rem;
+  line-height: 1.4;
+}
+
+.aefc-actions {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.aefc-actions .btn-primary {
+  width: auto;
+  padding: 0.65rem 1.25rem;
+}
+
+.btn-secondary {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  padding: 0.65rem 1.25rem;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-secondary:hover {
+  background: #e2e8f0;
 }
 </style>
