@@ -274,7 +274,7 @@ const listaNotificaciones = ref([
   },
   {
     id: 2,
-    titulo: 'Almacenamiento Google Drive',
+    titulo: 'Repositorio Institucional',
     mensaje: 'Tus comprobantes se gestionan de forma segura en las carpetas institucionales.',
     tiempo: 'Hace 3 horas',
     leida: false,

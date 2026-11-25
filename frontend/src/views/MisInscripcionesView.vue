@@ -93,7 +93,7 @@ async function enviarCorreccion() {
       }
     }
 
-    modalCorreccion.exito = '¡Documentos corregidos exitosamente! El soporte anterior fue eliminado de Drive y tu solicitud ha regresado a estado Pendiente de Revisión.'
+    modalCorreccion.exito = '¡Documentos corregidos exitosamente! El soporte anterior fue actualizado correctamente y tu solicitud ha regresado a estado Pendiente de Revisión.'
 
     setTimeout(() => {
       modalCorreccion.visible = false
@@ -232,7 +232,7 @@ onMounted(() => {
             <div>
               <h1 class="page-title">Mis Solicitudes de Inscripción</h1>
               <p class="page-subtitle">
-                Consulta el estado de tus solicitudes, revisa tus soportes almacenados en Google Drive y monitorea la respuesta de la Coordinación de Educación Continua.
+                Consulta el estado de tus solicitudes, revisa el estado de tus soportes digitales y monitorea la respuesta de la Coordinación de Educación Continua.
               </p>
             </div>
 
@@ -481,7 +481,7 @@ onMounted(() => {
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                   <polyline points="14 2 14 8 20 8" />
                 </svg>
-                <span>Documentos Oficiales Adjuntos en Google Drive:</span>
+                <span>Documentos Oficiales Adjuntos:</span>
               </div>
 
               <div v-if="ins.documentos && ins.documentos.length > 0" class="docs-chips-grid">
@@ -493,7 +493,7 @@ onMounted(() => {
                   rel="noopener noreferrer"
                   class="doc-chip-link"
                   :class="{ 'doc-chip-rejected': doc.estado === 'rechazado' }"
-                  :title="doc.estado === 'rechazado' ? 'Documento rechazado: ' + (doc.observacion || 'Requiere corrección') : 'Abrir soporte en Google Drive'"
+                  :title="doc.estado === 'rechazado' ? 'Documento rechazado: ' + (doc.observacion || 'Requiere corrección') : 'Ver documento de soporte'"
                 >
                   <svg class="drive-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>
@@ -564,7 +564,7 @@ onMounted(() => {
         </header>
 
         <div class="modal-body">
-          <!-- Aviso informativo sobre limpieza en Google Drive -->
+          <!-- Aviso informativo sobre actualización de documentos -->
           <div class="drive-cleanup-banner">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="10" />
@@ -572,7 +572,7 @@ onMounted(() => {
               <line x1="12" y1="8" x2="12.01" y2="8" />
             </svg>
             <p>
-              Adjunta los nuevos archivos para los soportes rechazados. Para optimizar el almacenamiento en la nube, el sistema <strong>eliminará automáticamente de Google Drive el archivo rechazado</strong> y guardará el nuevo en tu carpeta institucional. Tu inscripción regresará a estado <strong>Pendiente de Revisión</strong>.
+              Adjunta los nuevos archivos para los soportes rechazados. El sistema <strong>reemplazará automáticamente el archivo anterior por el nuevo soporte actualizado</strong>. Tu inscripción regresará a estado <strong>Pendiente de Revisión</strong>.
             </p>
           </div>
 

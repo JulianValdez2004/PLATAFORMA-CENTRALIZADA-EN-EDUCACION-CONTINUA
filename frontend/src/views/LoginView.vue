@@ -67,8 +67,8 @@
                   </svg>
                 </span>
                 <div>
-                  <strong>Gestión Centralizada y Conexión Drive</strong>
-                  <p>Carga segura de comprobantes y validación jerárquica.</p>
+                  <strong>Gestión y Validación Digital</strong>
+                  <p>Carga segura de comprobantes y verificación de documentos en línea.</p>
                 </div>
               </li>
             </ul>

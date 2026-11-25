@@ -3,31 +3,14 @@
     <!-- ENCABEZADO Y TÍTULO DE SECCIÓN -->
     <header class="section-header">
       <div class="header-titles">
-        <span class="eyebrow">CONFIGURACIÓN INSTITUCIONAL</span>
         <h1 class="page-title">Parámetros Académicos</h1>
         <p class="page-subtitle">
-          Administre la habilitación de periodos académicos (con sincronización jerárquica en Drive)
-          y configure las áreas de conocimiento que estructuran los filtros de cursos en el catálogo.
+          Administre la habilitación de periodos académicos y configure las áreas de conocimiento
+          que estructuran los filtros de cursos en el catálogo institucional.
         </p>
       </div>
 
       <div class="header-actions">
-        <button
-          type="button"
-          class="btn-refresh"
-          @click="cargarDatos"
-          :disabled="cargando"
-          title="Actualizar datos"
-        >
-          <svg class="refresh-icon" :class="{ spinning: cargando }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-            <path d="M3 3v5h5" />
-            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-            <path d="M16 21h5v-5" />
-          </svg>
-          <span>Actualizar</span>
-        </button>
-
         <button
           v-if="tabActiva === 'periodos'"
           type="button"
@@ -220,7 +203,6 @@
               <th>Semestre</th>
               <th>Fechas de Vigencia</th>
               <th>Cursos Asociados</th>
-              <th>Sincronización Drive</th>
               <th>Estado</th>
               <th class="text-right">Acciones</th>
             </tr>
@@ -250,14 +232,6 @@
                 <span class="pill-count" :class="{ 'pill-zero': per.ofertas_count === 0 }">
                   {{ per.ofertas_count }} {{ per.ofertas_count === 1 ? 'programa' : 'programas' }}
                 </span>
-              </td>
-              <td>
-                <div class="drive-sync-chip" title="Carpeta jerárquica activa en Google Drive">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="drive-svg">
-                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                  </svg>
-                  <span>drive/inscripciones/{{ per.codigo }}</span>
-                </div>
               </td>
               <td>
                 <span :class="['status-badge', per.activo ? 'status-active' : 'status-inactive']">
@@ -468,23 +442,6 @@
           </header>
 
           <form @submit.prevent="guardarPeriodo" class="modal-form" novalidate>
-            <!-- Banner Informativo Google Drive -->
-            <div v-if="!modalPeriodo.modoEdicion" class="drive-notice-card">
-              <div class="drive-notice-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                </svg>
-              </div>
-              <div class="drive-notice-text">
-                <strong>Sincronización Automática en Google Drive:</strong>
-                <p>
-                  Al habilitar este periodo, el sistema creará automáticamente la subcarpeta correspondiente
-                  <strong>"inscripciones/{{ modalPeriodo.form.anio }}-{{ modalPeriodo.form.periodo }}"</strong>
-                  para alojar las ofertas y documentos de soporte de los aspirantes.
-                </p>
-              </div>
-            </div>
-
             <div class="form-grid-2">
               <!-- Año -->
               <div class="form-group">
@@ -581,7 +538,7 @@
                 :disabled="modalPeriodo.guardando"
               >
                 <span v-if="modalPeriodo.guardando" class="btn-spinner"></span>
-                <span v-else>{{ modalPeriodo.modoEdicion ? 'Actualizar Periodo' : 'Habilitar Periodo en Sistema y Drive' }}</span>
+                <span v-else>{{ modalPeriodo.modoEdicion ? 'Actualizar Periodo' : 'Habilitar Periodo Académico' }}</span>
               </button>
             </footer>
           </form>
@@ -925,7 +882,7 @@ async function guardarPeriodo() {
         fecha_fin: modalPeriodo.form.fecha_fin || null,
         observaciones: modalPeriodo.form.observaciones || null,
       })
-      notificarExito(res.data.message || 'Periodo habilitado y subcarpeta creada en Drive.')
+      notificarExito(res.data.message || 'Periodo académico habilitado exitosamente.')
     }
 
     modalPeriodo.visible = false

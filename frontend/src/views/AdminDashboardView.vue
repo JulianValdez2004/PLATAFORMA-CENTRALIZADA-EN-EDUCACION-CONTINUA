@@ -181,40 +181,15 @@
     <!-- FIGMA FRAME 4 (55:2615)                                       -->
     <!-- ============================================================== -->
     <div class="admin-main-area">
-      <!-- ENCABEZADO ADMINISTRATIVO SUPERIOR CON SINCRONIZACIÓN EN TIEMPO REAL -->
+      <!-- ENCABEZADO ADMINISTRATIVO SUPERIOR CON RUTA INSTITUCIONAL -->
       <header class="admin-topbar">
         <div class="topbar-context">
           <span class="breadcrumb-tag">
             {{ route.meta.breadcrumb || 'ADMINISTRACIÓN / PANEL' }}
           </span>
-          <h1 class="page-title">
-            {{ route.meta.pageTitle || 'Panel de control' }}
-          </h1>
         </div>
 
         <div class="topbar-actions">
-          <!-- Botón de Actualizar Datos bajo demanda (sin polling continuo) -->
-          <button
-            type="button"
-            class="btn-sync-action-clean"
-            @click="forzarRefresco"
-            title="Actualizar datos de la pantalla"
-          >
-            <svg
-              class="sync-icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-            >
-              <path d="M21 2v6h-6" />
-              <path d="M3 12a9 9 0 0 1 15-6.7L21 8" />
-              <path d="M3 22v-6h6" />
-              <path d="M21 12a9 9 0 0 1-15 6.7L3 16" />
-            </svg>
-            <span>Actualizar</span>
-          </button>
-
           <!-- Botón de Notificaciones Estandarizado -->
           <div class="notif-wrapper" ref="notifRef">
             <button
@@ -391,11 +366,6 @@ const seccionActiva = computed(() => {
 
 function navegar(seccion) {
   router.push(`/admin/${seccion}`)
-}
-
-async function forzarRefresco() {
-  await realtimeService.verificarCambiosServidor()
-  realtimeService.notificarCambio('manual_sync')
 }
 
 // Estados del menú superior

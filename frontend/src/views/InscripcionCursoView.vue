@@ -254,7 +254,7 @@ async function enviarInscripcion() {
     } else {
       errorEnvio.value = err.response?.data?.error ||
         err.response?.data?.message ||
-        'Ocurrió un error al procesar tu inscripción y transferir los documentos a Google Drive. Por favor intenta de nuevo.'
+        'Ocurrió un error al procesar tu inscripción y registrar los documentos de soporte. Por favor intenta de nuevo.'
     }
   } finally {
     enviando.value = false
@@ -735,7 +735,7 @@ onMounted(() => {
                 <span v-if="!enviando">Enviar Inscripción</span>
                 <span v-else class="btn-loading-text">
                   <span class="btn-spinner"></span>
-                  Subiendo documentos a Google Drive...
+                  Procesando y cargando documentos...
                 </span>
               </button>
             </div>
@@ -756,7 +756,7 @@ onMounted(() => {
 
         <h2 class="success-title">¡Inscripción Enviada Exitosamente!</h2>
         <p class="success-desc">
-          Tus documentos han sido recibidos y almacenados con seguridad en Google Drive.
+          Tus documentos han sido recibidos y registrados con seguridad en la plataforma.
           Tu solicitud se encuentra formalizada en estado:
         </p>
 

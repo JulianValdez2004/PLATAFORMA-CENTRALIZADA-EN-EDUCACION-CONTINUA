@@ -305,7 +305,7 @@ async function guardarPlantilla() {
       await apiClient.post('/admin/plantillas-documentos', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
-      mostrarNotificacion('Plantilla oficial subida y sincronizada con Google Drive exitosamente.')
+      mostrarNotificacion('Plantilla oficial cargada exitosamente.')
     }
 
     modalPlantilla.visible = false
@@ -313,7 +313,7 @@ async function guardarPlantilla() {
     notificarCambio('plantilla_actualizada')
   } catch (err) {
     console.error('Error guardando plantilla:', err)
-    modalPlantilla.error = err.response?.data?.mensaje || err.response?.data?.error || 'Error al subir la plantilla a Google Drive.'
+    modalPlantilla.error = err.response?.data?.mensaje || err.response?.data?.error || 'Error al guardar la plantilla oficial.'
   } finally {
     modalPlantilla.procesando = false
   }
@@ -390,7 +390,7 @@ onUnmounted(() => {
       <div class="title-block">
         <h2 class="section-title">Inscripciones y Documentación</h2>
         <p class="section-subtitle">
-          Control de postulaciones, revisión de soportes en Google Drive y administración de plantillas de inscripción (Seccional Palmira).
+          Control de postulaciones, revisión de soportes digitales y administración de plantillas de inscripción (Seccional Palmira).
         </p>
       </div>
 
@@ -440,7 +440,7 @@ onUnmounted(() => {
           <line x1="16" y1="13" x2="8" y2="13" />
           <line x1="16" y1="17" x2="8" y2="17" />
         </svg>
-        <span>Formatos y Plantillas Oficiales (Drive)</span>
+        <span>Formatos y Plantillas Oficiales</span>
         <span class="tab-badge">{{ plantillas.length }}</span>
       </button>
     </div>
@@ -577,7 +577,7 @@ onUnmounted(() => {
                 <th>Aspirante</th>
                 <th>Programa Académico</th>
                 <th>Fecha Solicitud</th>
-                <th>Documentos en Drive</th>
+                <th>Documentos de Soporte</th>
                 <th>Estado</th>
                 <th class="text-right">Acción</th>
               </tr>
@@ -619,7 +619,7 @@ onUnmounted(() => {
                         type="button"
                         class="doc-drive-chip"
                         @click="verDocumentoDrive(doc)"
-                        :title="'Ver en Google Drive: ' + doc.tipo_soporte"
+                        :title="'Ver soporte: ' + doc.tipo_soporte"
                       >
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                           <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -663,14 +663,14 @@ onUnmounted(() => {
     </div>
 
     <!-- ============================================================== -->
-    <!-- PESTAÑA 2: FORMATOS Y PLANTILLAS DE INSCRIPCIÓN (DRIVE)         -->
+    <!-- PESTAÑA 2: FORMATOS Y PLANTILLAS DE INSCRIPCIÓN                 -->
     <!-- ============================================================== -->
     <div v-else class="tab-content">
       <div class="templates-admin-header">
         <div>
           <h3 class="templates-title">Documentos Formato para Aspirantes</h3>
           <p class="templates-sub">
-            Estos formatos se almacenan en Google Drive y aparecen automáticamente en el formulario de inscripción para que los aspirantes los descarguen, diligencien y firmen.
+            Estos formatos se gestionan en el repositorio oficial y aparecen automáticamente en el formulario de inscripción para que los aspirantes los descarguen, diligencien y firmen.
           </p>
         </div>
 
@@ -683,18 +683,18 @@ onUnmounted(() => {
             <line x1="12" y1="5" x2="12" y2="19" />
             <line x1="5" y1="12" x2="19" y2="12" />
           </svg>
-          <span>Subir Formato a Google Drive</span>
+          <span>Subir Formato Oficial</span>
         </button>
       </div>
 
       <div class="table-card">
         <div v-if="cargandoPlantillas" class="table-loading-box">
           <div class="spinner-sm"></div>
-          <span>Cargando plantillas desde Google Drive...</span>
+          <span>Cargando plantillas oficiales...</span>
         </div>
 
         <div v-else-if="plantillas.length === 0" class="table-empty-box">
-          <p>No hay plantillas de documentos registradas. Haz clic en "Subir Formato a Google Drive".</p>
+          <p>No hay plantillas de documentos registradas. Haz clic en "Subir Formato Oficial".</p>
         </div>
 
         <div v-else class="table-responsive">
@@ -704,7 +704,7 @@ onUnmounted(() => {
                 <th>Nombre del Formato</th>
                 <th>Tipo de Soporte</th>
                 <th>Descripción / Instrucciones</th>
-                <th>Google Drive</th>
+                <th>Documento</th>
                 <th>Requisito</th>
                 <th>Estado</th>
                 <th class="text-right">Acciones</th>
@@ -733,14 +733,14 @@ onUnmounted(() => {
                     target="_blank"
                     rel="noopener noreferrer"
                     class="btn-drive-link"
-                    title="Abrir archivo en Google Drive"
+                    title="Abrir archivo de soporte"
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
                       <polyline points="15 3 21 3 21 9" />
                       <line x1="10" y1="14" x2="21" y2="3" />
                     </svg>
-                    <span>Ver en Drive</span>
+                    <span>Ver Documento</span>
                   </a>
                 </td>
 
@@ -853,14 +853,14 @@ onUnmounted(() => {
                       type="button"
                       class="btn-open-drive"
                       @click="verDocumentoDrive(doc)"
-                      title="Ver soporte digital en Google Drive"
+                      title="Ver soporte digital"
                     >
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
                         <polyline points="15 3 21 3 21 9" />
                         <line x1="10" y1="14" x2="21" y2="3" />
                       </svg>
-                      <span>Abrir en Drive</span>
+                      <span>Ver Documento</span>
                     </button>
 
                     <!-- CHECKLIST TOGGLES: VÁLIDO / RECHAZADO -->
@@ -994,7 +994,7 @@ onUnmounted(() => {
       <div class="modal-card modal-template-form" role="dialog" aria-modal="true">
         <header class="modal-header">
           <h3 class="modal-title">
-            {{ modalPlantilla.esEdicion ? 'Editar Formato Oficial' : 'Subir Formato a Google Drive' }}
+            {{ modalPlantilla.esEdicion ? 'Editar Formato Oficial' : 'Subir Formato Oficial' }}
           </h3>
           <button type="button" class="btn-close-modal" @click="modalPlantilla.visible = false">&times;</button>
         </header>
@@ -1040,7 +1040,7 @@ onUnmounted(() => {
               class="form-input"
               @change="seleccionarArchivoPlantilla"
             />
-            <span class="field-hint">Se subirá directamente a la carpeta configurada en Google Drive.</span>
+            <span class="field-hint">Se cargará en el repositorio institucional de formatos oficiales.</span>
           </div>
 
           <div class="checkbox-row">
