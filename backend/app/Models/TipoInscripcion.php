@@ -13,6 +13,14 @@ class TipoInscripcion extends Model
 
     protected $fillable = [
         'nombre',
+        'descripcion',
+        'icono',
+        'color',
+        'activo',
+    ];
+
+    protected $casts = [
+        'activo' => 'boolean',
     ];
 
     public function ofertas(): HasMany

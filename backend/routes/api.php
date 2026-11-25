@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\DocenteAdminController;
 use App\Http\Controllers\Api\DocumentoInscripcionController;
 use App\Http\Controllers\Api\InscripcionController;
 use App\Http\Controllers\Api\OfertaAcademicaController;
+use App\Http\Controllers\Api\ParametrosAcademicosController;
 use App\Http\Controllers\Api\PlantillaDocumentoController;
 use App\Http\Controllers\Api\RealtimeController;
 use App\Http\Controllers\Api\RegistroAspiranteController;
@@ -143,4 +144,23 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
     Route::post('/ofertas', [OfertaAcademicaController::class, 'store']);
     Route::put('/ofertas/{id}', [OfertaAcademicaController::class, 'update']);
     Route::post('/ofertas/calcular-minimo', [OfertaAcademicaController::class, 'calcularMinimo']);
+
+    // Gestión de Parámetros Académicos (Periodos y Categorías de Filtrado)
+    Route::prefix('parametros')->group(function () {
+        // Periodos Académicos
+        Route::get('/periodos', [ParametrosAcademicosController::class, 'indexPeriodos']);
+        Route::post('/periodos', [ParametrosAcademicosController::class, 'storePeriodo']);
+        Route::put('/periodos/{id}', [ParametrosAcademicosController::class, 'updatePeriodo']);
+        Route::patch('/periodos/{id}/toggle-estado', [ParametrosAcademicosController::class, 'toggleEstadoPeriodo']);
+
+        // Categorías y Áreas de Cursos
+        Route::get('/areas', [ParametrosAcademicosController::class, 'indexAreas']);
+        Route::post('/areas', [ParametrosAcademicosController::class, 'storeArea']);
+        Route::put('/areas/{id}', [ParametrosAcademicosController::class, 'updateArea']);
+        Route::patch('/areas/{id}/toggle-estado', [ParametrosAcademicosController::class, 'toggleEstadoArea']);
+        Route::delete('/areas/{id}', [ParametrosAcademicosController::class, 'destroyArea']);
+
+        // Tipos de Programa (Cursos, Diplomados, Talleres)
+        Route::get('/categorias-oferta', [ParametrosAcademicosController::class, 'indexCategoriasOferta']);
+    });
 });

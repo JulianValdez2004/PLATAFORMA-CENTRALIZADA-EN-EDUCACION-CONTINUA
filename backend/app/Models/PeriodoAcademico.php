@@ -14,11 +14,18 @@ class PeriodoAcademico extends Model
     protected $fillable = [
         'anio',
         'periodo',
+        'activo',
+        'fecha_inicio',
+        'fecha_fin',
+        'observaciones',
     ];
 
     protected $casts = [
         'anio' => 'integer',
         'periodo' => 'integer',
+        'activo' => 'boolean',
+        'fecha_inicio' => 'date:Y-m-d',
+        'fecha_fin' => 'date:Y-m-d',
     ];
 
     protected $appends = [

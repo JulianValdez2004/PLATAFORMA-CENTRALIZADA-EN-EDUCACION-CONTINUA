@@ -10,6 +10,7 @@ import AdminUsuariosSection from '../components/admin/AdminUsuariosSection.vue'
 import AdminAspirantesSection from '../components/admin/AdminAspirantesSection.vue'
 import AdminDocentesSection from '../components/admin/AdminDocentesSection.vue'
 import AdminInscripcionesSection from '../components/admin/AdminInscripcionesSection.vue'
+import AdminParametrosSection from '../components/admin/AdminParametrosSection.vue'
 import AdminPlaceholderSection from '../components/admin/AdminPlaceholderSection.vue'
 import InscripcionCursoView from '../views/InscripcionCursoView.vue'
 import MisInscripcionesView from '../views/MisInscripcionesView.vue'
@@ -147,6 +148,17 @@ const routes = [
           seccion: 'inscripciones',
           breadcrumb: 'GESTIÓN GENERAL / INSCRIPCIONES',
           pageTitle: 'Gestión de Inscripciones y Documentos',
+        },
+      },
+      {
+        path: 'parametros',
+        name: 'admin-parametros',
+        component: AdminParametrosSection,
+        meta: {
+          title: 'Parámetros Académicos | SIA Educación Continua - Univalle Palmira',
+          seccion: 'parametros',
+          breadcrumb: 'ADMINISTRACIÓN / PARÁMETROS ACADÉMICOS',
+          pageTitle: 'Parámetros Académicos',
         },
       },
       {
