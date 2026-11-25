@@ -237,6 +237,10 @@ const form = reactive(formInicial())
 const docentesAsignados = ref([])
 const gastosOperativos = ref([])
 
+// Errores de validación institucional Univalle
+const erroresValidacion = ref([])
+const erroresCampos = ref({})
+
 // Cálculos de horas y costos de docentes
 const totalHorasAsignadas = computed(() => {
   return docentesAsignados.value.reduce((acc, d) => acc + (parseInt(d.horas_asignadas) || 0), 0)
@@ -274,6 +278,7 @@ const viabilidad = computed(() => {
   const precio = form.precio_base_raw || 0
   const recaudacion = form.recaudacion_minima_raw || 0
   const cupoMax = parseInt(form.cupo_maximo) || 0
+  const intensidad = parseInt(form.intensidad_horaria) || 0
   const costoTotal = costoOperativoTotal.value
 
   let minimoInscritos = 0
@@ -283,7 +288,8 @@ const viabilidad = computed(() => {
 
   const superaCupo = cupoMax > 0 && minimoInscritos > cupoMax
   const noCubreCostos = costoTotal > 0 && recaudacion < costoTotal
-  const esViable = !superaCupo && !noCubreCostos && !horasExcedidas.value && minimoInscritos > 0
+  const horasIncompletas = intensidad > 0 && totalHorasAsignadas.value !== intensidad
+  const esViable = !superaCupo && !noCubreCostos && !horasIncompletas && minimoInscritos > 0
 
   let porcentajeCupo = 0
   if (cupoMax > 0 && minimoInscritos > 0) {
@@ -295,6 +301,9 @@ const viabilidad = computed(() => {
     alertaTexto = `Inviable: Se requieren mínimo ${minimoInscritos} inscritos para punto de equilibrio, pero el cupo máximo es de ${cupoMax} cupos.`
   } else if (horasExcedidas.value) {
     alertaTexto = `Inconsistencia de Horas: Las horas asignadas a los docentes (${totalHorasAsignadas.value} h) superan la intensidad total del curso (${form.intensidad_horaria} h).`
+  } else if (totalHorasAsignadas.value < intensidad) {
+    const faltan = intensidad - totalHorasAsignadas.value
+    alertaTexto = `Distribución Incompleta: Debes distribuir las ${intensidad} horas completas entre los docentes (faltan ${faltan} h por asignar).`
   } else if (noCubreCostos) {
     alertaTexto = `Alerta Financiera: La recaudación mínima (${formatMoney(recaudacion)}) no cubre los costos operativos del programa (${formatMoney(costoTotal)} = Docentes: ${formatMoney(costoTotalDocentes.value)} + Gastos: ${formatMoney(costoTotalGastos.value)}).`
   }
@@ -303,11 +312,33 @@ const viabilidad = computed(() => {
     minimoInscritos,
     superaCupo,
     noCubreCostos,
+    horasIncompletas,
     esViable,
     porcentajeCupo,
     alertaTexto,
   }
 })
+
+// Control estricto de solo dígitos (bloquea letras y símbolos al teclear)
+function permitirSoloDigitos(event) {
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+  const teclasControl = ['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Tab', 'Enter', 'Home', 'End']
+  if (teclasControl.includes(event.key)) return
+
+  if (!/^[0-9]$/.test(event.key)) {
+    event.preventDefault()
+  }
+}
+
+// Pegado seguro: solo deja pasar dígitos numéricos
+function onPasteSoloDigitos(event) {
+  event.preventDefault()
+  const pasteData = (event.clipboardData || window.clipboardData)?.getData('text') || ''
+  const clean = pasteData.replace(/\D/g, '')
+  if (clean) {
+    document.execCommand('insertText', false, clean)
+  }
+}
 
 // Gestión interactiva de docentes modulares
 function agregarDocenteAsignado() {
@@ -339,11 +370,24 @@ function onDocenteSelectChange(item) {
   }
 }
 
+function onInputDocenteHoras(e, item, idx) {
+  const clean = e.target.value.replace(/[^0-9]/g, '')
+  item.horas_asignadas = clean ? parseInt(clean, 10) : ''
+  e.target.value = item.horas_asignadas
+  if (erroresCampos.value['docente_horas_' + idx]) {
+    delete erroresCampos.value['docente_horas_' + idx]
+  }
+  if (erroresCampos.value.distribucion_horas) {
+    delete erroresCampos.value.distribucion_horas
+  }
+}
+
 // Gestión interactiva de otros gastos operativos
 function agregarGastoOperativo() {
   gastosOperativos.value.push({
     concepto: '',
     valor: 0,
+    valor_formatted: '',
     observaciones: '',
   })
 }
@@ -352,29 +396,59 @@ function eliminarGastoOperativo(idx) {
   gastosOperativos.value.splice(idx, 1)
 }
 
+function onInputGastoValor(e, gasto, idx) {
+  const num = parseMoney(e.target.value)
+  gasto.valor = num
+  gasto.valor_formatted = num > 0 ? formatMoney(num) : ''
+  e.target.value = gasto.valor_formatted
+  if (erroresCampos.value['gasto_valor_' + idx]) {
+    delete erroresCampos.value['gasto_valor_' + idx]
+  }
+}
+
 // Manejo de inputs monetarios
 function onInputPrecioBase(e) {
   const num = parseMoney(e.target.value)
   form.precio_base_raw = num
   form.precio_base_formatted = num > 0 ? formatMoney(num) : ''
+  e.target.value = form.precio_base_formatted
+  if (erroresCampos.value.precio_base) {
+    delete erroresCampos.value.precio_base
+  }
 }
 
 function onInputRecaudacionMinima(e) {
   const num = parseMoney(e.target.value)
   form.recaudacion_minima_raw = num
   form.recaudacion_minima_formatted = num > 0 ? formatMoney(num) : ''
+  e.target.value = form.recaudacion_minima_formatted
+  if (erroresCampos.value.recaudacion_minima) {
+    delete erroresCampos.value.recaudacion_minima
+  }
 }
 
-// Restricción estricta de solo números
+// Restricción estricta de solo números en inputs numéricos
 function onInputSoloNumeros(e, campo) {
   const clean = e.target.value.replace(/[^0-9]/g, '')
   form[campo] = clean ? parseInt(clean, 10) : ''
+  e.target.value = form[campo]
+  if (campo === 'intensidad_horaria' && docentesAsignados.value.length === 1) {
+    docentesAsignados.value[0].horas_asignadas = form[campo] || 0
+  }
+  if (erroresCampos.value[campo]) {
+    delete erroresCampos.value[campo]
+  }
+  if (erroresCampos.value.distribucion_horas) {
+    delete erroresCampos.value.distribucion_horas
+  }
 }
 
 function abrirModalCrear() {
   modalModo.value = 'crear'
   ofertaEditandoId.value = null
   errorModal.value = ''
+  erroresValidacion.value = []
+  erroresCampos.value = {}
   Object.assign(form, formInicial())
 
   // Asignar primer valor por defecto en los selectores si están disponibles
@@ -408,6 +482,8 @@ function abrirModalEditar(oferta) {
   modalModo.value = 'editar'
   ofertaEditandoId.value = oferta.oferta_academica_id
   errorModal.value = ''
+  erroresValidacion.value = []
+  erroresCampos.value = {}
 
   form.nombre = oferta.nombre || ''
   form.categoria_id = oferta.categoria_id || ''
@@ -452,13 +528,17 @@ function abrirModalEditar(oferta) {
     docentesAsignados.value = []
   }
 
-  // Cargar lista de otros gastos operativos
+  // Cargar lista de otros gastos operativos con formateo de dinero
   if (Array.isArray(oferta.gastos) && oferta.gastos.length > 0) {
-    gastosOperativos.value = oferta.gastos.map(g => ({
-      concepto: g.concepto || '',
-      valor: parseFloat(g.valor) || 0,
-      observaciones: g.observaciones || '',
-    }))
+    gastosOperativos.value = oferta.gastos.map(g => {
+      const val = parseFloat(g.valor) || 0
+      return {
+        concepto: g.concepto || '',
+        valor: val,
+        valor_formatted: val > 0 ? formatMoney(val) : '',
+        observaciones: g.observaciones || '',
+      }
+    })
   } else {
     gastosOperativos.value = []
   }
@@ -469,6 +549,8 @@ function abrirModalEditar(oferta) {
 function cerrarModal() {
   modalAbierto.value = false
   errorModal.value = ''
+  erroresValidacion.value = []
+  erroresCampos.value = {}
 }
 
 // Cierre seguro por doble clic exterior
@@ -480,56 +562,110 @@ function onOverlayDblClick(e) {
 
 async function guardarOferta() {
   errorModal.value = ''
+  erroresValidacion.value = []
+  erroresCampos.value = {}
 
-  if (!form.nombre.trim()) {
-    errorModal.value = 'El nombre del programa académico es obligatorio.'
-    return
+  // 1. Información General y Curricular
+  if (!form.nombre || !form.nombre.trim()) {
+    erroresValidacion.value.push('El nombre del programa académico institucional es obligatorio.')
+    erroresCampos.value.nombre = true
   }
+
   if (!form.categoria_id) {
-    errorModal.value = 'Selecciona una categoría para el programa.'
-    return
+    erroresValidacion.value.push('Debe seleccionar la categoría curricular del programa.')
+    erroresCampos.value.categoria_id = true
   }
+
   if (!form.tipo_inscripcion_id) {
-    errorModal.value = 'Selecciona el tipo de inscripción (área de conocimiento).'
-    return
+    erroresValidacion.value.push('Debe seleccionar el tipo de inscripción (área de conocimiento).')
+    erroresCampos.value.tipo_inscripcion_id = true
   }
-  if (docentesAsignados.value.length === 0) {
-    errorModal.value = 'Debes asignar al menos un docente responsable al programa.'
-    return
-  }
-  for (let i = 0; i < docentesAsignados.value.length; i++) {
-    const doc = docentesAsignados.value[i]
-    if (!doc.docente_id) {
-      errorModal.value = `Selecciona el docente en la fila #${i + 1}.`
-      return
-    }
-    if (!doc.horas_asignadas || doc.horas_asignadas <= 0) {
-      errorModal.value = `Indica las horas a dictar para el docente en la fila #${i + 1}.`
-      return
-    }
-  }
-  if (horasExcedidas.value) {
-    errorModal.value = `La suma de horas de los docentes (${totalHorasAsignadas.value} h) excede la intensidad total del programa (${form.intensidad_horaria} h).`
-    return
-  }
+
   if (!form.periodo_academico_id) {
-    errorModal.value = 'Selecciona el periodo académico correspondiente.'
-    return
+    erroresValidacion.value.push('Debe seleccionar el periodo académico institucional de la Seccional Palmira.')
+    erroresCampos.value.periodo_academico_id = true
   }
-  if (form.precio_base_raw <= 0) {
-    errorModal.value = 'El precio base por participante debe ser mayor a 0.'
-    return
+
+  const intensidad = parseInt(form.intensidad_horaria, 10) || 0
+  if (intensidad <= 0) {
+    erroresValidacion.value.push('La intensidad horaria total del curso debe ser un valor numérico mayor a 0 horas.')
+    erroresCampos.value.intensidad_horaria = true
   }
-  if (form.recaudacion_minima_raw <= 0) {
-    errorModal.value = 'La recaudación mínima debe ser mayor a 0.'
-    return
+
+  const cupoMax = parseInt(form.cupo_maximo, 10) || 0
+  if (cupoMax <= 0) {
+    erroresValidacion.value.push('El cupo máximo de participantes debe ser un número entero mayor a 0.')
+    erroresCampos.value.cupo_maximo = true
   }
+
+  // 2. Equipo Docente y Distribución de Horas
+  if (docentesAsignados.value.length === 0) {
+    erroresValidacion.value.push('Debe asignar al menos un docente responsable al programa académico.')
+    erroresCampos.value.docentes = true
+  } else {
+    docentesAsignados.value.forEach((doc, idx) => {
+      if (!doc.docente_id) {
+        erroresValidacion.value.push(`Docente #${idx + 1}: Debe seleccionar el docente de la lista institucional.`)
+        erroresCampos.value['docente_' + idx] = true
+      }
+      if (!doc.area_materia || !doc.area_materia.trim()) {
+        erroresValidacion.value.push(`Docente #${idx + 1}: Especifique el área o materia que impartirá en el curso.`)
+        erroresCampos.value['docente_area_' + idx] = true
+      }
+      const h = parseInt(doc.horas_asignadas, 10) || 0
+      if (h <= 0) {
+        erroresValidacion.value.push(`Docente #${idx + 1}: Las horas asignadas deben ser un número mayor a 0.`)
+        erroresCampos.value['docente_horas_' + idx] = true
+      }
+    })
+
+    // Restricción crítica: Las horas deben distribuirse completas (no guardar si faltan horas)
+    if (intensidad > 0) {
+      if (totalHorasAsignadas.value < intensidad) {
+        const faltan = intensidad - totalHorasAsignadas.value
+        erroresValidacion.value.push(`Distribución horaria incompleta: Debe distribuir las ${intensidad} horas completas del programa entre los docentes asignados. Faltan ${faltan} horas por asignar.`)
+        erroresCampos.value.distribucion_horas = true
+      } else if (totalHorasAsignadas.value > intensidad) {
+        const exceso = totalHorasAsignadas.value - intensidad
+        erroresValidacion.value.push(`Exceso en horas docentes: Las horas asignadas (${totalHorasAsignadas.value} h) superan la intensidad total del curso (${intensidad} h) por ${exceso} horas.`)
+        erroresCampos.value.distribucion_horas = true
+      }
+    }
+  }
+
+  // 3. Gastos Operativos (si hay concepto, el valor debe ser mayor a 0)
+  gastosOperativos.value.forEach((g, gIdx) => {
+    if (g.concepto && g.concepto.trim() && (!g.valor || g.valor <= 0)) {
+      erroresValidacion.value.push(`Gasto Operativo #${gIdx + 1} (${g.concepto}): Ingrese un valor mayor a $0 en formato de dinero.`)
+      erroresCampos.value['gasto_valor_' + gIdx] = true
+    }
+  })
+
+  // 4. Parámetros Financieros & Viabilidad
+  if (!form.precio_base_raw || form.precio_base_raw <= 0) {
+    erroresValidacion.value.push('El precio base por participante debe ser un monto numérico mayor a $0.')
+    erroresCampos.value.precio_base = true
+  }
+
+  if (!form.recaudacion_minima_raw || form.recaudacion_minima_raw <= 0) {
+    erroresValidacion.value.push('La recaudación mínima para el punto de equilibrio debe ser mayor a $0.')
+    erroresCampos.value.recaudacion_minima = true
+  }
+
   if (viabilidad.value.superaCupo) {
-    errorModal.value = viabilidad.value.alertaTexto
-    return
+    erroresValidacion.value.push(viabilidad.value.alertaTexto)
+    erroresCampos.value.cupo_maximo = true
   }
+
   if (viabilidad.value.noCubreCostos) {
-    errorModal.value = viabilidad.value.alertaTexto
+    erroresValidacion.value.push(viabilidad.value.alertaTexto)
+    erroresCampos.value.recaudacion_minima = true
+  }
+
+  // Si existen errores, detener ejecución y hacer scroll al banner de validación
+  if (erroresValidacion.value.length > 0) {
+    const dialogEl = document.querySelector('.modal-body-form')
+    if (dialogEl) dialogEl.scrollTop = 0
     return
   }
 
@@ -590,12 +726,16 @@ async function guardarOferta() {
   } catch (err) {
     console.error('Error al guardar oferta:', err)
     if (err.response && err.response.data && err.response.data.errors) {
-      const primerError = Object.values(err.response.data.errors)[0]
-      errorModal.value = Array.isArray(primerError) ? primerError[0] : primerError
+      const serverErrors = Object.values(err.response.data.errors).flat()
+      erroresValidacion.value = serverErrors
+      const dialogEl = document.querySelector('.modal-body-form')
+      if (dialogEl) dialogEl.scrollTop = 0
     } else if (err.response && err.response.data && err.response.data.message) {
-      errorModal.value = err.response.data.message
+      erroresValidacion.value = [err.response.data.message]
+      const dialogEl = document.querySelector('.modal-body-form')
+      if (dialogEl) dialogEl.scrollTop = 0
     } else {
-      errorModal.value = 'Ocurrió un error al procesar la solicitud. Por favor intenta de nuevo.'
+      errorModal.value = 'Ocurrió un error al procesar la solicitud en el servidor institucional. Por favor intente de nuevo.'
     }
   } finally {
     guardando.value = false
@@ -989,7 +1129,53 @@ async function guardarOferta() {
         </div>
 
         <!-- Formulario en Dos Columnas -->
-        <form class="modal-body-form" @submit.prevent="guardarOferta">
+        <form class="modal-body-form" novalidate @submit.prevent="guardarOferta">
+          <!-- BANNER INSTITUCIONAL UNIVALLE: VALIDACIÓN DE REQUISITOS OBLIGATORIOS -->
+          <transition name="univalle-fade">
+            <div v-if="erroresValidacion.length > 0" class="univalle-alert-banner" role="alert">
+              <div class="univalle-alert-header">
+                <div class="univalle-alert-brand">
+                  <div class="univalle-shield-icon-box">
+                    <svg viewBox="0 0 24 24" class="univalle-shield-svg">
+                      <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" fill="#C20E1A" />
+                      <path d="M12 7v5M12 15h.01" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" />
+                    </svg>
+                  </div>
+                  <div class="univalle-alert-titles">
+                    <span class="univalle-entity-tag">UNIVERSIDAD DEL VALLE • SECCIONAL PALMIRA</span>
+                    <h4 class="univalle-alert-title">Requisitos Obligatorios Pendientes por Completar</h4>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="univalle-alert-dismiss"
+                  title="Cerrar advertencia"
+                  @click="erroresValidacion = []"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <line x1="18" y1="6" x2="6" y2="18" />
+                    <line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              </div>
+              <div class="univalle-alert-content">
+                <p class="univalle-alert-intro">
+                  Estimado coordinador(a), para registrar la oferta curricular institucional debe corregir las siguientes inconsistencias:
+                </p>
+                <ul class="univalle-alert-list">
+                  <li v-for="(msg, i) in erroresValidacion" :key="i" class="univalle-alert-item">
+                    <svg class="univalle-item-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="12" y1="8" x2="12" y2="12" />
+                      <line x1="12" y1="16" x2="12.01" y2="16" />
+                    </svg>
+                    <span>{{ msg }}</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </transition>
+
           <div class="modal-columns-grid">
             <!-- COLUMNA 1: INFORMACIÓN CURRICULAR Y DOCENTE -->
             <div class="form-column">
@@ -1009,8 +1195,8 @@ async function guardarOferta() {
                   v-model="form.nombre"
                   type="text"
                   class="field-input"
+                  :class="{ 'field-input-error-univalle': erroresCampos.nombre }"
                   placeholder="Ej: Diplomado en Inteligencia Artificial Aplicada"
-                  required
                 />
               </div>
 
@@ -1018,7 +1204,11 @@ async function guardarOferta() {
               <div class="form-row-2">
                 <div class="form-field">
                   <label class="field-label">Categoría <span class="required">*</span></label>
-                  <select v-model="form.categoria_id" class="field-select" required>
+                  <select
+                    v-model="form.categoria_id"
+                    class="field-select"
+                    :class="{ 'field-input-error-univalle': erroresCampos.categoria_id }"
+                  >
                     <option v-for="cat in categorias" :key="cat.categoria_id" :value="cat.categoria_id">
                       {{ cat.nombre }}
                     </option>
@@ -1027,7 +1217,11 @@ async function guardarOferta() {
 
                 <div class="form-field">
                   <label class="field-label">Tipo Inscripción (Área) <span class="required">*</span></label>
-                  <select v-model="form.tipo_inscripcion_id" class="field-select" required>
+                  <select
+                    v-model="form.tipo_inscripcion_id"
+                    class="field-select"
+                    :class="{ 'field-input-error-univalle': erroresCampos.tipo_inscripcion_id }"
+                  >
                     <option v-for="tipo in tiposInscripcion" :key="tipo.tipo_inscripcion_id" :value="tipo.tipo_inscripcion_id">
                       {{ tipo.nombre }}
                     </option>
@@ -1039,7 +1233,7 @@ async function guardarOferta() {
               <div class="form-row-2">
                 <div class="form-field">
                   <label class="field-label">Modalidad <span class="required">*</span></label>
-                  <select v-model="form.modalidad" class="field-select" required>
+                  <select v-model="form.modalidad" class="field-select">
                     <option value="Virtual">Virtual</option>
                     <option value="Presencial">Presencial</option>
                   </select>
@@ -1047,7 +1241,11 @@ async function guardarOferta() {
 
                 <div class="form-field">
                   <label class="field-label">Periodo Académico <span class="required">*</span></label>
-                  <select v-model="form.periodo_academico_id" class="field-select" required>
+                  <select
+                    v-model="form.periodo_academico_id"
+                    class="field-select"
+                    :class="{ 'field-input-error-univalle': erroresCampos.periodo_academico_id }"
+                  >
                     <option v-for="per in periodosAcademicos" :key="per.periodo_academico_id" :value="per.periodo_academico_id">
                       {{ per.codigo || `${per.anio}-${per.periodo}` }}
                     </option>
@@ -1063,8 +1261,10 @@ async function guardarOferta() {
                     :value="form.intensidad_horaria"
                     type="text"
                     class="field-input text-right"
+                    :class="{ 'field-input-error-univalle': erroresCampos.intensidad_horaria || erroresCampos.distribucion_horas }"
                     maxlength="4"
-                    required
+                    @keypress="permitirSoloDigitos"
+                    @paste="onPasteSoloDigitos"
                     @input="onInputSoloNumeros($event, 'intensidad_horaria')"
                   />
                 </div>
@@ -1075,15 +1275,17 @@ async function guardarOferta() {
                     :value="form.cupo_maximo"
                     type="text"
                     class="field-input text-right"
+                    :class="{ 'field-input-error-univalle': erroresCampos.cupo_maximo }"
                     maxlength="4"
-                    required
+                    @keypress="permitirSoloDigitos"
+                    @paste="onPasteSoloDigitos"
                     @input="onInputSoloNumeros($event, 'cupo_maximo')"
                   />
                 </div>
               </div>
 
               <!-- EQUIPO DOCENTE Y DISTRIBUCIÓN DE HORAS MODULARES (SEGÚN WIREFRAME) -->
-              <div class="wireframe-modular-section">
+              <div class="wireframe-modular-section" :class="{ 'wireframe-section-error': erroresCampos.distribucion_horas }">
                 <div class="wireframe-section-header">
                   <span class="wireframe-title">Equipo Docente y Distribución de Horas</span>
                   <div class="hours-meter-badge" :class="{
@@ -1093,7 +1295,7 @@ async function guardarOferta() {
                   }">
                     <span>{{ totalHorasAsignadas }} / {{ form.intensidad_horaria }} h</span>
                     <small v-if="totalHorasAsignadas === Number(form.intensidad_horaria)">✓ Completo</small>
-                    <small v-else-if="horasExcedidas">⚠ Excede</small>
+                    <small v-else-if="horasExcedidas">⚠ Excede {{ totalHorasAsignadas - Number(form.intensidad_horaria) }}h</small>
                     <small v-else>Faltan {{ horasRestantes }}h</small>
                   </div>
                 </div>
@@ -1114,7 +1316,7 @@ async function guardarOferta() {
                       <select
                         v-model="item.docente_id"
                         class="field-select wireframe-input"
-                        required
+                        :class="{ 'field-input-error-univalle': erroresCampos['docente_' + idx] }"
                         @change="onDocenteSelectChange(item)"
                       >
                         <option value="" disabled>Seleccione docente...</option>
@@ -1130,21 +1332,23 @@ async function guardarOferta() {
                         v-model="item.area_materia"
                         type="text"
                         class="field-input wireframe-input"
+                        :class="{ 'field-input-error-univalle': erroresCampos['docente_area_' + idx] }"
                         placeholder="Área o materia..."
-                        required
                       />
                     </div>
 
-                    <!-- horas -->
+                    <!-- horas (solo dígitos numéricos) -->
                     <div class="col-horas">
                       <input
-                        v-model.number="item.horas_asignadas"
-                        type="number"
-                        min="1"
-                        :max="form.intensidad_horaria"
+                        :value="item.horas_asignadas"
+                        type="text"
                         class="field-input wireframe-input text-center"
+                        :class="{ 'field-input-error-univalle': erroresCampos['docente_horas_' + idx] || erroresCampos.distribucion_horas }"
                         placeholder="Horas"
-                        required
+                        maxlength="4"
+                        @keypress="permitirSoloDigitos"
+                        @paste="onPasteSoloDigitos"
+                        @input="onInputDocenteHoras($event, item, idx)"
                       />
                     </div>
 
@@ -1214,18 +1418,18 @@ async function guardarOferta() {
                         type="text"
                         class="field-input wireframe-input"
                         placeholder="Ej. Licencias Cloud, Refrigerios, Publicidad..."
-                        required
                       />
                     </div>
                     <div class="col-valor">
                       <input
-                        v-model.number="gasto.valor"
-                        type="number"
-                        min="0"
-                        step="5000"
+                        :value="gasto.valor_formatted"
+                        type="text"
                         class="field-input wireframe-input text-right"
-                        placeholder="0"
-                        required
+                        :class="{ 'field-input-error-univalle': erroresCampos['gasto_valor_' + gIdx] }"
+                        placeholder="$ 0"
+                        @keypress="permitirSoloDigitos"
+                        @paste="onPasteSoloDigitos"
+                        @input="onInputGastoValor($event, gasto, gIdx)"
                       />
                     </div>
                     <div class="col-action">
@@ -1311,7 +1515,7 @@ async function guardarOferta() {
                 <span>2. Viabilidad Financiera & Cronograma</span>
               </div>
 
-              <!-- Precio Base y Recaudación Mínima (Formateados como Moneda) -->
+              <!-- Precio Base y Recaudación Mínima (Formateados como Moneda y con bloqueo de letras) -->
               <div class="form-row-2">
                 <div class="form-field">
                   <label class="field-label">Precio Base (COP) <span class="required">*</span></label>
@@ -1319,8 +1523,10 @@ async function guardarOferta() {
                     :value="form.precio_base_formatted"
                     type="text"
                     class="field-input text-right"
+                    :class="{ 'field-input-error-univalle': erroresCampos.precio_base }"
                     placeholder="$ 350.000"
-                    required
+                    @keypress="permitirSoloDigitos"
+                    @paste="onPasteSoloDigitos"
                     @input="onInputPrecioBase"
                   />
                 </div>
@@ -1331,8 +1537,10 @@ async function guardarOferta() {
                     :value="form.recaudacion_minima_formatted"
                     type="text"
                     class="field-input text-right"
+                    :class="{ 'field-input-error-univalle': erroresCampos.recaudacion_minima }"
                     placeholder="$ 5.250.000"
-                    required
+                    @keypress="permitirSoloDigitos"
+                    @paste="onPasteSoloDigitos"
                     @input="onInputRecaudacionMinima"
                   />
                 </div>
@@ -2222,6 +2430,154 @@ async function guardarOferta() {
   color: #991B1B;
   font-size: 13px;
   font-weight: 600;
+}
+
+/* BANNER INSTITUCIONAL UNIVALLE DE VALIDACIÓN OBLIGATORIA */
+.univalle-alert-banner {
+  background: #FFFBFB;
+  border: 1.5px solid #FECACA;
+  border-left: 5px solid #C20E1A;
+  border-radius: 10px;
+  padding: 14px 18px;
+  margin-bottom: 20px;
+  box-shadow: 0 4px 14px rgba(194, 14, 26, 0.08);
+}
+
+.univalle-fade-enter-active,
+.univalle-fade-leave-active {
+  transition: all 0.25s ease-out;
+}
+
+.univalle-fade-enter-from,
+.univalle-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+.univalle-alert-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #FEE2E2;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+}
+
+.univalle-alert-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.univalle-shield-icon-box {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  background: #FFF1F2;
+  border: 1px solid #FECDD3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.univalle-shield-svg {
+  width: 20px;
+  height: 20px;
+}
+
+.univalle-alert-titles {
+  display: flex;
+  flex-direction: column;
+}
+
+.univalle-entity-tag {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #C20E1A;
+  text-transform: uppercase;
+}
+
+.univalle-alert-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #881337;
+  margin: 0;
+}
+
+.univalle-alert-dismiss {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid #FECACA;
+  background: #FFFFFF;
+  color: #991B1B;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.univalle-alert-dismiss:hover {
+  background: #FEE2E2;
+  color: #7F1D1D;
+}
+
+.univalle-alert-dismiss svg {
+  width: 13px;
+  height: 13px;
+}
+
+.univalle-alert-intro {
+  font-size: 11.5px;
+  color: #4B5563;
+  font-weight: 600;
+  margin: 0 0 8px 0;
+}
+
+.univalle-alert-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.univalle-alert-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #991B1B;
+  background: #FEF2F2;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border-left: 3px solid #DC2626;
+  line-height: 1.35;
+}
+
+.univalle-item-icon {
+  width: 14px;
+  height: 14px;
+  color: #DC2626;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+/* RESALTADO INSTITUCIONAL DE CAMPOS CON ERROR */
+.field-input-error-univalle {
+  border-color: #C20E1A !important;
+  background-color: #FFFBFB !important;
+  box-shadow: 0 0 0 2.5px rgba(194, 14, 26, 0.15) !important;
+}
+
+.wireframe-section-error {
+  border-color: #F87171 !important;
+  background: #FFFDFD !important;
 }
 
 .modal-body-form {

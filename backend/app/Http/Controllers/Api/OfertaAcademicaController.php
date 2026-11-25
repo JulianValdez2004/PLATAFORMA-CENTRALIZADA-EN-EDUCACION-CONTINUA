@@ -476,13 +476,25 @@ class OfertaAcademicaController extends Controller
         $intensidad = (int) $validated['intensidad_horaria'];
         $analisisCostos = $this->resolverCostosYDocentes($validated, $intensidad);
 
-        // Validación de coherencia de horas de docentes
-        if ($analisisCostos['horas_docentes_total'] > $intensidad) {
-            throw ValidationException::withMessages([
-                'intensidad_horaria' => [
-                    "La suma de horas asignadas a los docentes ({$analisisCostos['horas_docentes_total']} h) excede la intensidad horaria total del curso ({$intensidad} h).",
-                ],
-            ]);
+        // Validación estricta: las horas de los docentes deben sumar exactamente la intensidad horaria del programa
+        if (!empty($analisisCostos['docentes'])) {
+            if ($analisisCostos['horas_docentes_total'] !== $intensidad) {
+                if ($analisisCostos['horas_docentes_total'] < $intensidad) {
+                    $faltan = $intensidad - $analisisCostos['horas_docentes_total'];
+                    throw ValidationException::withMessages([
+                        'intensidad_horaria' => [
+                            "Distribución incompleta de horas: Debe distribuir las {$intensidad} horas completas del programa entre los docentes asignados. Faltan {$faltan} horas por asignar.",
+                        ],
+                    ]);
+                } else {
+                    $exceso = $analisisCostos['horas_docentes_total'] - $intensidad;
+                    throw ValidationException::withMessages([
+                        'intensidad_horaria' => [
+                            "La suma de horas asignadas a los docentes ({$analisisCostos['horas_docentes_total']} h) excede la intensidad horaria total del curso ({$intensidad} h) por {$exceso} horas.",
+                        ],
+                    ]);
+                }
+            }
         }
 
         // Validación de viabilidad financiera: recaudación mínima debe cubrir costos operativos
@@ -591,12 +603,24 @@ class OfertaAcademicaController extends Controller
         if ($actualizarDocentes || $actualizarGastos) {
             $analisisCostos = $this->resolverCostosYDocentes($validated, $intensidad);
 
-            if ($analisisCostos['horas_docentes_total'] > $intensidad) {
-                throw ValidationException::withMessages([
-                    'intensidad_horaria' => [
-                        "La suma de horas asignadas a los docentes ({$analisisCostos['horas_docentes_total']} h) excede la intensidad horaria del curso ({$intensidad} h).",
-                    ],
-                ]);
+            if (!empty($analisisCostos['docentes'])) {
+                if ($analisisCostos['horas_docentes_total'] !== $intensidad) {
+                    if ($analisisCostos['horas_docentes_total'] < $intensidad) {
+                        $faltan = $intensidad - $analisisCostos['horas_docentes_total'];
+                        throw ValidationException::withMessages([
+                            'intensidad_horaria' => [
+                                "Distribución incompleta de horas: Debe distribuir las {$intensidad} horas completas del programa entre los docentes asignados. Faltan {$faltan} horas por asignar.",
+                            ],
+                        ]);
+                    } else {
+                        $exceso = $analisisCostos['horas_docentes_total'] - $intensidad;
+                        throw ValidationException::withMessages([
+                            'intensidad_horaria' => [
+                                "La suma de horas asignadas a los docentes ({$analisisCostos['horas_docentes_total']} h) excede la intensidad horaria del curso ({$intensidad} h) por {$exceso} horas.",
+                            ],
+                        ]);
+                    }
+                }
             }
 
             if ($recaudacionMinima < $analisisCostos['costo_operativo_total']) {

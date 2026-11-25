@@ -545,4 +545,44 @@ class OfertaAcademicaTest extends TestCase
         $response->assertStatus(422)
             ->assertJsonValidationErrors(['recaudacion_minima']);
     }
+
+    public function test_crear_oferta_rechaza_si_horas_de_docentes_estan_incompletas(): void
+    {
+        $this->autenticarComoAdmin();
+
+        $categoria = CategoriaOferta::first();
+        $tipo = TipoInscripcion::first();
+        $periodo = PeriodoAcademico::first();
+        $docente = Docente::first();
+
+        // Intensidad 50 horas, pero solo se asignan 30 horas a los docentes (faltan 20h)
+        $payload = [
+            'categoria_id' => $categoria->categoria_id,
+            'tipo_inscripcion_id' => $tipo->tipo_inscripcion_id,
+            'nombre' => 'Curso con Horas Incompletas',
+            'modalidad' => 'Virtual',
+            'intensidad_horaria' => 50,
+            'precio_base' => 300000,
+            'recaudacion_minima' => 6000000,
+            'periodo_academico_id' => $periodo->periodo_academico_id,
+            'fecha_apertura' => '2026-03-01',
+            'fecha_cierre_inscripciones' => '2026-04-15',
+            'fecha_inicio' => '2026-05-01',
+            'fecha_fin' => '2026-06-30',
+            'cupo_maximo' => 20,
+            'docentes' => [
+                [
+                    'docente_id' => $docente->docente_id,
+                    'area_materia' => 'Módulo Inicial',
+                    'horas_asignadas' => 30, // 30 < 50
+                    'valor_hora' => 60000,
+                ],
+            ],
+        ];
+
+        $response = $this->postJson('/api/admin/ofertas', $payload);
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['intensidad_horaria']);
+        $this->assertStringContainsString('Distribución incompleta de horas', $response->json('errors.intensidad_horaria.0'));
+    }
 }
