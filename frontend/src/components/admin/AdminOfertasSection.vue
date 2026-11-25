@@ -202,6 +202,29 @@ const ofertasFiltradas = computed(() => {
   })
 })
 
+// Utilidades de Fechas Institucionales
+function getHoyStr() {
+  const d = new Date()
+  const year = d.getFullYear()
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function sumarDias(fechaStr, dias = 1) {
+  if (!fechaStr) return ''
+  const partes = String(fechaStr).split('T')[0].split('-')
+  if (partes.length !== 3) return ''
+  const d = new Date(Number(partes[0]), Number(partes[1]) - 1, Number(partes[2]))
+  d.setDate(d.getDate() + dias)
+  const year = d.getFullYear()
+  const month = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+const hoyStr = computed(() => getHoyStr())
+
 // --- MODAL DE CREACIÓN Y EDICIÓN ---
 const modalAbierto = ref(false)
 const modalModo = ref('crear') // 'crear' | 'editar'
@@ -209,27 +232,100 @@ const ofertaEditandoId = ref(null)
 const guardando = ref(false)
 const errorModal = ref('')
 
-const formInicial = () => ({
-  nombre: '',
-  categoria_id: '',
-  tipo_inscripcion_id: '',
-  modalidad: 'Virtual',
-  periodo_academico_id: '',
-  docente_id: '',
-  intensidad_horaria: 40,
-  cupo_maximo: 30,
-  precio_base_raw: 350000,
-  recaudacion_minima_raw: 5250000,
-  precio_base_formatted: '$ 350.000',
-  recaudacion_minima_formatted: '$ 5.250.000',
-  fecha_apertura: '2026-02-01',
-  fecha_cierre_inscripciones: '2026-04-30',
-  fecha_inicio: '2026-05-10',
-  fecha_fin: '2026-06-20',
-  estado_oferta_id: 1,
-  imagen_url: '',
-  descripcion: '',
-})
+// Manejo de archivo de imagen
+const imageInputRef = ref(null)
+const archivoImagen = ref(null)
+const imagenPreviewUrl = ref('')
+
+function triggerImageInput() {
+  imageInputRef.value?.click()
+}
+
+function onImageSelected(e) {
+  const file = e.target.files?.[0]
+  if (!file) return
+
+  // Validar tamaño máximo 5 MB (5,242,880 bytes)
+  const maxBytes = 5 * 1024 * 1024
+  if (file.size > maxBytes) {
+    erroresValidacion.value = ['La imagen seleccionada supera el límite máximo permitido de 5 MB.']
+    archivoImagen.value = null
+    imagenPreviewUrl.value = ''
+    e.target.value = ''
+    return
+  }
+
+  // Validar formato de imagen
+  if (!file.type.startsWith('image/')) {
+    erroresValidacion.value = ['El archivo seleccionado debe ser una imagen válida (JPG, PNG, WEBP).']
+    archivoImagen.value = null
+    imagenPreviewUrl.value = ''
+    e.target.value = ''
+    return
+  }
+
+  archivoImagen.value = file
+  imagenPreviewUrl.value = URL.createObjectURL(file)
+  erroresValidacion.value = erroresValidacion.value.filter(msg => !msg.toLowerCase().includes('imagen'))
+}
+
+function removerImagen() {
+  archivoImagen.value = null
+  imagenPreviewUrl.value = ''
+  form.imagen_url = ''
+  if (imageInputRef.value) {
+    imageInputRef.value.value = ''
+  }
+}
+
+// Cascada de fechas oficiales
+function onFechaAperturaChange() {
+  if (form.fecha_apertura && form.fecha_cierre_inscripciones && form.fecha_cierre_inscripciones < form.fecha_apertura) {
+    form.fecha_cierre_inscripciones = form.fecha_apertura
+  }
+  onFechaCierreChange()
+}
+
+function onFechaCierreChange() {
+  if (form.fecha_cierre_inscripciones && form.fecha_inicio && form.fecha_inicio <= form.fecha_cierre_inscripciones) {
+    form.fecha_inicio = sumarDias(form.fecha_cierre_inscripciones, 1)
+  }
+  onFechaInicioChange()
+}
+
+function onFechaInicioChange() {
+  if (form.fecha_inicio && form.fecha_fin && form.fecha_fin <= form.fecha_inicio) {
+    form.fecha_fin = sumarDias(form.fecha_inicio, 1)
+  }
+}
+
+const formInicial = () => {
+  const hoy = getHoyStr()
+  const cierre = sumarDias(hoy, 30)
+  const inicio = sumarDias(cierre, 10)
+  const fin = sumarDias(inicio, 40)
+  return {
+    nombre: '',
+    categoria_id: '',
+    tipo_inscripcion_id: '',
+    modalidad: 'Virtual',
+    periodo_academico_id: '',
+    docente_id: '',
+    intensidad_horaria: 40,
+    cupo_maximo: 30,
+    precio_base_raw: 350000,
+    recaudacion_minima_raw: 5250000,
+    precio_base_formatted: '$ 350.000',
+    recaudacion_minima_formatted: '$ 5.250.000',
+    fecha_apertura: hoy,
+    fecha_cierre_inscripciones: cierre,
+    fecha_inicio: inicio,
+    fecha_fin: fin,
+    estado_oferta_id: 1,
+    imagen_url: '',
+    descripcion: '',
+  }
+}
 
 const form = reactive(formInicial())
 
@@ -449,6 +545,11 @@ function abrirModalCrear() {
   errorModal.value = ''
   erroresValidacion.value = []
   erroresCampos.value = {}
+  archivoImagen.value = null
+  imagenPreviewUrl.value = ''
+  if (imageInputRef.value) {
+    imageInputRef.value.value = ''
+  }
   Object.assign(form, formInicial())
 
   // Asignar primer valor por defecto en los selectores si están disponibles
@@ -484,6 +585,11 @@ function abrirModalEditar(oferta) {
   errorModal.value = ''
   erroresValidacion.value = []
   erroresCampos.value = {}
+  archivoImagen.value = null
+  imagenPreviewUrl.value = oferta.imagen_url || ''
+  if (imageInputRef.value) {
+    imageInputRef.value.value = ''
+  }
 
   form.nombre = oferta.nombre || ''
   form.categoria_id = oferta.categoria_id || ''
@@ -662,6 +768,25 @@ async function guardarOferta() {
     erroresCampos.value.recaudacion_minima = true
   }
 
+  // 5. Validación de Cronograma y Fechas Institucionales
+  const hoyActual = getHoyStr()
+  if (modalModo.value === 'crear' && form.fecha_apertura && form.fecha_apertura < hoyActual) {
+    erroresValidacion.value.push('La fecha de apertura de inscripciones no puede ser menor a la fecha actual.')
+    erroresCampos.value.fecha_apertura = true
+  }
+  if (form.fecha_apertura && form.fecha_cierre_inscripciones && form.fecha_cierre_inscripciones < form.fecha_apertura) {
+    erroresValidacion.value.push('El cierre de inscripciones no puede ser menor a la fecha de apertura.')
+    erroresCampos.value.fecha_cierre_inscripciones = true
+  }
+  if (form.fecha_cierre_inscripciones && form.fecha_inicio && form.fecha_inicio <= form.fecha_cierre_inscripciones) {
+    erroresValidacion.value.push('La fecha de inicio de clases no puede ser igual o anterior a la fecha de cierre de inscripciones.')
+    erroresCampos.value.fecha_inicio = true
+  }
+  if (form.fecha_inicio && form.fecha_fin && form.fecha_fin <= form.fecha_inicio) {
+    erroresValidacion.value.push('La fecha de finalización de clases no puede ser igual o menor a la fecha de inicio de clases.')
+    erroresCampos.value.fecha_fin = true
+  }
+
   // Si existen errores, detener ejecución y hacer scroll al banner de validación
   if (erroresValidacion.value.length > 0) {
     const dialogEl = document.querySelector('.modal-body-form')
@@ -671,43 +796,54 @@ async function guardarOferta() {
 
   guardando.value = true
 
-  const payload = {
-    categoria_id: Number(form.categoria_id),
-    tipo_inscripcion_id: Number(form.tipo_inscripcion_id),
-    nombre: form.nombre.trim(),
-    descripcion: form.descripcion ? form.descripcion.trim() : null,
-    modalidad: form.modalidad,
-    intensidad_horaria: Number(form.intensidad_horaria),
-    precio_base: Number(form.precio_base_raw),
-    recaudacion_minima: Number(form.recaudacion_minima_raw),
-    periodo_academico_id: Number(form.periodo_academico_id),
-    fecha_apertura: form.fecha_apertura,
-    fecha_cierre_inscripciones: form.fecha_cierre_inscripciones,
-    fecha_inicio: form.fecha_inicio,
-    fecha_fin: form.fecha_fin,
-    cupo_maximo: Number(form.cupo_maximo),
-    estado_oferta_id: Number(form.estado_oferta_id),
-    imagen_url: form.imagen_url ? form.imagen_url.trim() : null,
-    // Estructura modular de docentes
-    docentes: docentesAsignados.value.map(d => ({
-      docente_id: Number(d.docente_id),
-      area_materia: d.area_materia ? d.area_materia.trim() : 'Docencia Modular',
-      horas_asignadas: Number(d.horas_asignadas || 0),
-      valor_hora: Number(d.valor_hora || 0),
-    })),
-    // Rubros de otros gastos operativos
-    gastos: gastosOperativos.value
-      .filter(g => g.concepto && g.concepto.trim())
-      .map(g => ({
-        concepto: g.concepto.trim(),
-        valor: Number(g.valor || 0),
-        observaciones: g.observaciones ? g.observaciones.trim() : null,
-      })),
+  const formData = new FormData()
+  formData.append('categoria_id', Number(form.categoria_id))
+  formData.append('tipo_inscripcion_id', Number(form.tipo_inscripcion_id))
+  formData.append('nombre', form.nombre.trim())
+  if (form.descripcion) formData.append('descripcion', form.descripcion.trim())
+  formData.append('modalidad', form.modalidad)
+  formData.append('intensidad_horaria', Number(form.intensidad_horaria))
+  formData.append('precio_base', Number(form.precio_base_raw))
+  formData.append('recaudacion_minima', Number(form.recaudacion_minima_raw))
+  formData.append('periodo_academico_id', Number(form.periodo_academico_id))
+  formData.append('fecha_apertura', form.fecha_apertura)
+  formData.append('fecha_cierre_inscripciones', form.fecha_cierre_inscripciones)
+  formData.append('fecha_inicio', form.fecha_inicio)
+  formData.append('fecha_fin', form.fecha_fin)
+  formData.append('cupo_maximo', Number(form.cupo_maximo))
+  formData.append('estado_oferta_id', Number(form.estado_oferta_id))
+
+  // Manejo de archivo de imagen (máx 5MB) o URL
+  if (archivoImagen.value) {
+    formData.append('imagen', archivoImagen.value)
+  } else if (form.imagen_url) {
+    formData.append('imagen_url', form.imagen_url.trim())
   }
+
+  // Estructura modular de docentes
+  const docentesPayload = docentesAsignados.value.map(d => ({
+    docente_id: Number(d.docente_id),
+    area_materia: d.area_materia ? d.area_materia.trim() : 'Docencia Modular',
+    horas_asignadas: Number(d.horas_asignadas || 0),
+    valor_hora: Number(d.valor_hora || 0),
+  }))
+  formData.append('docentes', JSON.stringify(docentesPayload))
+
+  // Rubros de otros gastos operativos
+  const gastosPayload = gastosOperativos.value
+    .filter(g => g.concepto && g.concepto.trim())
+    .map(g => ({
+      concepto: g.concepto.trim(),
+      valor: Number(g.valor || 0),
+      observaciones: g.observaciones ? g.observaciones.trim() : null,
+    }))
+  formData.append('gastos', JSON.stringify(gastosPayload))
 
   try {
     if (modalModo.value === 'crear') {
-      const res = await apiClient.post('/admin/ofertas', payload)
+      const res = await apiClient.post('/admin/ofertas', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
       if (res.data && res.data.data) {
         mostrarNotificacion('¡Oferta académica creada exitosamente!')
         cerrarModal()
@@ -715,7 +851,10 @@ async function guardarOferta() {
         notificarCambio('oferta_creada', { id: res.data.data.oferta_academica_id })
       }
     } else {
-      const res = await apiClient.put(`/admin/ofertas/${ofertaEditandoId.value}`, payload)
+      formData.append('_method', 'PUT')
+      const res = await apiClient.post(`/admin/ofertas/${ofertaEditandoId.value}`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
       if (res.data && res.data.data) {
         mostrarNotificacion('Oferta académica actualizada con éxito.')
         cerrarModal()
@@ -941,7 +1080,7 @@ async function guardarOferta() {
               <th>Programa Académico</th>
               <th>Tipo Inscripción</th>
               <th>Modalidad</th>
-              <th>Periodo</th>
+              <th class="th-periodo">Periodo</th>
               <th>Precio Base</th>
               <th>Recaudación Mín.</th>
               <!-- INSCRITOS MÍNIMOS: SOLO NÚMERO (REQUERIMIENTO) -->
@@ -969,8 +1108,15 @@ async function guardarOferta() {
               <!-- Programa Académico -->
               <td>
                 <div class="course-cell">
-                  <div class="course-avatar">
-                    <svg class="icon-svg" viewBox="0 0 24 24">
+                  <div class="course-avatar" :class="{ 'has-img': oferta.imagen_url }">
+                    <img
+                      v-if="oferta.imagen_url"
+                      :src="oferta.imagen_url"
+                      alt="Portada"
+                      class="course-avatar-img"
+                      @error="$event.target.style.display='none'"
+                    />
+                    <svg v-else class="icon-svg" viewBox="0 0 24 24">
                       <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
                     </svg>
                   </div>
@@ -1003,8 +1149,8 @@ async function guardarOferta() {
                 </span>
               </td>
 
-              <!-- Periodo Académico -->
-              <td>
+              <!-- Periodo Académico (con ancho asegurado para lectura nítida) -->
+              <td class="td-periodo">
                 <span class="periodo-badge">
                   {{ oferta.periodo_academico?.codigo || oferta.periodo_academico || '2026-1' }}
                 </span>
@@ -1464,32 +1610,83 @@ async function guardarOferta() {
                 </div>
               </div>
 
-              <!-- URL Imagen del Programa -->
+              <!-- Imagen de Portada del Programa (Carga máx. 5 MB con almacenamiento y vista previa) -->
               <div class="form-field">
                 <label class="field-label">
-                  URL de Imagen del Curso <span class="optional-label">(Opcional)</span>
+                  Imagen de Portada del Programa <span class="optional-label">(Máx. 5 MB)</span>
                 </label>
-                <div class="image-url-box">
-                  <div class="image-thumb-box">
+
+                <!-- Input oculto de tipo file -->
+                <input
+                  ref="imageInputRef"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/jpg"
+                  class="sr-only"
+                  @change="onImageSelected"
+                />
+
+                <!-- Card de Previsualización si existe imagen -->
+                <div v-if="imagenPreviewUrl || form.imagen_url" class="image-preview-banner-card">
+                  <div class="image-preview-media">
                     <img
-                      v-if="form.imagen_url && form.imagen_url.startsWith('http')"
-                      :src="form.imagen_url"
-                      alt="Miniatura"
-                      class="image-thumb"
-                      @error="form.imagen_url = ''"
+                      :src="imagenPreviewUrl || form.imagen_url"
+                      alt="Vista previa de portada"
+                      class="banner-preview-img"
+                      @error="imagenPreviewUrl = ''"
                     />
-                    <svg v-else class="icon-svg icon-sm text-muted" viewBox="0 0 24 24">
+                    <div class="image-preview-overlay">
+                      <span class="preview-badge-pill">
+                        <svg class="icon-svg icon-xs" viewBox="0 0 24 24">
+                          <polyline points="20 6 9 17 4 12" />
+                        </svg>
+                        Portada del Programa
+                      </span>
+                    </div>
+                  </div>
+                  <div class="image-preview-actions">
+                    <button
+                      type="button"
+                      class="btn-img-action btn-change-img"
+                      @click="triggerImageInput"
+                    >
+                      <svg class="icon-svg icon-sm" viewBox="0 0 24 24">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="17 8 12 3 7 8" />
+                        <line x1="12" y1="3" x2="12" y2="15" />
+                      </svg>
+                      <span>Cambiar Portada</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-img-action btn-remove-img"
+                      @click="removerImagen"
+                    >
+                      <svg class="icon-svg icon-sm" viewBox="0 0 24 24">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                      </svg>
+                      <span>Quitar</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Dropzone interactivo si no hay imagen seleccionada -->
+                <div
+                  v-else
+                  class="image-upload-dropzone"
+                  @click="triggerImageInput"
+                >
+                  <div class="dropzone-icon-box">
+                    <svg class="icon-svg icon-lg" viewBox="0 0 24 24">
                       <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
                       <circle cx="9" cy="9" r="2" />
                       <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
                     </svg>
                   </div>
-                  <input
-                    v-model="form.imagen_url"
-                    type="url"
-                    class="field-input"
-                    placeholder="https://ejemplo.com/banner-curso.jpg"
-                  />
+                  <div class="dropzone-text-group">
+                    <strong class="dropzone-title">Haz clic para cargar la portada del curso</strong>
+                    <span class="dropzone-desc">Formatos: JPG, PNG, WEBP (límite máximo 5 MB)</span>
+                  </div>
                 </div>
               </div>
 
@@ -1630,7 +1827,10 @@ async function guardarOferta() {
                     v-model="form.fecha_apertura"
                     type="date"
                     class="field-input"
+                    :class="{ 'field-input-error-univalle': erroresCampos.fecha_apertura }"
+                    :min="modalModo === 'crear' ? hoyStr : undefined"
                     required
+                    @change="onFechaAperturaChange"
                   />
                 </div>
 
@@ -1640,7 +1840,10 @@ async function guardarOferta() {
                     v-model="form.fecha_cierre_inscripciones"
                     type="date"
                     class="field-input"
+                    :class="{ 'field-input-error-univalle': erroresCampos.fecha_cierre_inscripciones }"
+                    :min="form.fecha_apertura || hoyStr"
                     required
+                    @change="onFechaCierreChange"
                   />
                 </div>
               </div>
@@ -1652,7 +1855,10 @@ async function guardarOferta() {
                     v-model="form.fecha_inicio"
                     type="date"
                     class="field-input"
+                    :class="{ 'field-input-error-univalle': erroresCampos.fecha_inicio }"
+                    :min="sumarDias(form.fecha_cierre_inscripciones, 1)"
                     required
+                    @change="onFechaInicioChange"
                   />
                 </div>
 
@@ -1662,6 +1868,8 @@ async function guardarOferta() {
                     v-model="form.fecha_fin"
                     type="date"
                     class="field-input"
+                    :class="{ 'field-input-error-univalle': erroresCampos.fecha_fin }"
+                    :min="sumarDias(form.fecha_inicio, 1)"
                     required
                   />
                 </div>
@@ -2092,8 +2300,8 @@ async function guardarOferta() {
 }
 
 .course-avatar {
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   border-radius: 8px;
   background: #FFF1F2;
   color: #C20E1A;
@@ -2101,6 +2309,19 @@ async function guardarOferta() {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
+  border: 1px solid #FECDD3;
+}
+
+.course-avatar.has-img {
+  background: #F1F5F9;
+  border-color: #E2E8F0;
+}
+
+.course-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .course-meta {
@@ -2119,6 +2340,15 @@ async function guardarOferta() {
   font-size: 11.5px;
   color: #64748B;
   margin-top: 2px;
+}
+
+/* Espaciado óptimo para la columna del Periodo Académico */
+.th-periodo,
+.td-periodo {
+  min-width: 110px;
+  width: 110px;
+  white-space: nowrap;
+  text-align: center;
 }
 
 /* Badges y Chips */
@@ -2170,13 +2400,18 @@ async function guardarOferta() {
 }
 
 .periodo-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 76px;
   font-size: 12px;
   font-weight: 700;
   color: #0F172A;
   background: #F8FAFC;
-  padding: 3px 8px;
+  padding: 4px 10px;
   border-radius: 6px;
-  border: 1px solid #E2E8F0;
+  border: 1px solid #CBD5E1;
+  letter-spacing: 0.3px;
 }
 
 .precio-texto {
@@ -3082,29 +3317,157 @@ async function guardarOferta() {
   margin-top: 4px;
 }
 
-.image-url-box {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.image-thumb-box {
-  width: 40px;
-  height: 40px;
-  border-radius: 6px;
-  border: 1px solid #CBD5E1;
-  background: #F1F5F9;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* Subida de Imagen Institucional (Dropzone y Preview) */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
   overflow: hidden;
-  flex-shrink: 0;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
-.image-thumb {
+.image-preview-banner-card {
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #FFFFFF;
+}
+
+.image-preview-media {
+  position: relative;
+  width: 100%;
+  height: 130px;
+  background: #0F172A;
+  overflow: hidden;
+}
+
+.banner-preview-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: transform 0.2s ease;
+}
+
+.image-preview-overlay {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+}
+
+.preview-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(15, 23, 42, 0.75);
+  backdrop-filter: blur(4px);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.image-preview-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #F8FAFC;
+  border-top: 1px solid #E2E8F0;
+}
+
+.btn-img-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-change-img {
+  background: #FFFFFF;
+  color: #1E293B;
+  border: 1px solid #CBD5E1;
+}
+
+.btn-change-img:hover {
+  background: #EFF6FF;
+  border-color: #93C5FD;
+  color: #1E40AF;
+}
+
+.btn-remove-img {
+  background: #FFF1F2;
+  color: #BE123C;
+  border: 1px solid #FECDD3;
+}
+
+.btn-remove-img:hover {
+  background: #FFE4E6;
+  border-color: #FDA4AF;
+}
+
+.image-upload-dropzone {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  border: 2px dashed #CBD5E1;
+  border-radius: 10px;
+  background: #F8FAFC;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.image-upload-dropzone:hover {
+  border-color: #C20E1A;
+  background: #FFF5F5;
+}
+
+.dropzone-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  color: #64748B;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: color 0.18s ease;
+}
+
+.image-upload-dropzone:hover .dropzone-icon-box {
+  color: #C20E1A;
+  border-color: #FECDD3;
+}
+
+.dropzone-text-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.dropzone-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1E293B;
+}
+
+.dropzone-desc {
+  font-size: 11.5px;
+  color: #64748B;
+  margin-top: 2px;
 }
 
 .modal-footer {

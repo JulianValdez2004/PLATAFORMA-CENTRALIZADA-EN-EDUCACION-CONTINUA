@@ -75,6 +75,7 @@ Route::get('/catalogos', function () {
 // Oferta Académica Pública (Catálogo de Cursos)
 Route::get('/ofertas', [OfertaAcademicaController::class, 'index']);
 Route::get('/ofertas/{id}', [OfertaAcademicaController::class, 'show']);
+Route::get('/ofertas/{id}/imagen', [OfertaAcademicaController::class, 'streamImagen']);
 Route::post('/ofertas/calcular-minimo', [OfertaAcademicaController::class, 'calcularMinimo']);
 
 // Autenticación y Registro Real
@@ -142,6 +143,7 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
     Route::get('/ofertas', [OfertaAcademicaController::class, 'index']);
     Route::get('/ofertas/{id}', [OfertaAcademicaController::class, 'show']);
     Route::post('/ofertas', [OfertaAcademicaController::class, 'store']);
+    Route::post('/ofertas/{id}', [OfertaAcademicaController::class, 'update']);
     Route::put('/ofertas/{id}', [OfertaAcademicaController::class, 'update']);
     Route::post('/ofertas/calcular-minimo', [OfertaAcademicaController::class, 'calcularMinimo']);
 

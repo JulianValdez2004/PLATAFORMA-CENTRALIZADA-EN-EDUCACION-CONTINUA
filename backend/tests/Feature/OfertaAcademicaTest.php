@@ -11,13 +11,28 @@ use App\Models\PeriodoAcademico;
 use App\Models\Rol;
 use App\Models\TipoInscripcion;
 use App\Models\Usuario;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class OfertaAcademicaTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2026-02-01');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
     private function autenticarComoAdmin(): Usuario
     {
         $rolAdmin = Rol::where('nombre', 'superadmin')->first();
@@ -584,5 +599,258 @@ class OfertaAcademicaTest extends TestCase
         $response->assertStatus(422)
             ->assertJsonValidationErrors(['intensidad_horaria']);
         $this->assertStringContainsString('Distribución incompleta de horas', $response->json('errors.intensidad_horaria.0'));
+    }
+
+    public function test_crear_oferta_rechaza_fecha_apertura_menor_a_fecha_actual(): void
+    {
+        $this->autenticarComoAdmin();
+
+        $categoria = CategoriaOferta::first();
+        $tipo = TipoInscripcion::first();
+        $periodo = PeriodoAcademico::first();
+        $docente = Docente::first();
+
+        // Hoy es 2026-02-01 (fijado en Carbon::setTestNow). Fecha apertura en el pasado: 2026-01-15
+        $payload = [
+            'categoria_id' => $categoria->categoria_id,
+            'tipo_inscripcion_id' => $tipo->tipo_inscripcion_id,
+            'nombre' => 'Curso con Apertura Inválida',
+            'modalidad' => 'Virtual',
+            'intensidad_horaria' => 30,
+            'precio_base' => 300000,
+            'recaudacion_minima' => 3000000,
+            'periodo_academico_id' => $periodo->periodo_academico_id,
+            'fecha_apertura' => '2026-01-15', // < 2026-02-01
+            'fecha_cierre_inscripciones' => '2026-03-15',
+            'fecha_inicio' => '2026-04-01',
+            'fecha_fin' => '2026-05-30',
+            'cupo_maximo' => 20,
+            'docentes' => [
+                [
+                    'docente_id' => $docente->docente_id,
+                    'area_materia' => 'Módulo 1',
+                    'horas_asignadas' => 30,
+                    'valor_hora' => 60000,
+                ],
+            ],
+        ];
+
+        $response = $this->postJson('/api/admin/ofertas', $payload);
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['fecha_apertura']);
+        $this->assertStringContainsString('no puede ser menor a la fecha actual', $response->json('errors.fecha_apertura.0'));
+    }
+
+    public function test_crear_oferta_rechaza_cierre_menor_a_apertura(): void
+    {
+        $this->autenticarComoAdmin();
+
+        $categoria = CategoriaOferta::first();
+        $tipo = TipoInscripcion::first();
+        $periodo = PeriodoAcademico::first();
+        $docente = Docente::first();
+
+        $payload = [
+            'categoria_id' => $categoria->categoria_id,
+            'tipo_inscripcion_id' => $tipo->tipo_inscripcion_id,
+            'nombre' => 'Curso con Cierre Menor a Apertura',
+            'modalidad' => 'Virtual',
+            'intensidad_horaria' => 30,
+            'precio_base' => 300000,
+            'recaudacion_minima' => 3000000,
+            'periodo_academico_id' => $periodo->periodo_academico_id,
+            'fecha_apertura' => '2026-03-20',
+            'fecha_cierre_inscripciones' => '2026-03-10', // < fecha_apertura
+            'fecha_inicio' => '2026-04-01',
+            'fecha_fin' => '2026-05-30',
+            'cupo_maximo' => 20,
+            'docentes' => [
+                [
+                    'docente_id' => $docente->docente_id,
+                    'area_materia' => 'Módulo 1',
+                    'horas_asignadas' => 30,
+                    'valor_hora' => 60000,
+                ],
+            ],
+        ];
+
+        $response = $this->postJson('/api/admin/ofertas', $payload);
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['fecha_cierre_inscripciones']);
+        $this->assertStringContainsString('no puede ser menor a la fecha de apertura', $response->json('errors.fecha_cierre_inscripciones.0'));
+    }
+
+    public function test_crear_oferta_rechaza_inicio_igual_o_anterior_a_cierre_inscripciones(): void
+    {
+        $this->autenticarComoAdmin();
+
+        $categoria = CategoriaOferta::first();
+        $tipo = TipoInscripcion::first();
+        $periodo = PeriodoAcademico::first();
+        $docente = Docente::first();
+
+        $payload = [
+            'categoria_id' => $categoria->categoria_id,
+            'tipo_inscripcion_id' => $tipo->tipo_inscripcion_id,
+            'nombre' => 'Curso con Inicio Incoherente',
+            'modalidad' => 'Virtual',
+            'intensidad_horaria' => 30,
+            'precio_base' => 300000,
+            'recaudacion_minima' => 3000000,
+            'periodo_academico_id' => $periodo->periodo_academico_id,
+            'fecha_apertura' => '2026-02-15',
+            'fecha_cierre_inscripciones' => '2026-03-15',
+            'fecha_inicio' => '2026-03-15', // Igual al cierre (debe ser estrictamente posterior)
+            'fecha_fin' => '2026-05-30',
+            'cupo_maximo' => 20,
+            'docentes' => [
+                [
+                    'docente_id' => $docente->docente_id,
+                    'area_materia' => 'Módulo 1',
+                    'horas_asignadas' => 30,
+                    'valor_hora' => 60000,
+                ],
+            ],
+        ];
+
+        $response = $this->postJson('/api/admin/ofertas', $payload);
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['fecha_inicio']);
+        $this->assertStringContainsString('no puede ser igual o anterior a la fecha de cierre', $response->json('errors.fecha_inicio.0'));
+    }
+
+    public function test_crear_oferta_rechaza_fin_igual_o_menor_a_inicio(): void
+    {
+        $this->autenticarComoAdmin();
+
+        $categoria = CategoriaOferta::first();
+        $tipo = TipoInscripcion::first();
+        $periodo = PeriodoAcademico::first();
+        $docente = Docente::first();
+
+        $payload = [
+            'categoria_id' => $categoria->categoria_id,
+            'tipo_inscripcion_id' => $tipo->tipo_inscripcion_id,
+            'nombre' => 'Curso con Fin Incoherente',
+            'modalidad' => 'Virtual',
+            'intensidad_horaria' => 30,
+            'precio_base' => 300000,
+            'recaudacion_minima' => 3000000,
+            'periodo_academico_id' => $periodo->periodo_academico_id,
+            'fecha_apertura' => '2026-02-15',
+            'fecha_cierre_inscripciones' => '2026-03-15',
+            'fecha_inicio' => '2026-04-01',
+            'fecha_fin' => '2026-04-01', // Igual a inicio (debe ser estrictamente posterior)
+            'cupo_maximo' => 20,
+            'docentes' => [
+                [
+                    'docente_id' => $docente->docente_id,
+                    'area_materia' => 'Módulo 1',
+                    'horas_asignadas' => 30,
+                    'valor_hora' => 60000,
+                ],
+            ],
+        ];
+
+        $response = $this->postJson('/api/admin/ofertas', $payload);
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['fecha_fin']);
+        $this->assertStringContainsString('no puede ser igual o menor a la fecha de inicio', $response->json('errors.fecha_fin.0'));
+    }
+
+    public function test_crear_oferta_rechaza_imagen_mayor_a_5mb(): void
+    {
+        $this->autenticarComoAdmin();
+
+        $categoria = CategoriaOferta::first();
+        $tipo = TipoInscripcion::first();
+        $periodo = PeriodoAcademico::first();
+        $docente = Docente::first();
+
+        Storage::fake('public');
+
+        // Imagen de 6 MB (6144 KB > 5120 KB)
+        $archivoPesado = UploadedFile::fake()->image('portada_muy_grande.jpg')->size(6144);
+
+        $payload = [
+            'categoria_id' => $categoria->categoria_id,
+            'tipo_inscripcion_id' => $tipo->tipo_inscripcion_id,
+            'nombre' => 'Curso con Imagen Excedida',
+            'modalidad' => 'Virtual',
+            'intensidad_horaria' => 30,
+            'precio_base' => 300000,
+            'recaudacion_minima' => 3000000,
+            'periodo_academico_id' => $periodo->periodo_academico_id,
+            'fecha_apertura' => '2026-02-15',
+            'fecha_cierre_inscripciones' => '2026-03-15',
+            'fecha_inicio' => '2026-04-01',
+            'fecha_fin' => '2026-05-30',
+            'cupo_maximo' => 20,
+            'imagen' => $archivoPesado,
+            'docentes' => json_encode([
+                [
+                    'docente_id' => $docente->docente_id,
+                    'area_materia' => 'Módulo 1',
+                    'horas_asignadas' => 30,
+                    'valor_hora' => 60000,
+                ],
+            ]),
+        ];
+
+        $response = $this->post('/api/admin/ofertas', $payload, ['Accept' => 'application/json']);
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['imagen']);
+        $this->assertStringContainsString('no puede superar los 5 MB', $response->json('errors.imagen.0'));
+    }
+
+    public function test_crear_oferta_con_archivo_imagen_guarda_y_permite_streaming(): void
+    {
+        $this->autenticarComoAdmin();
+
+        $categoria = CategoriaOferta::first();
+        $tipo = TipoInscripcion::first();
+        $periodo = PeriodoAcademico::first();
+        $docente = Docente::first();
+
+        Storage::fake('public');
+
+        $archivoImagen = UploadedFile::fake()->image('portada_curso.jpg', 800, 600)->size(1200);
+
+        $payload = [
+            'categoria_id' => $categoria->categoria_id,
+            'tipo_inscripcion_id' => $tipo->tipo_inscripcion_id,
+            'nombre' => 'Curso con Portada Oficial Drive',
+            'modalidad' => 'Virtual',
+            'intensidad_horaria' => 30,
+            'precio_base' => 350000,
+            'recaudacion_minima' => 3500000,
+            'periodo_academico_id' => $periodo->periodo_academico_id,
+            'fecha_apertura' => '2026-02-15',
+            'fecha_cierre_inscripciones' => '2026-03-15',
+            'fecha_inicio' => '2026-04-01',
+            'fecha_fin' => '2026-05-30',
+            'cupo_maximo' => 25,
+            'imagen' => $archivoImagen,
+            'docentes' => json_encode([
+                [
+                    'docente_id' => $docente->docente_id,
+                    'area_materia' => 'Módulo 1',
+                    'horas_asignadas' => 30,
+                    'valor_hora' => 60000,
+                ],
+            ]),
+        ];
+
+        $response = $this->post('/api/admin/ofertas', $payload, ['Accept' => 'application/json']);
+        $response->assertStatus(201);
+
+        $ofertaId = $response->json('data.oferta_academica_id');
+        $this->assertNotNull($ofertaId);
+        $this->assertStringContainsString("/api/ofertas/{$ofertaId}/imagen", $response->json('data.imagen_url'));
+
+        // Probar endpoint de streaming
+        $streamResponse = $this->get("/api/ofertas/{$ofertaId}/imagen");
+        $this->assertEquals(200, $streamResponse->getStatusCode());
+        $this->assertStringContainsString('image/', $streamResponse->headers->get('Content-Type'));
     }
 }

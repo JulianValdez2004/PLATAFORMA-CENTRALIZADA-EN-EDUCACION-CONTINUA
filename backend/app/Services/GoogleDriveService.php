@@ -361,4 +361,23 @@ class GoogleDriveService
 
         return $files;
     }
+
+    /**
+     * Hace que un archivo en Google Drive sea accesible públicamente para lectura mediante URL.
+     */
+    public function makeFilePublic(string $fileId): void
+    {
+        try {
+            $service = $this->getDriveService();
+            $permission = new Permission([
+                'type' => 'anyone',
+                'role' => 'reader',
+            ]);
+            $service->permissions->create($fileId, $permission, [
+                'supportsAllDrives' => true,
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning("Drive: No se pudo hacer público el archivo {$fileId}: " . $e->getMessage());
+        }
+    }
 }

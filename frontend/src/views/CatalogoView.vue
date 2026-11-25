@@ -448,7 +448,11 @@
             class="course-card"
           >
             <!-- Imagen / Banner de cabecera con badge de modalidad -->
-            <div class="card-cover" :class="'cover-' + (curso.area ? curso.area.toLowerCase() : 'general')">
+            <div
+              class="card-cover"
+              :class="'cover-' + (curso.area ? curso.area.toLowerCase() : 'general')"
+              :style="curso.imagen_url ? { backgroundImage: 'url(' + curso.imagen_url + ')', backgroundSize: 'cover', backgroundPosition: 'center' } : {}"
+            >
               <div class="card-cover-overlay"></div>
               <span class="modality-pill" :class="'pill-' + curso.modalidad.toLowerCase()">
                 {{ curso.modalidad.toUpperCase() }}
@@ -517,7 +521,10 @@
     <!-- ============================================================== -->
     <div v-if="cursoSeleccionado" class="modal-backdrop" @dblclick.self="cerrarModal">
       <div class="modal-card modal-card-detailed" role="dialog" aria-modal="true">
-        <header class="modal-header">
+        <header
+          class="modal-header"
+          :style="cursoSeleccionado.imagen_url ? { backgroundImage: 'linear-gradient(135deg, rgba(255,255,255,0.95), rgba(255,255,255,0.90)), url(' + cursoSeleccionado.imagen_url + ')', backgroundSize: 'cover', backgroundPosition: 'center' } : {}"
+        >
           <div class="modal-title-wrap">
             <div class="modal-badges-row">
               <span class="modality-pill" :class="'pill-' + (cursoSeleccionado.modalidad || 'presencial').toLowerCase()">
@@ -746,7 +753,10 @@
     <!-- ============================================================== -->
     <div v-if="mostrarAyuda" class="modal-backdrop" @dblclick.self="mostrarAyuda = false">
       <div class="modal-card modal-support">
-        <header class="modal-header">
+        <header
+          class="modal-header"
+          :style="cursoSeleccionado.imagen_url ? { backgroundImage: 'linear-gradient(135deg, rgba(255,255,255,0.95), rgba(255,255,255,0.90)), url(' + cursoSeleccionado.imagen_url + ')', backgroundSize: 'cover', backgroundPosition: 'center' } : {}"
+        >
           <h2 class="modal-title">Ayuda y Soporte Institucional</h2>
           <button type="button" class="btn-close-modal" @click="mostrarAyuda = false">&times;</button>
         </header>
@@ -781,7 +791,10 @@
     <!-- ============================================================== -->
     <div v-if="mostrarModalConfiguracion" class="modal-backdrop" @dblclick.self="mostrarModalConfiguracion = false">
       <div class="modal-card" role="dialog" aria-modal="true">
-        <header class="modal-header">
+        <header
+          class="modal-header"
+          :style="cursoSeleccionado.imagen_url ? { backgroundImage: 'linear-gradient(135deg, rgba(255,255,255,0.95), rgba(255,255,255,0.90)), url(' + cursoSeleccionado.imagen_url + ')', backgroundSize: 'cover', backgroundPosition: 'center' } : {}"
+        >
           <div class="modal-title-wrap">
             <span class="modality-pill pill-presencial">CUENTA INSTITUCIONAL</span>
             <h2 class="modal-title">Configuración del Perfil</h2>

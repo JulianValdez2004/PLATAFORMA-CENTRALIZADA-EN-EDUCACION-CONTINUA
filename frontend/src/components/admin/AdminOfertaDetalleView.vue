@@ -551,7 +551,10 @@ const porcentajeCostoCubierto = computed(() => {
     <!-- CONTENIDO PRINCIPAL DEL CURSO -->
     <template v-else>
       <!-- ENCABEZADO DEL CURSO CON CHIPS INSTITUCIONALES -->
-      <div class="curso-header-card">
+      <div
+        class="curso-header-card"
+        :style="ofertaData?.imagen_url ? { backgroundImage: 'linear-gradient(rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.95)), url(' + ofertaData.imagen_url + ')', backgroundSize: 'cover', backgroundPosition: 'center' } : {}"
+      >
       <div class="curso-header-left">
         <div class="curso-avatar-box">
           <svg class="icon-svg icon-xl" viewBox="0 0 24 24">

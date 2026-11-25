@@ -6,12 +6,22 @@ use App\Http\Controllers\Controller;
 use App\Models\Docente;
 use App\Models\OfertaAcademica;
 use App\Models\OfertaGasto;
+use App\Models\PeriodoAcademico;
+use App\Services\GoogleDriveService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 class OfertaAcademicaController extends Controller
 {
+    protected GoogleDriveService $driveService;
+
+    public function __construct(GoogleDriveService $driveService)
+    {
+        $this->driveService = $driveService;
+    }
     /**
      * Listado público de la oferta académica disponible para aspirantes.
      */
@@ -425,6 +435,29 @@ class OfertaAcademicaController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
+        // Soporte para multipart/form-data cuando docentes y gastos vienen serializados
+        if (is_string($request->input('docentes'))) {
+            $decoded = json_decode($request->input('docentes'), true);
+            if (json_last_error() === JSON_ERROR_NONE) {
+                $request->merge(['docentes' => $decoded]);
+            }
+        }
+        if (is_string($request->input('gastos'))) {
+            $decoded = json_decode($request->input('gastos'), true);
+            if (json_last_error() === JSON_ERROR_NONE) {
+                $request->merge(['gastos' => $decoded]);
+            }
+        }
+
+        $customDateMessages = [
+            'fecha_apertura.after_or_equal' => 'La fecha de apertura de inscripciones no puede ser menor a la fecha actual.',
+            'fecha_cierre_inscripciones.after_or_equal' => 'El cierre de inscripciones no puede ser menor a la fecha de apertura.',
+            'fecha_inicio.after' => 'La fecha de inicio de clases no puede ser igual o anterior a la fecha de cierre de inscripciones.',
+            'fecha_fin.after' => 'La fecha de finalización de clases no puede ser igual o menor a la fecha de inicio de clases.',
+            'imagen.max' => 'La imagen seleccionada no puede superar los 5 MB de tamaño.',
+            'imagen.image' => 'El archivo seleccionado debe ser una imagen válida (JPG, PNG, WEBP).',
+        ];
+
         $validated = $request->validate([
             'categoria_id' => 'required|exists:tbl_categorias_ofertas,categoria_id',
             'tipo_inscripcion_id' => 'required|exists:tbl_tipos_inscripciones,tipo_inscripcion_id',
@@ -445,16 +478,17 @@ class OfertaAcademicaController extends Controller
             'precio_base' => 'required|numeric|min:0',
             'recaudacion_minima' => 'required|numeric|min:0',
             'periodo_academico_id' => 'required|exists:tbl_periodos_academicos,periodo_academico_id',
-            'fecha_apertura' => 'required|date',
+            'fecha_apertura' => 'required|date|after_or_equal:today',
             'fecha_cierre_inscripciones' => 'required|date|after_or_equal:fecha_apertura',
-            'fecha_inicio' => 'required|date|after_or_equal:fecha_cierre_inscripciones',
-            'fecha_fin' => 'required|date|after_or_equal:fecha_inicio',
+            'fecha_inicio' => 'required|date|after:fecha_cierre_inscripciones',
+            'fecha_fin' => 'required|date|after:fecha_inicio',
             'minimo_inscritos' => 'nullable|integer|min:0',
             'cupo_maximo' => 'required|integer|min:1',
             'estado_oferta_id' => 'nullable|exists:tbl_estados_ofertas,estado_oferta_id',
             'url_pago' => 'nullable|string|max:500',
             'imagen_url' => 'nullable|string|max:1000',
-        ]);
+            'imagen' => 'nullable|file|image|max:5120',
+        ], $customDateMessages);
 
         // Autocompletar minimo_inscritos con base en la fórmula de viabilidad
         if (!isset($validated['minimo_inscritos']) || $validated['minimo_inscritos'] === null) {
@@ -514,12 +548,15 @@ class OfertaAcademicaController extends Controller
 
         $validated['creado_en'] = now();
 
-        // Extraer docentes y gastos para guardado relacional
+        // Extraer docentes, gastos e imagen para guardado relacional
         $docentesToSync = $analisisCostos['docentes'];
         $gastosToCreate = $analisisCostos['gastos'];
-        unset($validated['docente_id'], $validated['docentes'], $validated['gastos']);
+        unset($validated['docente_id'], $validated['docentes'], $validated['gastos'], $validated['imagen']);
 
         $oferta = OfertaAcademica::create($validated);
+
+        // Procesar y subir imagen a Drive en subcarpeta 'imagen'
+        $this->procesarImagenOferta($request, $oferta);
 
         // Asignar docentes en tabla intermedia tbl_oferta_docentes
         foreach ($docentesToSync as $doc) {
@@ -560,6 +597,32 @@ class OfertaAcademicaController extends Controller
             return response()->json(['error' => 'Oferta académica no encontrada'], 404);
         }
 
+        // Soporte para multipart/form-data cuando docentes y gastos vienen serializados
+        if (is_string($request->input('docentes'))) {
+            $decoded = json_decode($request->input('docentes'), true);
+            if (json_last_error() === JSON_ERROR_NONE) {
+                $request->merge(['docentes' => $decoded]);
+            }
+        }
+        if (is_string($request->input('gastos'))) {
+            $decoded = json_decode($request->input('gastos'), true);
+            if (json_last_error() === JSON_ERROR_NONE) {
+                $request->merge(['gastos' => $decoded]);
+            }
+        }
+
+        $fechaAperturaRef = $request->input('fecha_apertura') ?: $oferta->fecha_apertura;
+        $fechaCierreRef = $request->input('fecha_cierre_inscripciones') ?: $oferta->fecha_cierre_inscripciones;
+        $fechaInicioRef = $request->input('fecha_inicio') ?: $oferta->fecha_inicio;
+
+        $customDateMessages = [
+            'fecha_cierre_inscripciones.after_or_equal' => 'El cierre de inscripciones no puede ser menor a la fecha de apertura.',
+            'fecha_inicio.after' => 'La fecha de inicio de clases no puede ser igual o anterior a la fecha de cierre de inscripciones.',
+            'fecha_fin.after' => 'La fecha de finalización de clases no puede ser igual o menor a la fecha de inicio de clases.',
+            'imagen.max' => 'La imagen seleccionada no puede superar los 5 MB de tamaño.',
+            'imagen.image' => 'El archivo seleccionado debe ser una imagen válida (JPG, PNG, WEBP).',
+        ];
+
         $validated = $request->validate([
             'categoria_id' => 'sometimes|required|exists:tbl_categorias_ofertas,categoria_id',
             'tipo_inscripcion_id' => 'sometimes|required|exists:tbl_tipos_inscripciones,tipo_inscripcion_id',
@@ -581,15 +644,16 @@ class OfertaAcademicaController extends Controller
             'recaudacion_minima' => 'sometimes|required|numeric|min:0',
             'periodo_academico_id' => 'sometimes|required|exists:tbl_periodos_academicos,periodo_academico_id',
             'fecha_apertura' => 'sometimes|required|date',
-            'fecha_cierre_inscripciones' => 'sometimes|required|date',
-            'fecha_inicio' => 'sometimes|required|date',
-            'fecha_fin' => 'sometimes|required|date',
+            'fecha_cierre_inscripciones' => 'sometimes|required|date|after_or_equal:' . $fechaAperturaRef,
+            'fecha_inicio' => 'sometimes|required|date|after:' . $fechaCierreRef,
+            'fecha_fin' => 'sometimes|required|date|after:' . $fechaInicioRef,
             'minimo_inscritos' => 'nullable|integer|min:0',
             'cupo_maximo' => 'sometimes|required|integer|min:1',
             'estado_oferta_id' => 'sometimes|required|exists:tbl_estados_ofertas,estado_oferta_id',
             'url_pago' => 'nullable|string|max:500',
             'imagen_url' => 'nullable|string|max:1000',
-        ]);
+            'imagen' => 'nullable|file|image|max:5120',
+        ], $customDateMessages);
 
         $intensidad = (int) ($validated['intensidad_horaria'] ?? $oferta->intensidad_horaria);
         $recaudacionMinima = array_key_exists('recaudacion_minima', $validated)
@@ -663,8 +727,12 @@ class OfertaAcademicaController extends Controller
             );
         }
 
-        unset($validated['docente_id'], $validated['docentes'], $validated['gastos']);
+        unset($validated['docente_id'], $validated['docentes'], $validated['gastos'], $validated['imagen']);
         $oferta->update($validated);
+
+        // Procesar imagen si se adjuntó un archivo nuevo
+        $this->procesarImagenOferta($request, $oferta);
+
         $oferta->load(['categoria', 'tipoInscripcion', 'periodoAcademico', 'estadoOferta', 'docentes', 'gastos']);
 
         return response()->json([
@@ -672,5 +740,92 @@ class OfertaAcademicaController extends Controller
             'message' => 'Oferta académica actualizada exitosamente.',
             'data' => $oferta,
         ]);
+    }
+
+    /**
+     * Sube y vincula la imagen del curso en Google Drive dentro de la carpeta "imagen" del programa.
+     */
+    private function procesarImagenOferta(Request $request, OfertaAcademica $oferta): void
+    {
+        if (!$request->hasFile('imagen')) {
+            return;
+        }
+
+        $file = $request->file('imagen');
+        $codigoPeriodo = !empty($oferta->periodo_academico) && is_string($oferta->periodo_academico)
+            ? $oferta->periodo_academico
+            : ($oferta->periodoAcademico()->first()?->codigo ?: '2026-1');
+        $extension = $file->getClientOriginalExtension() ?: 'jpg';
+        $nombreArchivoRemoto = 'portada_' . time() . '.' . $extension;
+
+        // 1. Guardar copia local en storage público
+        $file->storeAs('ofertas/imagenes', "oferta_{$oferta->oferta_academica_id}.{$extension}", 'public');
+
+        // 2. Subir a Google Drive en la jerarquía: inscripciones -> periodo -> oferta -> imagen
+        try {
+            $carpetaOfertaId = $this->driveService->obtenerOCrearCarpetaOferta($codigoPeriodo, $oferta->nombre);
+            $carpetaImagenId = $this->driveService->findOrCreateFolder('imagen', $carpetaOfertaId);
+            $uploaded = $this->driveService->uploadFile($file, $nombreArchivoRemoto, $carpetaImagenId);
+
+            if (!empty($uploaded['id'])) {
+                $this->driveService->makeFilePublic($uploaded['id']);
+            }
+        } catch (\Throwable $e) {
+            Log::warning("Drive: No se pudo subir imagen a Drive para oferta {$oferta->nombre}: " . $e->getMessage());
+        }
+
+        // 3. Asignar URL al registro de la oferta académica
+        $oferta->imagen_url = url("/api/ofertas/{$oferta->oferta_academica_id}/imagen");
+        $oferta->save();
+    }
+
+    /**
+     * Sirve la imagen de portada de la oferta académica con soporte local y Google Drive.
+     */
+    public function streamImagen(int $id)
+    {
+        $oferta = OfertaAcademica::findOrFail($id);
+
+        // 1. Buscar en almacenamiento local usando Storage::disk('public')
+        $extensions = ['jpg', 'jpeg', 'png', 'webp'];
+        foreach ($extensions as $ext) {
+            $relPath = "ofertas/imagenes/oferta_{$id}.{$ext}";
+            if (Storage::disk('public')->exists($relPath)) {
+                $content = Storage::disk('public')->get($relPath);
+                $mime = Storage::disk('public')->mimeType($relPath) ?: "image/{$ext}";
+                return response($content, 200, [
+                    'Content-Type' => $mime,
+                    'Cache-Control' => 'public, max-age=86400',
+                ]);
+            }
+        }
+
+        // 2. Si no está en local, intentar obtener desde Google Drive
+        try {
+            $codigoPeriodo = !empty($oferta->periodo_academico) && is_string($oferta->periodo_academico)
+                ? $oferta->periodo_academico
+                : ($oferta->periodoAcademico()->first()?->codigo ?: '2026-1');
+            $carpetaOfertaId = $this->driveService->obtenerOCrearCarpetaOferta($codigoPeriodo, $oferta->nombre);
+            $carpetaImagenId = $this->driveService->findOrCreateFolder('imagen', $carpetaOfertaId);
+            $archivosDrive = $this->driveService->listFiles($carpetaImagenId, 5);
+
+            if (!empty($archivosDrive)) {
+                $fileDrive = $archivosDrive[0];
+                $contenido = $this->driveService->downloadFile($fileDrive['id']);
+                return response($contenido, 200, [
+                    'Content-Type' => $fileDrive['mime_type'] ?: 'image/jpeg',
+                    'Cache-Control' => 'public, max-age=86400',
+                ]);
+            }
+        } catch (\Throwable $e) {
+            Log::warning("streamImagen Drive error para oferta {$id}: " . $e->getMessage());
+        }
+
+        // 3. Si tiene una URL externa válida previa, redirigir
+        if (!empty($oferta->imagen_url) && !str_contains($oferta->imagen_url, "/api/ofertas/{$id}/imagen")) {
+            return redirect()->away($oferta->imagen_url);
+        }
+
+        return response()->noContent(404);
     }
 }
