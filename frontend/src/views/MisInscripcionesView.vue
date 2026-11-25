@@ -1,10 +1,11 @@
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import apiClient from '../services/api'
 import AppPublicHeader from '../components/layout/AppPublicHeader.vue'
 import AppPublicFooter from '../components/layout/AppPublicFooter.vue'
+import PaginacionInstitucional from '../components/common/PaginacionInstitucional.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -203,6 +204,19 @@ const inscripcionesFiltradas = computed(() => {
   })
 })
 
+// Paginación institucional para mis inscripciones
+const paginaActual = ref(1)
+const porPagina = ref(5)
+
+watch([filtroActivo, busqueda], () => {
+  paginaActual.value = 1
+})
+
+const inscripcionesPaginadas = computed(() => {
+  const inicio = (paginaActual.value - 1) * porPagina.value
+  return inscripcionesFiltradas.value.slice(inicio, inicio + porPagina.value)
+})
+
 function irAlCatalogo() {
   router.push('/')
 }
@@ -351,13 +365,14 @@ onMounted(() => {
         </div>
 
         <!-- LISTADO DE INSCRIPCIONES (DE MÁS RECIENTE A MÁS ANTIGUA) -->
-        <div v-else-if="inscripcionesFiltradas.length > 0" class="inscriptions-list">
-          <article
-            v-for="ins in inscripcionesFiltradas"
-            :key="ins.inscripcion_id"
-            class="inscription-card"
-            :class="'card-status-' + clasificarEstado(ins.estado_inscripcion)"
-          >
+        <template v-else-if="inscripcionesFiltradas.length > 0">
+          <div class="inscriptions-list">
+            <article
+              v-for="ins in inscripcionesPaginadas"
+              :key="ins.inscripcion_id"
+              class="inscription-card"
+              :class="'card-status-' + clasificarEstado(ins.estado_inscripcion)"
+            >
             <!-- CABECERA DE LA TARJETA -->
             <header class="card-header">
               <div class="card-header-left">
@@ -512,6 +527,18 @@ onMounted(() => {
             </footer>
           </article>
         </div>
+
+        <!-- Paginación Institucional de Solicitudes -->
+        <div class="mis-inscripciones-pagination-wrap">
+          <PaginacionInstitucional
+            v-model:paginaActual="paginaActual"
+            v-model:porPagina="porPagina"
+            :totalElementos="inscripcionesFiltradas.length"
+            etiqueta="inscripciones radicadas"
+            :opcionesPorPagina="[5, 10, 20]"
+          />
+        </div>
+      </template>
 
         <!-- ESTADO VACÍO: SIN INSCRIPCIONES EN EL FILTRO -->
         <div v-else-if="inscripciones.length > 0" class="empty-filter-card">
@@ -1846,5 +1873,13 @@ onMounted(() => {
     align-items: flex-start;
     text-align: left;
   }
+}
+
+.mis-inscripciones-pagination-wrap {
+  margin-top: 20px;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 </style>

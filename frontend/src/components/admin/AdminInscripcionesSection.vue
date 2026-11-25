@@ -1,7 +1,8 @@
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import apiClient from '../../services/api'
 import { suscribirTiempoReal, notificarCambio } from '../../services/realtime'
+import PaginacionInstitucional from '../common/PaginacionInstitucional.vue'
 
 // --- TABS ---
 const pestanaActiva = ref('inscripciones') // 'inscripciones' | 'plantillas'
@@ -64,9 +65,31 @@ const inscripcionesFiltradas = computed(() => {
   })
 })
 
+// Control de paginación institucional de inscripciones
+const paginaActual = ref(1)
+const porPagina = ref(10)
+
+watch([filtroEstado, filtroOferta, busqueda], () => {
+  paginaActual.value = 1
+})
+
+const inscripcionesPaginadas = computed(() => {
+  const inicio = (paginaActual.value - 1) * porPagina.value
+  return inscripcionesFiltradas.value.slice(inicio, inicio + porPagina.value)
+})
+
 // --- ESTADOS DE PLANTILLAS / FORMATOS ---
 const plantillas = ref([])
 const cargandoPlantillas = ref(false)
+
+// Control de paginación de formatos/plantillas
+const paginaPlantillas = ref(1)
+const porPaginaPlantillas = ref(5)
+
+const plantillasPaginadas = computed(() => {
+  const inicio = (paginaPlantillas.value - 1) * porPaginaPlantillas.value
+  return plantillas.value.slice(inicio, inicio + porPaginaPlantillas.value)
+})
 
 // Modal Subir / Editar Plantilla
 const modalPlantilla = reactive({
@@ -583,7 +606,7 @@ onUnmounted(() => {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="ins in inscripcionesFiltradas" :key="ins.inscripcion_id">
+              <tr v-for="ins in inscripcionesPaginadas" :key="ins.inscripcion_id">
                 <td>
                   <span class="radicado-pill">#INS-{{ ins.inscripcion_id }}</span>
                 </td>
@@ -659,6 +682,15 @@ onUnmounted(() => {
             </tbody>
           </table>
         </div>
+
+        <!-- Paginación Institucional de Inscripciones -->
+        <PaginacionInstitucional
+          v-model:paginaActual="paginaActual"
+          v-model:porPagina="porPagina"
+          :totalElementos="inscripcionesFiltradas.length"
+          etiqueta="solicitudes de inscripción"
+          :opcionesPorPagina="[5, 10, 20, 50]"
+        />
       </div>
     </div>
 
@@ -711,7 +743,7 @@ onUnmounted(() => {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="plt in plantillas" :key="plt.plantilla_documento_id">
+              <tr v-for="plt in plantillasPaginadas" :key="plt.plantilla_documento_id">
                 <td>
                   <div class="tpl-title-cell">
                     <strong>{{ plt.nombre }}</strong>
@@ -788,6 +820,15 @@ onUnmounted(() => {
             </tbody>
           </table>
         </div>
+
+        <!-- Paginación Institucional de Formatos y Plantillas -->
+        <PaginacionInstitucional
+          v-model:paginaActual="paginaPlantillas"
+          v-model:porPagina="porPaginaPlantillas"
+          :totalElementos="plantillas.length"
+          etiqueta="formatos institucionales"
+          :opcionesPorPagina="[5, 10, 20]"
+        />
       </div>
     </div>
 

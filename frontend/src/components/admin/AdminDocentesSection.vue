@@ -1,7 +1,8 @@
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import apiClient from '../../services/api'
 import { suscribirTiempoReal, notificarCambio } from '../../services/realtime'
+import PaginacionInstitucional from '../common/PaginacionInstitucional.vue'
 
 // --- ESTADOS REACTIVOS ---
 const docentes = ref([])
@@ -210,6 +211,19 @@ async function cargarDocentes(silencioso = false) {
 
 const hayFiltrosActivos = computed(() => {
   return busqueda.value.trim() !== '' || filtroEstado.value !== 'todos'
+})
+
+// Control de paginación institucional de docentes
+const paginaActual = ref(1)
+const porPagina = ref(10)
+
+watch([busqueda, filtroEstado], () => {
+  paginaActual.value = 1
+})
+
+const docentesPaginados = computed(() => {
+  const inicio = (paginaActual.value - 1) * porPagina.value
+  return docentes.value.slice(inicio, inicio + porPagina.value)
 })
 
 function limpiarFiltros() {
@@ -473,7 +487,7 @@ onUnmounted(() => {
           </thead>
           <tbody>
             <tr
-              v-for="doc in docentes"
+              v-for="doc in docentesPaginados"
               :key="doc.docente_id"
               :class="{ 'row-inactivo': doc.estado === 'inactivo' }"
             >
@@ -588,6 +602,15 @@ onUnmounted(() => {
           </tbody>
         </table>
       </div>
+
+      <!-- Paginación Institucional de Docentes -->
+      <PaginacionInstitucional
+        v-model:paginaActual="paginaActual"
+        v-model:porPagina="porPagina"
+        :totalElementos="docentes.length"
+        etiqueta="docentes registrados"
+        :opcionesPorPagina="[5, 10, 20, 50]"
+      />
     </div>
 
     <!-- MODAL CREAR / EDITAR DOCENTE -->

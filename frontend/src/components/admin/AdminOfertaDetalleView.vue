@@ -5,6 +5,7 @@ import apiClient from '../../services/api'
 import { suscribirTiempoReal, notificarCambio } from '../../services/realtime'
 import AdminOfertaModal from './AdminOfertaModal.vue'
 import AdminAspiranteDetalleModal from './AdminAspiranteDetalleModal.vue'
+import PaginacionInstitucional from '../common/PaginacionInstitucional.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -212,6 +213,16 @@ onUnmounted(() => {
 
 const ofertaData = computed(() => detalle.value?.data || props.oferta)
 const stats = computed(() => detalle.value?.estadisticas || generarEstadisticasFallback(ofertaData.value))
+
+// Control de paginación de participantes inscritos
+const paginaParticipantes = ref(1)
+const porPaginaParticipantes = ref(10)
+
+const participantesPaginados = computed(() => {
+  const lista = stats.value?.aspirantes || []
+  const inicio = (paginaParticipantes.value - 1) * porPaginaParticipantes.value
+  return lista.slice(inicio, inicio + porPaginaParticipantes.value)
+})
 
 // Circunferencia base para SVG r = 70
 const C = 2 * Math.PI * 70 // ~439.82297
@@ -1167,7 +1178,7 @@ const porcentajeCostoCubierto = computed(() => {
             </tr>
 
             <tr
-              v-for="asp in stats.aspirantes"
+              v-for="asp in participantesPaginados"
               :key="asp.inscripcion_id"
               class="clickable-row"
               title="Haz clic para ver el expediente completo del aspirante"
@@ -1217,6 +1228,15 @@ const porcentajeCostoCubierto = computed(() => {
           </tbody>
         </table>
       </div>
+
+      <!-- Paginación Institucional de Participantes -->
+      <PaginacionInstitucional
+        v-model:paginaActual="paginaParticipantes"
+        v-model:porPagina="porPaginaParticipantes"
+        :totalElementos="(stats.aspirantes || []).length"
+        etiqueta="participantes inscritos"
+        :opcionesPorPagina="[5, 10, 25, 50]"
+      />
     </div>
     </template>
 

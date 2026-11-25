@@ -1,8 +1,9 @@
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import apiClient from '../../services/api'
 import { suscribirTiempoReal, notificarCambio } from '../../services/realtime'
 import AdminAspiranteDetalleModal from './AdminAspiranteDetalleModal.vue'
+import PaginacionInstitucional from '../common/PaginacionInstitucional.vue'
 
 // --- ESTADOS REACTIVOS ---
 const aspirantes = ref([])
@@ -151,6 +152,19 @@ const hayFiltrosActivos = computed(() => {
     filtroCarrera.value !== 'todos' ||
     filtroEstado.value !== 'todos'
   )
+})
+
+// Control de paginación institucional de aspirantes
+const paginaActual = ref(1)
+const porPagina = ref(10)
+
+watch([busqueda, filtroTipo, filtroCiudad, filtroCarrera, filtroEstado], () => {
+  paginaActual.value = 1
+})
+
+const aspirantesPaginados = computed(() => {
+  const inicio = (paginaActual.value - 1) * porPagina.value
+  return aspirantes.value.slice(inicio, inicio + porPagina.value)
 })
 
 // Helpers
@@ -464,7 +478,7 @@ onUnmounted(() => {
           </thead>
           <tbody>
             <tr
-              v-for="asp in aspirantes"
+              v-for="asp in aspirantesPaginados"
               :key="asp.aspirante_id"
               class="table-row-clickable"
               @click="abrirDetalleAspirante(asp)"
@@ -579,6 +593,15 @@ onUnmounted(() => {
           </tbody>
         </table>
       </div>
+
+      <!-- Paginación Institucional de Aspirantes -->
+      <PaginacionInstitucional
+        v-model:paginaActual="paginaActual"
+        v-model:porPagina="porPagina"
+        :totalElementos="aspirantes.length"
+        etiqueta="aspirantes registrados"
+        :opcionesPorPagina="[10, 25, 50]"
+      />
     </div>
 
     <!-- MODAL DE DETALLE DEL ASPIRANTE -->

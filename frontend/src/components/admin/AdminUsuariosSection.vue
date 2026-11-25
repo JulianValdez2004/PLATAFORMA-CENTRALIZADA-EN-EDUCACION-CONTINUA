@@ -1,8 +1,9 @@
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import apiClient from '../../services/api'
 import { useAuthStore } from '../../stores/auth'
 import { suscribirTiempoReal, notificarCambio } from '../../services/realtime'
+import PaginacionInstitucional from '../common/PaginacionInstitucional.vue'
 
 const authStore = useAuthStore()
 
@@ -137,6 +138,19 @@ const usuariosFiltrados = computed(() => {
       carrera.includes(q)
     )
   })
+})
+
+// Control de paginación institucional de usuarios
+const paginaActual = ref(1)
+const porPagina = ref(10)
+
+watch([busqueda, filtroRol], () => {
+  paginaActual.value = 1
+})
+
+const usuariosPaginados = computed(() => {
+  const inicio = (paginaActual.value - 1) * porPagina.value
+  return usuariosFiltrados.value.slice(inicio, inicio + porPagina.value)
 })
 
 function cambiarFiltroRol(nuevoRol) {
@@ -525,7 +539,7 @@ onUnmounted(() => {
           </tr>
 
           <!-- Filas de Usuarios -->
-          <tr v-else v-for="u in usuariosFiltrados" :key="u.usuario_id" class="table-row">
+          <tr v-else v-for="u in usuariosPaginados" :key="u.usuario_id" class="table-row">
             <!-- 1. Usuario / Personal -->
             <td class="td-cell">
               <div class="user-identity-cell">
@@ -648,6 +662,15 @@ onUnmounted(() => {
           </tr>
         </tbody>
       </table>
+
+      <!-- Paginación Institucional de Usuarios -->
+      <PaginacionInstitucional
+        v-model:paginaActual="paginaActual"
+        v-model:porPagina="porPagina"
+        :totalElementos="usuariosFiltrados.length"
+        etiqueta="usuarios del sistema"
+        :opcionesPorPagina="[5, 10, 20, 50]"
+      />
     </div>
 
     <!-- 4. MODAL CREAR / EDITAR USUARIO -->

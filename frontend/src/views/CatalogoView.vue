@@ -441,78 +441,91 @@
         </div>
 
         <!-- Grilla de Tarjetas de Cursos (Frame 1) -->
-        <div v-else class="courses-grid">
-          <article
-            v-for="curso in programasMostrados"
-            :key="curso.oferta_academica_id"
-            class="course-card"
-          >
-            <!-- Imagen / Banner de cabecera con badge de modalidad -->
-            <div
-              class="card-cover"
-              :class="'cover-' + (curso.area ? curso.area.toLowerCase() : 'general')"
-              :style="curso.imagen_url ? { backgroundImage: 'url(' + curso.imagen_url + ')', backgroundSize: 'cover', backgroundPosition: 'center' } : {}"
+        <template v-else>
+          <div class="courses-grid">
+            <article
+              v-for="curso in cursosPaginados"
+              :key="curso.oferta_academica_id"
+              class="course-card"
             >
-              <div class="card-cover-overlay"></div>
-              <span class="modality-pill" :class="'pill-' + curso.modalidad.toLowerCase()">
-                {{ curso.modalidad.toUpperCase() }}
-              </span>
-              <span class="area-pill">{{ curso.area }}</span>
-              <span v-if="estaInscrito(curso.oferta_academica_id)" class="enrolled-badge-cover">
-                ✔ Ya Inscrito
-              </span>
-            </div>
-
-            <!-- Contenido de la Tarjeta -->
-            <div class="card-body">
-              <h2 class="course-card-title">{{ curso.nombre }}</h2>
-              <p class="course-card-desc">{{ curso.descripcion }}</p>
-
-              <div class="card-metadata">
-                <span class="course-type-hours">
-                  {{ curso.categoria?.nombre || 'Curso' }} · {{ curso.intensidad_horaria }} horas
+              <!-- Imagen / Banner de cabecera con badge de modalidad -->
+              <div
+                class="card-cover"
+                :class="'cover-' + (curso.area ? curso.area.toLowerCase() : 'general')"
+                :style="curso.imagen_url ? { backgroundImage: 'url(' + curso.imagen_url + ')', backgroundSize: 'cover', backgroundPosition: 'center' } : {}"
+              >
+                <div class="card-cover-overlay"></div>
+                <span class="modality-pill" :class="'pill-' + curso.modalidad.toLowerCase()">
+                  {{ curso.modalidad.toUpperCase() }}
                 </span>
-                <span class="course-price">
-                  {{ formatearPrecio(curso.precio_base) }}
-                </span>
-              </div>
-
-              <div class="card-actions">
-                <button
-                  type="button"
-                  class="btn-ver-mas"
-                  @click="abrirDetalleCurso(curso)"
-                  :aria-label="'Ver detalles del curso ' + curso.nombre"
-                >
-                  <span>Ver más</span>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="arrow-icon">
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                    <polyline points="12 5 19 12 12 19" />
-                  </svg>
-                </button>
-
-                <button
-                  v-if="estaInscrito(curso.oferta_academica_id)"
-                  type="button"
-                  class="btn-inscribir-card btn-inscribir-card-enrolled"
-                  @click="irAMisInscripciones"
-                  title="Ya estás inscrito en este programa. Haz clic para consultar tu estado."
-                >
+                <span class="area-pill">{{ curso.area }}</span>
+                <span v-if="estaInscrito(curso.oferta_academica_id)" class="enrolled-badge-cover">
                   ✔ Ya Inscrito
-                </button>
-                <button
-                  v-else
-                  type="button"
-                  class="btn-inscribir-card"
-                  @click="abrirDetalleCurso(curso)"
-                  title="Inscribirme en este programa"
-                >
-                  Inscribirme
-                </button>
+                </span>
               </div>
-            </div>
-          </article>
-        </div>
+
+              <!-- Contenido de la Tarjeta -->
+              <div class="card-body">
+                <h2 class="course-card-title">{{ curso.nombre }}</h2>
+                <p class="course-card-desc">{{ curso.descripcion }}</p>
+
+                <div class="card-metadata">
+                  <span class="course-type-hours">
+                    {{ curso.categoria?.nombre || 'Curso' }} · {{ curso.intensidad_horaria }} horas
+                  </span>
+                  <span class="course-price">
+                    {{ formatearPrecio(curso.precio_base) }}
+                  </span>
+                </div>
+
+                <div class="card-actions">
+                  <button
+                    type="button"
+                    class="btn-ver-mas"
+                    @click="abrirDetalleCurso(curso)"
+                    :aria-label="'Ver detalles del curso ' + curso.nombre"
+                  >
+                    <span>Ver más</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="arrow-icon">
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                      <polyline points="12 5 19 12 12 19" />
+                    </svg>
+                  </button>
+
+                  <button
+                    v-if="estaInscrito(curso.oferta_academica_id)"
+                    type="button"
+                    class="btn-inscribir-card btn-inscribir-card-enrolled"
+                    @click="irAMisInscripciones"
+                    title="Ya estás inscrito en este programa. Haz clic para consultar tu estado."
+                  >
+                    ✔ Ya Inscrito
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    class="btn-inscribir-card"
+                    @click="abrirDetalleCurso(curso)"
+                    title="Inscribirme en este programa"
+                  >
+                    Inscribirme
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <!-- Paginación Institucional de Cursos para Aspirantes -->
+          <div class="catalogo-pagination-wrapper">
+            <PaginacionInstitucional
+              v-model:paginaActual="paginaActual"
+              v-model:porPagina="porPagina"
+              :totalElementos="programasMostrados.length"
+              etiqueta="cursos ofertados"
+              :opcionesPorPagina="[6, 9, 12, 24]"
+            />
+          </div>
+        </template>
       </main>
     </div>
 
@@ -902,11 +915,12 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useOfertasStore } from '../stores/ofertas'
 import apiClient from '../services/api'
+import PaginacionInstitucional from '../components/common/PaginacionInstitucional.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -1091,6 +1105,24 @@ const programasMostrados = computed(() => {
   }
 
   return lista
+})
+
+// Control de paginación institucional del catálogo
+const paginaActual = ref(1)
+const porPagina = ref(6)
+
+watch([
+  categoriaActiva,
+  () => ofertasStore.busqueda,
+  () => ofertasStore.tipoInscripcionSeleccionado,
+  () => ofertasStore.modalidadSeleccionada,
+], () => {
+  paginaActual.value = 1
+})
+
+const cursosPaginados = computed(() => {
+  const inicio = (paginaActual.value - 1) * porPagina.value
+  return programasMostrados.value.slice(inicio, inicio + porPagina.value)
 })
 
 function formatearPrecio(valor) {
@@ -3032,5 +3064,13 @@ function iniciarInscripcion(curso) {
 
 .btn-modal-already-enrolled:hover {
   background: #166534 !important;
+}
+
+.catalogo-pagination-wrapper {
+  margin-top: 24px;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 </style>

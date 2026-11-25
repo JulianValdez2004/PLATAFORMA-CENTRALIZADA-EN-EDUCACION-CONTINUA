@@ -1,8 +1,9 @@
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import apiClient from '../../services/api'
 import { suscribirTiempoReal, notificarCambio } from '../../services/realtime'
+import PaginacionInstitucional from '../common/PaginacionInstitucional.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -200,6 +201,19 @@ const ofertasFiltradas = computed(() => {
 
     return matchBusqueda && matchCategoria && matchTipoInscripcion && matchModalidad && matchEstado
   })
+})
+
+// Control de paginación institucional de ofertas académicas
+const paginaActual = ref(1)
+const porPagina = ref(8)
+
+watch([busqueda, filtroCategoria, filtroTipoInscripcion, filtroModalidad, filtroEstado], () => {
+  paginaActual.value = 1
+})
+
+const ofertasPaginadas = computed(() => {
+  const inicio = (paginaActual.value - 1) * porPagina.value
+  return ofertasFiltradas.value.slice(inicio, inicio + porPagina.value)
 })
 
 // Utilidades de Fechas Institucionales
@@ -1099,7 +1113,7 @@ async function guardarOferta() {
             </tr>
 
             <tr
-              v-for="oferta in ofertasFiltradas"
+              v-for="oferta in ofertasPaginadas"
               :key="oferta.oferta_academica_id"
               class="clickable-row"
               @click="verDetalleCurso(oferta)"
@@ -1225,6 +1239,15 @@ async function guardarOferta() {
           </tbody>
         </table>
       </div>
+
+      <!-- Paginación Institucional de Ofertas Académicas -->
+      <PaginacionInstitucional
+        v-model:paginaActual="paginaActual"
+        v-model:porPagina="porPagina"
+        :totalElementos="ofertasFiltradas.length"
+        etiqueta="programas académicos"
+        :opcionesPorPagina="[5, 8, 15, 30]"
+      />
     </div>
 
     <!-- MODAL: CREAR / EDITAR OFERTA ACADÉMICA -->

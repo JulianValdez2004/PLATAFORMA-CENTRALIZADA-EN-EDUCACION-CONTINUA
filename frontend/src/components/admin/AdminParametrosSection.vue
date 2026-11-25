@@ -208,7 +208,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="per in periodosFiltrados" :key="per.periodo_academico_id">
+            <tr v-for="per in periodosPaginados" :key="per.periodo_academico_id">
               <td>
                 <span class="code-badge">{{ per.codigo }}</span>
               </td>
@@ -268,6 +268,15 @@
             </tr>
           </tbody>
         </table>
+
+        <!-- Paginación Institucional de Periodos -->
+        <PaginacionInstitucional
+          v-model:paginaActual="paginaPeriodos"
+          v-model:porPagina="porPaginaPeriodos"
+          :totalElementos="periodosFiltrados.length"
+          etiqueta="periodos académicos"
+          :opcionesPorPagina="[5, 8, 15, 30]"
+        />
       </div>
     </div>
 
@@ -340,7 +349,7 @@
             </tr>
           </thead>
           <tbody>
-            <tr v-for="area in areasFiltradas" :key="area.tipo_inscripcion_id">
+            <tr v-for="area in areasPaginadas" :key="area.tipo_inscripcion_id">
               <td>
                 <div class="area-brand-cell">
                   <span
@@ -412,6 +421,15 @@
             </tr>
           </tbody>
         </table>
+
+        <!-- Paginación Institucional de Categorías / Áreas -->
+        <PaginacionInstitucional
+          v-model:paginaActual="paginaAreas"
+          v-model:porPagina="porPaginaAreas"
+          :totalElementos="areasFiltradas.length"
+          etiqueta="categorías y áreas"
+          :opcionesPorPagina="[5, 8, 15, 30]"
+        />
       </div>
     </div>
 
@@ -665,8 +683,9 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted } from 'vue'
 import apiClient from '../../services/api'
+import PaginacionInstitucional from '../common/PaginacionInstitucional.vue'
 
 // Pestaña activa ('periodos' o 'areas')
 const tabActiva = ref('periodos')
@@ -809,6 +828,19 @@ const periodosFiltrados = computed(() => {
   })
 })
 
+// Paginación de periodos académicos
+const paginaPeriodos = ref(1)
+const porPaginaPeriodos = ref(8)
+
+watch([busquedaPeriodo, filtroEstadoPeriodo], () => {
+  paginaPeriodos.value = 1
+})
+
+const periodosPaginados = computed(() => {
+  const inicio = (paginaPeriodos.value - 1) * porPaginaPeriodos.value
+  return periodosFiltrados.value.slice(inicio, inicio + porPaginaPeriodos.value)
+})
+
 // Filtros Reactivos Áreas
 const areasFiltradas = computed(() => {
   return areas.value.filter((a) => {
@@ -823,6 +855,19 @@ const areasFiltradas = computed(() => {
     }
     return true
   })
+})
+
+// Paginación de categorías / áreas
+const paginaAreas = ref(1)
+const porPaginaAreas = ref(8)
+
+watch([busquedaArea, filtroEstadoArea], () => {
+  paginaAreas.value = 1
+})
+
+const areasPaginadas = computed(() => {
+  const inicio = (paginaAreas.value - 1) * porPaginaAreas.value
+  return areasFiltradas.value.slice(inicio, inicio + porPaginaAreas.value)
 })
 
 // Acciones Periodo
