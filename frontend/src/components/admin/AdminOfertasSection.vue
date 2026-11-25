@@ -1082,13 +1082,10 @@ async function guardarOferta() {
                 </div>
               </div>
 
-              <!-- EQUIPO DOCENTE Y DISTRIBUCIÓN DE HORAS MODULARES -->
-              <div class="modular-section-box">
-                <div class="modular-header-bar">
-                  <div class="modular-title-wrap">
-                    <span class="modular-label">Equipo Docente y Distribución de Horas</span>
-                    <span class="modular-hint">Asigne los docentes y distribuya las {{ form.intensidad_horaria }} horas lectivas</span>
-                  </div>
+              <!-- EQUIPO DOCENTE Y DISTRIBUCIÓN DE HORAS MODULARES (SEGÚN WIREFRAME) -->
+              <div class="wireframe-modular-section">
+                <div class="wireframe-section-header">
+                  <span class="wireframe-title">Equipo Docente y Distribución de Horas</span>
                   <div class="hours-meter-badge" :class="{
                     'meter-complete': totalHorasAsignadas === Number(form.intensidad_horaria),
                     'meter-pending': totalHorasAsignadas < Number(form.intensidad_horaria),
@@ -1096,164 +1093,171 @@ async function guardarOferta() {
                   }">
                     <span>{{ totalHorasAsignadas }} / {{ form.intensidad_horaria }} h</span>
                     <small v-if="totalHorasAsignadas === Number(form.intensidad_horaria)">✓ Completo</small>
-                    <small v-else-if="horasExcedidas">⚠ Excede {{ totalHorasAsignadas - Number(form.intensidad_horaria) }}h</small>
+                    <small v-else-if="horasExcedidas">⚠ Excede</small>
                     <small v-else>Faltan {{ horasRestantes }}h</small>
                   </div>
                 </div>
 
-                <div class="docentes-modular-list">
-                  <div v-for="(item, idx) in docentesAsignados" :key="idx" class="docente-modular-card">
-                    <div class="modular-card-top">
-                      <span class="doc-idx-badge">Docente #{{ idx + 1 }}</span>
-                      <button
-                        type="button"
-                        class="btn-remove-modular"
-                        @click="eliminarDocenteAsignado(idx)"
-                        title="Quitar docente de este curso"
-                        :disabled="docentesAsignados.length <= 1"
+                <!-- Column Headers according to sketch: select de docente | area | horas -->
+                <div class="wireframe-grid-headers">
+                  <span class="wireframe-header-label col-docente">select de docente</span>
+                  <span class="wireframe-header-label col-area">area</span>
+                  <span class="wireframe-header-label col-horas">horas</span>
+                  <span class="wireframe-header-label col-action"></span>
+                </div>
+
+                <!-- Rows of teachers -->
+                <div class="wireframe-rows-list">
+                  <div v-for="(item, idx) in docentesAsignados" :key="idx" class="wireframe-item-row">
+                    <!-- select de docente -->
+                    <div class="col-docente">
+                      <select
+                        v-model="item.docente_id"
+                        class="field-select wireframe-input"
+                        required
+                        @change="onDocenteSelectChange(item)"
                       >
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                          <polyline points="3 6 5 6 21 6" />
-                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                        </svg>
-                      </button>
+                        <option value="" disabled>Seleccione docente...</option>
+                        <option v-for="doc in docentes" :key="doc.docente_id" :value="doc.docente_id">
+                          {{ doc.nombres_apellidos }} ({{ formatMoney(doc.valor_hora_base) }}/h)
+                        </option>
+                      </select>
                     </div>
 
-                    <div class="modular-card-fields">
-                      <div class="form-field">
-                        <label class="field-label-sm">Docente Seleccionado <span class="required">*</span></label>
-                        <select
-                          v-model="item.docente_id"
-                          class="field-select select-sm"
-                          required
-                          @change="onDocenteSelectChange(item)"
-                        >
-                          <option value="" disabled>Selecciona un docente...</option>
-                          <option v-for="doc in docentes" :key="doc.docente_id" :value="doc.docente_id">
-                            {{ doc.nombres_apellidos }} (Tarifa base: {{ formatMoney(doc.valor_hora_base) }}/h)
-                          </option>
-                        </select>
-                      </div>
+                    <!-- area -->
+                    <div class="col-area">
+                      <input
+                        v-model="item.area_materia"
+                        type="text"
+                        class="field-input wireframe-input"
+                        placeholder="Área o materia..."
+                        required
+                      />
+                    </div>
 
-                      <div class="form-field">
-                        <label class="field-label-sm">Área / Materia / Módulo que dictará</label>
-                        <input
-                          v-model="item.area_materia"
-                          type="text"
-                          class="field-input input-sm"
-                          placeholder="Ej: Módulo 1: Fundamentos y Arquitectura"
-                        />
-                      </div>
+                    <!-- horas -->
+                    <div class="col-horas">
+                      <input
+                        v-model.number="item.horas_asignadas"
+                        type="number"
+                        min="1"
+                        :max="form.intensidad_horaria"
+                        class="field-input wireframe-input text-center"
+                        placeholder="Horas"
+                        required
+                      />
+                    </div>
 
-                      <div class="modular-row-sub">
-                        <div class="form-field">
-                          <label class="field-label-sm">Horas a Dictar <span class="required">*</span></label>
-                          <input
-                            v-model.number="item.horas_asignadas"
-                            type="number"
-                            min="1"
-                            :max="form.intensidad_horaria"
-                            class="field-input input-sm text-right"
-                            required
-                          />
-                        </div>
-
-                        <div class="form-field">
-                          <label class="field-label-sm">Tarifa / Hora (COP)</label>
-                          <input
-                            v-model.number="item.valor_hora"
-                            type="number"
-                            min="0"
-                            step="1000"
-                            class="field-input input-sm text-right"
-                          />
-                        </div>
-
-                        <div class="form-field modular-subtotal-field">
-                          <label class="field-label-sm">Honorarios Calculados</label>
-                          <span class="subtotal-display">
-                            {{ formatMoney((Number(item.horas_asignadas) || 0) * (Number(item.valor_hora) || 0)) }}
-                          </span>
-                        </div>
-                      </div>
+                    <!-- eliminar fila -->
+                    <div class="col-action">
+                      <button
+                        type="button"
+                        class="btn-wireframe-remove"
+                        :disabled="docentesAsignados.length <= 1"
+                        title="Eliminar este docente"
+                        @click="eliminarDocenteAsignado(idx)"
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <line x1="18" y1="6" x2="6" y2="18" />
+                          <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
+                      </button>
                     </div>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  class="btn-add-modular"
-                  @click="agregarDocenteAsignado"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <line x1="12" y1="5" x2="12" y2="19" />
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                  </svg>
-                  <span>+ Agregar Otro Docente al Programa</span>
-                </button>
+                <!-- Botón [+] ubicado exactamente debajo a la izquierda como en el boceto -->
+                <div class="wireframe-actions-bar">
+                  <button
+                    type="button"
+                    class="btn-wireframe-plus"
+                    title="Añadir otro docente"
+                    @click="agregarDocenteAsignado"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                      <line x1="12" y1="5" x2="12" y2="19" />
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                  </button>
+                  <span class="wireframe-subtotal-text">
+                    Total Honorarios Docentes: <strong>{{ formatMoney(costoTotalDocentes) }}</strong>
+                  </span>
+                </div>
               </div>
 
-              <!-- OTROS GASTOS OPERATIVOS DEL PROGRAMA -->
-              <div class="modular-section-box gastos-section-box">
-                <div class="modular-header-bar">
-                  <div class="modular-title-wrap">
-                    <span class="modular-label">Otros Gastos Operativos (Opcional)</span>
-                    <span class="modular-hint">Rubros adicionales: software, refrigerios, cartillas, publicidad</span>
-                  </div>
+              <!-- OTROS GASTOS OPERATIVOS DEL PROGRAMA (MISMO ESQUEMA WIREFRAME) -->
+              <div class="wireframe-modular-section wireframe-gastos-box">
+                <div class="wireframe-section-header">
+                  <span class="wireframe-title">Otros Gastos Operativos (Opcional)</span>
                   <span class="subtotal-gastos-badge">
                     Total Gastos: {{ formatMoney(costoTotalGastos) }}
                   </span>
                 </div>
 
-                <div v-if="gastosOperativos.length === 0" class="empty-gastos-note">
-                  No hay gastos adicionales registrados para este programa académico.
+                <!-- Column Headers: concepto | valor -->
+                <div class="wireframe-grid-headers gastos-grid-headers">
+                  <span class="wireframe-header-label col-concepto">concepto del gasto</span>
+                  <span class="wireframe-header-label col-valor">valor ($ COP)</span>
+                  <span class="wireframe-header-label col-action"></span>
                 </div>
 
-                <div v-else class="gastos-list">
-                  <div v-for="(gasto, gIdx) in gastosOperativos" :key="gIdx" class="gasto-item-row">
-                    <div class="gasto-inputs-grid">
+                <div v-if="gastosOperativos.length === 0" class="empty-gastos-note">
+                  No hay gastos adicionales registrados. Pulsa el botón <strong>[+]</strong> para añadir uno.
+                </div>
+
+                <!-- Rows of expenses -->
+                <div v-else class="wireframe-rows-list">
+                  <div v-for="(gasto, gIdx) in gastosOperativos" :key="gIdx" class="wireframe-item-row gastos-item-row">
+                    <div class="col-concepto">
                       <input
                         v-model="gasto.concepto"
                         type="text"
-                        class="field-input input-sm"
-                        placeholder="Concepto (ej. Licencias Cloud AWS, Refrigerios jornada)..."
+                        class="field-input wireframe-input"
+                        placeholder="Ej. Licencias Cloud, Refrigerios, Publicidad..."
                         required
                       />
+                    </div>
+                    <div class="col-valor">
                       <input
                         v-model.number="gasto.valor"
                         type="number"
                         min="0"
                         step="5000"
-                        class="field-input input-sm text-right"
-                        placeholder="Valor ($ COP)"
+                        class="field-input wireframe-input text-right"
+                        placeholder="0"
                         required
                       />
                     </div>
-                    <button
-                      type="button"
-                      class="btn-remove-gasto"
-                      @click="eliminarGastoOperativo(gIdx)"
-                      title="Eliminar este gasto"
-                    >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <line x1="18" y1="6" x2="6" y2="18" />
-                        <line x1="6" y1="6" x2="18" y2="18" />
-                      </svg>
-                    </button>
+                    <div class="col-action">
+                      <button
+                        type="button"
+                        class="btn-wireframe-remove"
+                        title="Eliminar este gasto"
+                        @click="eliminarGastoOperativo(gIdx)"
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <line x1="18" y1="6" x2="6" y2="18" />
+                          <line x1="6" y1="6" x2="18" y2="18" />
+                        </svg>
+                      </button>
+                    </div>
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  class="btn-add-modular btn-add-gasto"
-                  @click="agregarGastoOperativo"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <line x1="12" y1="5" x2="12" y2="19" />
-                    <line x1="5" y1="12" x2="19" y2="12" />
-                  </svg>
-                  <span>+ Agregar Rubro de Gasto</span>
-                </button>
+                <!-- Botón [+] para gastos -->
+                <div class="wireframe-actions-bar">
+                  <button
+                    type="button"
+                    class="btn-wireframe-plus btn-plus-gasto"
+                    title="Añadir otro gasto operativo"
+                    @click="agregarGastoOperativo"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                      <line x1="12" y1="5" x2="12" y2="19" />
+                      <line x1="5" y1="12" x2="19" y2="12" />
+                    </svg>
+                  </button>
+                </div>
               </div>
 
               <!-- URL Imagen del Programa -->
@@ -2383,140 +2387,176 @@ async function guardarOferta() {
   border: 1px solid #fca5a5;
 }
 
-.docentes-modular-list {
+/* WIREFRAME MODULAR DOCENTES & GASTOS */
+.wireframe-modular-section {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.docente-modular-card {
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 10px 12px;
+.wireframe-gastos-box {
+  background: #fafaf9;
+  border-color: #e7e5e4;
+}
+
+.wireframe-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wireframe-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.wireframe-grid-headers {
+  display: grid;
+  grid-template-columns: 2.3fr 1.7fr 75px 32px;
+  gap: 8px;
+  align-items: center;
+  padding: 0 2px;
+}
+
+.gastos-grid-headers {
+  grid-template-columns: 2.8fr 1.2fr 32px;
+}
+
+.wireframe-header-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  text-transform: lowercase;
+  letter-spacing: 0.02em;
+}
+
+.wireframe-rows-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.modular-card-top {
-  display: flex;
-  justify-content: space-between;
+.wireframe-item-row {
+  display: grid;
+  grid-template-columns: 2.3fr 1.7fr 75px 32px;
+  gap: 8px;
   align-items: center;
 }
 
-.doc-idx-badge {
-  font-size: 10.5px;
-  font-weight: 800;
-  color: #0b1c30;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  background: #f1f5f9;
-  padding: 2px 7px;
-  border-radius: 4px;
+.gastos-item-row {
+  grid-template-columns: 2.8fr 1.2fr 32px;
 }
 
-.btn-remove-modular {
-  background: transparent;
-  border: none;
-  color: #94a3b8;
-  cursor: pointer;
-  padding: 2px;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
+.wireframe-input {
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 12px;
+  border-radius: 8px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
   transition: all 0.2s ease;
 }
 
-.btn-remove-modular:hover:not(:disabled) {
+.wireframe-input:focus {
+  border-color: #0f172a;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.1);
+}
+
+.btn-wireframe-remove {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-wireframe-remove:hover:not(:disabled) {
   color: #dc2626;
   background: #fee2e2;
 }
 
-.btn-remove-modular:disabled {
-  opacity: 0.3;
+.btn-wireframe-remove:disabled {
+  opacity: 0.25;
   cursor: not-allowed;
 }
 
-.btn-remove-modular svg {
-  width: 15px;
-  height: 15px;
+.btn-wireframe-remove svg {
+  width: 16px;
+  height: 16px;
 }
 
-.modular-card-fields {
+.wireframe-actions-bar {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  gap: 12px;
+  padding-top: 4px;
 }
 
-.field-label-sm {
-  font-size: 11px;
-  font-weight: 600;
-  color: #475569;
-  margin-bottom: 2px;
-}
-
-.select-sm, .input-sm {
-  padding: 6px 10px;
-  font-size: 12px;
-}
-
-.modular-row-sub {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1.3fr;
-  gap: 8px;
-  align-items: flex-end;
-}
-
-.modular-subtotal-field {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-}
-
-.subtotal-display {
-  display: block;
-  padding: 6px 10px;
-  font-size: 12px;
-  font-weight: 800;
-  color: #c20e1a;
-  background: #fff1f2;
-  border: 1px solid #ffe4e6;
-  border-radius: 6px;
-  text-align: right;
-}
-
-.btn-add-modular {
+.btn-wireframe-plus {
+  width: 38px;
+  height: 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 8px 12px;
+  border: 2px solid #0f172a;
+  border-radius: 8px;
   background: #ffffff;
-  border: 1px dashed #cbd5e1;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #0b1c30;
+  color: #0f172a;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.15s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
-.btn-add-modular:hover {
-  background: #f1f5f9;
-  border-color: #94a3b8;
+.btn-wireframe-plus:hover {
+  background: #0f172a;
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.12);
+}
+
+.btn-wireframe-plus svg {
+  width: 18px;
+  height: 18px;
+}
+
+.btn-plus-gasto {
+  border-color: #475569;
+  color: #475569;
+}
+
+.btn-plus-gasto:hover {
+  background: #475569;
+  color: #ffffff;
+}
+
+.wireframe-subtotal-text {
+  font-size: 11.5px;
+  color: #475569;
+}
+
+.wireframe-subtotal-text strong {
   color: #c20e1a;
+  font-weight: 800;
 }
 
-.btn-add-modular svg {
-  width: 14px;
-  height: 14px;
-}
-
-/* OTROS GASTOS SECTION */
-.gastos-section-box {
-  background: #fbfbfe;
-  border-color: #e2e8f0;
+.empty-gastos-note {
+  font-size: 11.5px;
+  color: #64748b;
+  font-style: italic;
+  padding: 4px 0;
 }
 
 .subtotal-gastos-badge {
@@ -2527,58 +2567,6 @@ async function guardarOferta() {
   padding: 3px 8px;
   border-radius: 9999px;
   white-space: nowrap;
-}
-
-.empty-gastos-note {
-  font-size: 11.5px;
-  color: #94a3b8;
-  font-style: italic;
-  padding: 6px 0;
-}
-
-.gastos-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.gasto-item-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.gasto-inputs-grid {
-  flex: 1;
-  display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: 8px;
-}
-
-.btn-remove-gasto {
-  background: transparent;
-  border: none;
-  color: #94a3b8;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  transition: all 0.2s ease;
-}
-
-.btn-remove-gasto:hover {
-  color: #dc2626;
-  background: #fee2e2;
-}
-
-.btn-remove-gasto svg {
-  width: 14px;
-  height: 14px;
-}
-
-.btn-add-gasto {
-  border-color: #cbd5e1;
 }
 
 /* DESGLOSE EN CAJA DE VIABILIDAD */
