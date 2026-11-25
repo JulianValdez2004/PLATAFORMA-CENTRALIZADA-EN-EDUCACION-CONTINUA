@@ -233,19 +233,40 @@ const formInicial = () => ({
 
 const form = reactive(formInicial())
 
-// Docente seleccionado en el formulario
-const docenteSeleccionado = computed(() => {
-  if (!form.docente_id) return null
-  return docentes.value.find(d => String(d.docente_id) === String(form.docente_id)) || null
+// Listas reactivas de asignación modular y gastos operativos
+const docentesAsignados = ref([])
+const gastosOperativos = ref([])
+
+// Cálculos de horas y costos de docentes
+const totalHorasAsignadas = computed(() => {
+  return docentesAsignados.value.reduce((acc, d) => acc + (parseInt(d.horas_asignadas) || 0), 0)
 })
 
-// Costo de honorarios del docente (Intensidad horaria * valor hora base)
-const costoHonorariosDocente = computed(() => {
-  const d = docenteSeleccionado.value
-  if (!d) return 0
-  const valorHora = parseFloat(d.valor_hora_base) || 0
-  const horas = parseInt(form.intensidad_horaria) || 0
-  return valorHora * horas
+const horasRestantes = computed(() => {
+  return (parseInt(form.intensidad_horaria) || 0) - totalHorasAsignadas.value
+})
+
+const horasExcedidas = computed(() => {
+  const intensidad = parseInt(form.intensidad_horaria) || 0
+  return totalHorasAsignadas.value > intensidad
+})
+
+const costoTotalDocentes = computed(() => {
+  return docentesAsignados.value.reduce((acc, d) => {
+    const horas = parseInt(d.horas_asignadas) || 0
+    const tarifa = parseFloat(d.valor_hora) || 0
+    return acc + (horas * tarifa)
+  }, 0)
+})
+
+// Costos de otros gastos operativos
+const costoTotalGastos = computed(() => {
+  return gastosOperativos.value.reduce((acc, g) => acc + (parseFloat(g.valor) || 0), 0)
+})
+
+// Costo operativo total (Docentes + Gastos)
+const costoOperativoTotal = computed(() => {
+  return costoTotalDocentes.value + costoTotalGastos.value
 })
 
 // Cálculo de viabilidad financiera y validación de cupo
@@ -253,7 +274,7 @@ const viabilidad = computed(() => {
   const precio = form.precio_base_raw || 0
   const recaudacion = form.recaudacion_minima_raw || 0
   const cupoMax = parseInt(form.cupo_maximo) || 0
-  const costoDocente = costoHonorariosDocente.value
+  const costoTotal = costoOperativoTotal.value
 
   let minimoInscritos = 0
   if (precio > 0 && recaudacion > 0) {
@@ -261,8 +282,8 @@ const viabilidad = computed(() => {
   }
 
   const superaCupo = cupoMax > 0 && minimoInscritos > cupoMax
-  const noCubreDocente = costoDocente > 0 && recaudacion < costoDocente
-  const esViable = !superaCupo && !noCubreDocente && minimoInscritos > 0
+  const noCubreCostos = costoTotal > 0 && recaudacion < costoTotal
+  const esViable = !superaCupo && !noCubreCostos && !horasExcedidas.value && minimoInscritos > 0
 
   let porcentajeCupo = 0
   if (cupoMax > 0 && minimoInscritos > 0) {
@@ -272,19 +293,64 @@ const viabilidad = computed(() => {
   let alertaTexto = null
   if (superaCupo) {
     alertaTexto = `Inviable: Se requieren mínimo ${minimoInscritos} inscritos para punto de equilibrio, pero el cupo máximo es de ${cupoMax} cupos.`
-  } else if (noCubreDocente) {
-    alertaTexto = `Alerta Financiera: La recaudación mínima (${formatMoney(recaudacion)}) no cubre los honorarios del docente (${formatMoney(costoDocente)}).`
+  } else if (horasExcedidas.value) {
+    alertaTexto = `Inconsistencia de Horas: Las horas asignadas a los docentes (${totalHorasAsignadas.value} h) superan la intensidad total del curso (${form.intensidad_horaria} h).`
+  } else if (noCubreCostos) {
+    alertaTexto = `Alerta Financiera: La recaudación mínima (${formatMoney(recaudacion)}) no cubre los costos operativos del programa (${formatMoney(costoTotal)} = Docentes: ${formatMoney(costoTotalDocentes.value)} + Gastos: ${formatMoney(costoTotalGastos.value)}).`
   }
 
   return {
     minimoInscritos,
     superaCupo,
-    noCubreDocente,
+    noCubreCostos,
     esViable,
     porcentajeCupo,
     alertaTexto,
   }
 })
+
+// Gestión interactiva de docentes modulares
+function agregarDocenteAsignado() {
+  const primerDocente = docentes.value[0] || null
+  const horasSugeridas = Math.max(1, horasRestantes.value > 0 ? horasRestantes.value : 10)
+  docentesAsignados.value.push({
+    docente_id: primerDocente ? primerDocente.docente_id : '',
+    area_materia: '',
+    horas_asignadas: horasSugeridas,
+    valor_hora: primerDocente ? parseFloat(primerDocente.valor_hora_base) : 60000,
+  })
+}
+
+function eliminarDocenteAsignado(idx) {
+  if (docentesAsignados.value.length > 1) {
+    docentesAsignados.value.splice(idx, 1)
+  } else {
+    mostrarNotificacion('El programa debe contar al menos con un docente asignado.', 'error')
+  }
+}
+
+function onDocenteSelectChange(item) {
+  const d = docentes.value.find(doc => String(doc.docente_id) === String(item.docente_id))
+  if (d) {
+    item.valor_hora = parseFloat(d.valor_hora_base) || 60000
+    if (!item.area_materia && d.area_especialidad) {
+      item.area_materia = d.area_especialidad
+    }
+  }
+}
+
+// Gestión interactiva de otros gastos operativos
+function agregarGastoOperativo() {
+  gastosOperativos.value.push({
+    concepto: '',
+    valor: 0,
+    observaciones: '',
+  })
+}
+
+function eliminarGastoOperativo(idx) {
+  gastosOperativos.value.splice(idx, 1)
+}
 
 // Manejo de inputs monetarios
 function onInputPrecioBase(e) {
@@ -315,7 +381,25 @@ function abrirModalCrear() {
   if (categorias.value.length > 0) form.categoria_id = categorias.value[0].categoria_id
   if (tiposInscripcion.value.length > 0) form.tipo_inscripcion_id = tiposInscripcion.value[0].tipo_inscripcion_id
   if (periodosAcademicos.value.length > 0) form.periodo_academico_id = periodosAcademicos.value[0].periodo_academico_id
-  if (docentes.value.length > 0) form.docente_id = docentes.value[0].docente_id
+
+  // Inicializar equipo docente con un docente por defecto
+  if (docentes.value.length > 0) {
+    const primerDoc = docentes.value[0]
+    form.docente_id = primerDoc.docente_id
+    docentesAsignados.value = [
+      {
+        docente_id: primerDoc.docente_id,
+        area_materia: 'Docencia General del Programa',
+        horas_asignadas: form.intensidad_horaria,
+        valor_hora: parseFloat(primerDoc.valor_hora_base) || 60000,
+      },
+    ]
+  } else {
+    docentesAsignados.value = []
+  }
+
+  // Inicializar gastos operativos vacío
+  gastosOperativos.value = []
 
   modalAbierto.value = true
 }
@@ -330,7 +414,6 @@ function abrirModalEditar(oferta) {
   form.tipo_inscripcion_id = oferta.tipo_inscripcion_id || ''
   form.modalidad = oferta.modalidad || 'Virtual'
   form.periodo_academico_id = oferta.periodo_academico_id || ''
-  form.docente_id = (oferta.docentes && oferta.docentes[0]) ? oferta.docentes[0].docente_id : ''
   form.intensidad_horaria = oferta.intensidad_horaria || 40
   form.cupo_maximo = oferta.cupo_maximo || 30
   form.precio_base_raw = parseFloat(oferta.precio_base) || 0
@@ -344,6 +427,41 @@ function abrirModalEditar(oferta) {
   form.estado_oferta_id = oferta.estado_oferta_id || 1
   form.imagen_url = oferta.imagen_url || ''
   form.descripcion = oferta.descripcion || ''
+
+  // Cargar lista de docentes asignados con datos modulares
+  if (Array.isArray(oferta.docentes) && oferta.docentes.length > 0) {
+    docentesAsignados.value = oferta.docentes.map(d => ({
+      docente_id: d.docente_id,
+      area_materia: d.pivot?.area_materia || '',
+      horas_asignadas: d.pivot?.horas_asignadas ? Number(d.pivot.horas_asignadas) : Number(oferta.intensidad_horaria || 0),
+      valor_hora: d.pivot?.valor_hora ? Number(d.pivot.valor_hora) : Number(d.valor_hora_base || 60000),
+    }))
+    form.docente_id = oferta.docentes[0].docente_id
+  } else if (docentes.value.length > 0) {
+    const primerDoc = docentes.value[0]
+    form.docente_id = primerDoc.docente_id
+    docentesAsignados.value = [
+      {
+        docente_id: primerDoc.docente_id,
+        area_materia: 'Docencia General del Programa',
+        horas_asignadas: form.intensidad_horaria,
+        valor_hora: parseFloat(primerDoc.valor_hora_base) || 60000,
+      },
+    ]
+  } else {
+    docentesAsignados.value = []
+  }
+
+  // Cargar lista de otros gastos operativos
+  if (Array.isArray(oferta.gastos) && oferta.gastos.length > 0) {
+    gastosOperativos.value = oferta.gastos.map(g => ({
+      concepto: g.concepto || '',
+      valor: parseFloat(g.valor) || 0,
+      observaciones: g.observaciones || '',
+    }))
+  } else {
+    gastosOperativos.value = []
+  }
 
   modalAbierto.value = true
 }
@@ -375,8 +493,23 @@ async function guardarOferta() {
     errorModal.value = 'Selecciona el tipo de inscripción (área de conocimiento).'
     return
   }
-  if (!form.docente_id) {
-    errorModal.value = 'Debes asignar un docente responsable al programa.'
+  if (docentesAsignados.value.length === 0) {
+    errorModal.value = 'Debes asignar al menos un docente responsable al programa.'
+    return
+  }
+  for (let i = 0; i < docentesAsignados.value.length; i++) {
+    const doc = docentesAsignados.value[i]
+    if (!doc.docente_id) {
+      errorModal.value = `Selecciona el docente en la fila #${i + 1}.`
+      return
+    }
+    if (!doc.horas_asignadas || doc.horas_asignadas <= 0) {
+      errorModal.value = `Indica las horas a dictar para el docente en la fila #${i + 1}.`
+      return
+    }
+  }
+  if (horasExcedidas.value) {
+    errorModal.value = `La suma de horas de los docentes (${totalHorasAsignadas.value} h) excede la intensidad total del programa (${form.intensidad_horaria} h).`
     return
   }
   if (!form.periodo_academico_id) {
@@ -395,7 +528,7 @@ async function guardarOferta() {
     errorModal.value = viabilidad.value.alertaTexto
     return
   }
-  if (viabilidad.value.noCubreDocente) {
+  if (viabilidad.value.noCubreCostos) {
     errorModal.value = viabilidad.value.alertaTexto
     return
   }
@@ -405,7 +538,6 @@ async function guardarOferta() {
   const payload = {
     categoria_id: Number(form.categoria_id),
     tipo_inscripcion_id: Number(form.tipo_inscripcion_id),
-    docente_id: Number(form.docente_id),
     nombre: form.nombre.trim(),
     descripcion: form.descripcion ? form.descripcion.trim() : null,
     modalidad: form.modalidad,
@@ -420,6 +552,21 @@ async function guardarOferta() {
     cupo_maximo: Number(form.cupo_maximo),
     estado_oferta_id: Number(form.estado_oferta_id),
     imagen_url: form.imagen_url ? form.imagen_url.trim() : null,
+    // Estructura modular de docentes
+    docentes: docentesAsignados.value.map(d => ({
+      docente_id: Number(d.docente_id),
+      area_materia: d.area_materia ? d.area_materia.trim() : 'Docencia Modular',
+      horas_asignadas: Number(d.horas_asignadas || 0),
+      valor_hora: Number(d.valor_hora || 0),
+    })),
+    // Rubros de otros gastos operativos
+    gastos: gastosOperativos.value
+      .filter(g => g.concepto && g.concepto.trim())
+      .map(g => ({
+        concepto: g.concepto.trim(),
+        valor: Number(g.valor || 0),
+        observaciones: g.observaciones ? g.observaciones.trim() : null,
+      })),
   }
 
   try {
@@ -908,27 +1055,10 @@ async function guardarOferta() {
                 </div>
               </div>
 
-              <!-- Docente Responsable con Tarifa Horaria Base -->
-              <div class="form-field">
-                <label class="field-label">Docente Responsable <span class="required">*</span></label>
-                <select v-model="form.docente_id" class="field-select" required>
-                  <option value="" disabled>Selecciona un docente registrado...</option>
-                  <option v-for="doc in docentes" :key="doc.docente_id" :value="doc.docente_id">
-                    {{ doc.nombres_apellidos }} — {{ formatMoney(doc.valor_hora_base) }}/hora
-                  </option>
-                </select>
-
-                <!-- Previsualización de honorarios calculados del docente -->
-                <div class="docente-cost-preview">
-                  <span class="preview-title">Honorarios Proyectados Docente:</span>
-                  <strong class="preview-amount">{{ formatMoney(costoHonorariosDocente) }} COP</strong>
-                </div>
-              </div>
-
               <!-- Intensidad Horaria y Cupo Máximo -->
               <div class="form-row-2">
                 <div class="form-field">
-                  <label class="field-label">Intensidad Horaria (Horas) <span class="required">*</span></label>
+                  <label class="field-label">Intensidad Horaria Total (Horas) <span class="required">*</span></label>
                   <input
                     :value="form.intensidad_horaria"
                     type="text"
@@ -950,6 +1080,180 @@ async function guardarOferta() {
                     @input="onInputSoloNumeros($event, 'cupo_maximo')"
                   />
                 </div>
+              </div>
+
+              <!-- EQUIPO DOCENTE Y DISTRIBUCIÓN DE HORAS MODULARES -->
+              <div class="modular-section-box">
+                <div class="modular-header-bar">
+                  <div class="modular-title-wrap">
+                    <span class="modular-label">Equipo Docente y Distribución de Horas</span>
+                    <span class="modular-hint">Asigne los docentes y distribuya las {{ form.intensidad_horaria }} horas lectivas</span>
+                  </div>
+                  <div class="hours-meter-badge" :class="{
+                    'meter-complete': totalHorasAsignadas === Number(form.intensidad_horaria),
+                    'meter-pending': totalHorasAsignadas < Number(form.intensidad_horaria),
+                    'meter-exceeded': horasExcedidas
+                  }">
+                    <span>{{ totalHorasAsignadas }} / {{ form.intensidad_horaria }} h</span>
+                    <small v-if="totalHorasAsignadas === Number(form.intensidad_horaria)">✓ Completo</small>
+                    <small v-else-if="horasExcedidas">⚠ Excede {{ totalHorasAsignadas - Number(form.intensidad_horaria) }}h</small>
+                    <small v-else>Faltan {{ horasRestantes }}h</small>
+                  </div>
+                </div>
+
+                <div class="docentes-modular-list">
+                  <div v-for="(item, idx) in docentesAsignados" :key="idx" class="docente-modular-card">
+                    <div class="modular-card-top">
+                      <span class="doc-idx-badge">Docente #{{ idx + 1 }}</span>
+                      <button
+                        type="button"
+                        class="btn-remove-modular"
+                        @click="eliminarDocenteAsignado(idx)"
+                        title="Quitar docente de este curso"
+                        :disabled="docentesAsignados.length <= 1"
+                      >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                          <polyline points="3 6 5 6 21 6" />
+                          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                        </svg>
+                      </button>
+                    </div>
+
+                    <div class="modular-card-fields">
+                      <div class="form-field">
+                        <label class="field-label-sm">Docente Seleccionado <span class="required">*</span></label>
+                        <select
+                          v-model="item.docente_id"
+                          class="field-select select-sm"
+                          required
+                          @change="onDocenteSelectChange(item)"
+                        >
+                          <option value="" disabled>Selecciona un docente...</option>
+                          <option v-for="doc in docentes" :key="doc.docente_id" :value="doc.docente_id">
+                            {{ doc.nombres_apellidos }} (Tarifa base: {{ formatMoney(doc.valor_hora_base) }}/h)
+                          </option>
+                        </select>
+                      </div>
+
+                      <div class="form-field">
+                        <label class="field-label-sm">Área / Materia / Módulo que dictará</label>
+                        <input
+                          v-model="item.area_materia"
+                          type="text"
+                          class="field-input input-sm"
+                          placeholder="Ej: Módulo 1: Fundamentos y Arquitectura"
+                        />
+                      </div>
+
+                      <div class="modular-row-sub">
+                        <div class="form-field">
+                          <label class="field-label-sm">Horas a Dictar <span class="required">*</span></label>
+                          <input
+                            v-model.number="item.horas_asignadas"
+                            type="number"
+                            min="1"
+                            :max="form.intensidad_horaria"
+                            class="field-input input-sm text-right"
+                            required
+                          />
+                        </div>
+
+                        <div class="form-field">
+                          <label class="field-label-sm">Tarifa / Hora (COP)</label>
+                          <input
+                            v-model.number="item.valor_hora"
+                            type="number"
+                            min="0"
+                            step="1000"
+                            class="field-input input-sm text-right"
+                          />
+                        </div>
+
+                        <div class="form-field modular-subtotal-field">
+                          <label class="field-label-sm">Honorarios Calculados</label>
+                          <span class="subtotal-display">
+                            {{ formatMoney((Number(item.horas_asignadas) || 0) * (Number(item.valor_hora) || 0)) }}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  class="btn-add-modular"
+                  @click="agregarDocenteAsignado"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                  <span>+ Agregar Otro Docente al Programa</span>
+                </button>
+              </div>
+
+              <!-- OTROS GASTOS OPERATIVOS DEL PROGRAMA -->
+              <div class="modular-section-box gastos-section-box">
+                <div class="modular-header-bar">
+                  <div class="modular-title-wrap">
+                    <span class="modular-label">Otros Gastos Operativos (Opcional)</span>
+                    <span class="modular-hint">Rubros adicionales: software, refrigerios, cartillas, publicidad</span>
+                  </div>
+                  <span class="subtotal-gastos-badge">
+                    Total Gastos: {{ formatMoney(costoTotalGastos) }}
+                  </span>
+                </div>
+
+                <div v-if="gastosOperativos.length === 0" class="empty-gastos-note">
+                  No hay gastos adicionales registrados para este programa académico.
+                </div>
+
+                <div v-else class="gastos-list">
+                  <div v-for="(gasto, gIdx) in gastosOperativos" :key="gIdx" class="gasto-item-row">
+                    <div class="gasto-inputs-grid">
+                      <input
+                        v-model="gasto.concepto"
+                        type="text"
+                        class="field-input input-sm"
+                        placeholder="Concepto (ej. Licencias Cloud AWS, Refrigerios jornada)..."
+                        required
+                      />
+                      <input
+                        v-model.number="gasto.valor"
+                        type="number"
+                        min="0"
+                        step="5000"
+                        class="field-input input-sm text-right"
+                        placeholder="Valor ($ COP)"
+                        required
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      class="btn-remove-gasto"
+                      @click="eliminarGastoOperativo(gIdx)"
+                      title="Eliminar este gasto"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  class="btn-add-modular btn-add-gasto"
+                  @click="agregarGastoOperativo"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <line x1="5" y1="12" x2="19" y2="12" />
+                  </svg>
+                  <span>+ Agregar Rubro de Gasto</span>
+                </button>
               </div>
 
               <!-- URL Imagen del Programa -->
@@ -1051,6 +1355,28 @@ async function guardarOferta() {
                     </svg>
                     <span>{{ viabilidad.esViable ? 'Viable' : 'Inviable' }}</span>
                   </span>
+                </div>
+
+                <!-- Desglose de Costos vs Ingresos Proyectados -->
+                <div class="viabilidad-costs-breakdown">
+                  <div class="cost-row">
+                    <span>Honorarios Docentes ({{ totalHorasAsignadas }} h):</span>
+                    <strong>{{ formatMoney(costoTotalDocentes) }}</strong>
+                  </div>
+                  <div class="cost-row">
+                    <span>Otros Gastos Operativos:</span>
+                    <strong>{{ formatMoney(costoTotalGastos) }}</strong>
+                  </div>
+                  <div class="cost-row cost-total-row">
+                    <span>Costo Operativo Total:</span>
+                    <strong class="text-primary">{{ formatMoney(costoOperativoTotal) }}</strong>
+                  </div>
+                  <div class="cost-row">
+                    <span>Margen Bruto Proyectado:</span>
+                    <strong :class="form.recaudacion_minima_raw >= costoOperativoTotal ? 'text-success' : 'text-danger'">
+                      {{ formatMoney(form.recaudacion_minima_raw - costoOperativoTotal) }}
+                    </strong>
+                  </div>
                 </div>
 
                 <div class="viabilidad-stats-grid">
@@ -1993,7 +2319,295 @@ async function guardarOferta() {
   font-weight: 700;
 }
 
-/* Previsualización costo docente */
+/* Previsualización costo docente y estructura modular */
+.modular-section-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modular-header-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.modular-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.modular-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.modular-hint {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.hours-meter-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.meter-complete {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.meter-pending {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+
+.meter-exceeded {
+  background: #fee2e2;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+}
+
+.docentes-modular-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.docente-modular-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.modular-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.doc-idx-badge {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #0b1c30;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: #f1f5f9;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.btn-remove-modular {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  transition: all 0.2s ease;
+}
+
+.btn-remove-modular:hover:not(:disabled) {
+  color: #dc2626;
+  background: #fee2e2;
+}
+
+.btn-remove-modular:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.btn-remove-modular svg {
+  width: 15px;
+  height: 15px;
+}
+
+.modular-card-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field-label-sm {
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  margin-bottom: 2px;
+}
+
+.select-sm, .input-sm {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.modular-row-sub {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.3fr;
+  gap: 8px;
+  align-items: flex-end;
+}
+
+.modular-subtotal-field {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.subtotal-display {
+  display: block;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #c20e1a;
+  background: #fff1f2;
+  border: 1px solid #ffe4e6;
+  border-radius: 6px;
+  text-align: right;
+}
+
+.btn-add-modular {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  background: #ffffff;
+  border: 1px dashed #cbd5e1;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0b1c30;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-add-modular:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+  color: #c20e1a;
+}
+
+.btn-add-modular svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* OTROS GASTOS SECTION */
+.gastos-section-box {
+  background: #fbfbfe;
+  border-color: #e2e8f0;
+}
+
+.subtotal-gastos-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #0f172a;
+  background: #e2e8f0;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+
+.empty-gastos-note {
+  font-size: 11.5px;
+  color: #94a3b8;
+  font-style: italic;
+  padding: 6px 0;
+}
+
+.gastos-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gasto-item-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gasto-inputs-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 8px;
+}
+
+.btn-remove-gasto {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  transition: all 0.2s ease;
+}
+
+.btn-remove-gasto:hover {
+  color: #dc2626;
+  background: #fee2e2;
+}
+
+.btn-remove-gasto svg {
+  width: 14px;
+  height: 14px;
+}
+
+.btn-add-gasto {
+  border-color: #cbd5e1;
+}
+
+/* DESGLOSE EN CAJA DE VIABILIDAD */
+.viabilidad-costs-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: #ffffff;
+  border: 1px solid #fecdd3;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 11.5px;
+}
+
+.cost-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: #475569;
+}
+
+.cost-total-row {
+  border-top: 1px solid #f1f5f9;
+  padding-top: 4px;
+  margin-top: 2px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
 .docente-cost-preview {
   display: flex;
   justify-content: space-between;

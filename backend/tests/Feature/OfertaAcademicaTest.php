@@ -357,4 +357,192 @@ class OfertaAcademicaTest extends TestCase
         $this->assertGreaterThanOrEqual(3, count($response->json('estados_oferta')));
         $this->assertGreaterThanOrEqual(1, count($response->json('docentes')));
     }
+
+    public function test_crear_oferta_con_multiples_docentes_modulares_y_gastos_operativos(): void
+    {
+        $this->autenticarComoAdmin();
+
+        $categoria = CategoriaOferta::first();
+        $tipo = TipoInscripcion::first();
+        $periodo = PeriodoAcademico::first();
+        $docentes = Docente::take(2)->get();
+        $this->assertGreaterThanOrEqual(2, $docentes->count());
+
+        $doc1 = $docentes[0];
+        $doc2 = $docentes[1];
+
+        // Curso de 50 horas: Docente 1 dicta 30h a $70.000 ($2.100.000), Docente 2 dicta 20h a $65.000 ($1.300.000)
+        // Total Docentes: $3.400.000
+        // Gastos: Licencias ($500.000) + Material didáctico ($300.000) = $800.000
+        // Costo Operativo Total: $4.200.000
+        $payload = [
+            'categoria_id' => $categoria->categoria_id,
+            'tipo_inscripcion_id' => $tipo->tipo_inscripcion_id,
+            'nombre' => 'Diplomado Modular en Inteligencia Artificial y Cloud',
+            'modalidad' => 'Virtual',
+            'intensidad_horaria' => 50,
+            'precio_base' => 500000,
+            'recaudacion_minima' => 5000000, // Cubre los $4.200.000 de costos operativos
+            'periodo_academico_id' => $periodo->periodo_academico_id,
+            'fecha_apertura' => '2026-03-01',
+            'fecha_cierre_inscripciones' => '2026-04-15',
+            'fecha_inicio' => '2026-05-01',
+            'fecha_fin' => '2026-06-30',
+            'cupo_maximo' => 30,
+            'docentes' => [
+                [
+                    'docente_id' => $doc1->docente_id,
+                    'area_materia' => 'Módulo 1: Fundamentos de Redes Neuronales y Python',
+                    'horas_asignadas' => 30,
+                    'valor_hora' => 70000,
+                ],
+                [
+                    'docente_id' => $doc2->docente_id,
+                    'area_materia' => 'Módulo 2: Despliegue en la Nube y MLOps',
+                    'horas_asignadas' => 20,
+                    'valor_hora' => 65000,
+                ],
+            ],
+            'gastos' => [
+                [
+                    'concepto' => 'Licencias de Laboratorio Cloud AWS',
+                    'valor' => 500000,
+                    'observaciones' => 'Créditos estudiantiles para máquinas virtuales',
+                ],
+                [
+                    'concepto' => 'Material Didáctico y Guías Oficiales',
+                    'valor' => 300000,
+                    'observaciones' => 'Acceso a repositorio de código y plantillas',
+                ],
+            ],
+        ];
+
+        $response = $this->postJson('/api/admin/ofertas', $payload);
+        $response->assertStatus(201);
+
+        $ofertaId = $response->json('data.oferta_academica_id');
+
+        // Verificar docentes en base de datos
+        $this->assertDatabaseHas('tbl_oferta_docentes', [
+            'oferta_academica_id' => $ofertaId,
+            'docente_id' => $doc1->docente_id,
+            'area_materia' => 'Módulo 1: Fundamentos de Redes Neuronales y Python',
+            'horas_asignadas' => 30,
+            'valor_honorarios' => 2100000,
+        ]);
+
+        $this->assertDatabaseHas('tbl_oferta_docentes', [
+            'oferta_academica_id' => $ofertaId,
+            'docente_id' => $doc2->docente_id,
+            'area_materia' => 'Módulo 2: Despliegue en la Nube y MLOps',
+            'horas_asignadas' => 20,
+            'valor_honorarios' => 1300000,
+        ]);
+
+        // Verificar gastos en base de datos
+        $this->assertDatabaseHas('tbl_oferta_gastos', [
+            'oferta_academica_id' => $ofertaId,
+            'concepto' => 'Licencias de Laboratorio Cloud AWS',
+            'valor' => 500000,
+        ]);
+
+        $this->assertDatabaseHas('tbl_oferta_gastos', [
+            'oferta_academica_id' => $ofertaId,
+            'concepto' => 'Material Didáctico y Guías Oficiales',
+            'valor' => 300000,
+        ]);
+
+        // Consultar el show y verificar estadísticas financieras
+        $showRes = $this->getJson("/api/admin/ofertas/{$ofertaId}");
+        $showRes->assertStatus(200)
+            ->assertJsonPath('estadisticas.honorarios_docentes', 3400000)
+            ->assertJsonPath('estadisticas.total_otros_gastos', 800000)
+            ->assertJsonPath('estadisticas.costo_operativo_total', 4200000)
+            ->assertJsonPath('estadisticas.horas_docentes_asignadas', 50);
+    }
+
+    public function test_crear_oferta_rechaza_si_horas_de_docentes_superan_intensidad(): void
+    {
+        $this->autenticarComoAdmin();
+
+        $categoria = CategoriaOferta::first();
+        $tipo = TipoInscripcion::first();
+        $periodo = PeriodoAcademico::first();
+        $docente = Docente::first();
+
+        // Intensidad 40 horas, pero se asignan 60 horas
+        $payload = [
+            'categoria_id' => $categoria->categoria_id,
+            'tipo_inscripcion_id' => $tipo->tipo_inscripcion_id,
+            'nombre' => 'Curso con Horas Excedidas',
+            'modalidad' => 'Virtual',
+            'intensidad_horaria' => 40,
+            'precio_base' => 300000,
+            'recaudacion_minima' => 6000000,
+            'periodo_academico_id' => $periodo->periodo_academico_id,
+            'fecha_apertura' => '2026-03-01',
+            'fecha_cierre_inscripciones' => '2026-04-15',
+            'fecha_inicio' => '2026-05-01',
+            'fecha_fin' => '2026-06-30',
+            'cupo_maximo' => 20,
+            'docentes' => [
+                [
+                    'docente_id' => $docente->docente_id,
+                    'area_materia' => 'Módulo Único',
+                    'horas_asignadas' => 60, // 60 > 40
+                    'valor_hora' => 60000,
+                ],
+            ],
+        ];
+
+        $response = $this->postJson('/api/admin/ofertas', $payload);
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['intensidad_horaria']);
+    }
+
+    public function test_crear_oferta_rechaza_si_recaudacion_minima_no_cubre_docentes_mas_gastos(): void
+    {
+        $this->autenticarComoAdmin();
+
+        $categoria = CategoriaOferta::first();
+        $tipo = TipoInscripcion::first();
+        $periodo = PeriodoAcademico::first();
+        $docente = Docente::first();
+
+        // 30 horas a $70.000 = $2.100.000 honorarios + $1.000.000 gastos = $3.100.000 costos totales
+        // Recaudación mínima solo $2.500.000 (< $3.100.000)
+        $payload = [
+            'categoria_id' => $categoria->categoria_id,
+            'tipo_inscripcion_id' => $tipo->tipo_inscripcion_id,
+            'nombre' => 'Curso con Déficit Operativo',
+            'modalidad' => 'Virtual',
+            'intensidad_horaria' => 30,
+            'precio_base' => 300000,
+            'recaudacion_minima' => 2500000, // Menor que los $3.100.000
+            'periodo_academico_id' => $periodo->periodo_academico_id,
+            'fecha_apertura' => '2026-03-01',
+            'fecha_cierre_inscripciones' => '2026-04-15',
+            'fecha_inicio' => '2026-05-01',
+            'fecha_fin' => '2026-06-30',
+            'cupo_maximo' => 20,
+            'docentes' => [
+                [
+                    'docente_id' => $docente->docente_id,
+                    'area_materia' => 'Módulo Especial',
+                    'horas_asignadas' => 30,
+                    'valor_hora' => 70000,
+                ],
+            ],
+            'gastos' => [
+                [
+                    'concepto' => 'Refrigerios y papelería',
+                    'valor' => 1000000,
+                ],
+            ],
+        ];
+
+        $response = $this->postJson('/api/admin/ofertas', $payload);
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['recaudacion_minima']);
+    }
 }

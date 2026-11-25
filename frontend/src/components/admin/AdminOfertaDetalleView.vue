@@ -405,27 +405,67 @@ const graficoTiposAspirante = computed(() => {
   }
 })
 
-// Docente asignado
-const docentePrincipal = computed(() => {
-  const docs = ofertaData.value?.docentes
-  if (Array.isArray(docs) && docs.length > 0) {
-    return docs[0]
-  }
-  return null
+// Lista de docentes asignados con datos modulares
+const docentesList = computed(() => {
+  return ofertaData.value?.docentes || []
 })
 
-// Honorarios totales del docente
-const honorariosDocente = computed(() => {
-  if (stats.value.honorarios_docentes) return stats.value.honorarios_docentes
-  if (docentePrincipal.value && docentePrincipal.value.valor_hora_base) {
-    return Number(docentePrincipal.value.valor_hora_base) * Number(ofertaData.value.intensidad_horaria || 0)
-  }
-  return 0
+// Lista de otros gastos operativos
+const gastosList = computed(() => {
+  return ofertaData.value?.gastos || []
 })
 
-// Margen operacional proyectado
-const margenOperacional = computed(() => {
-  return (stats.value.recaudado_actual || 0) - honorariosDocente.value
+// Honorarios totales de docentes
+const honorariosDocentes = computed(() => {
+  if (stats.value.honorarios_docentes !== undefined && stats.value.honorarios_docentes !== null) {
+    return Number(stats.value.honorarios_docentes)
+  }
+  return docentesList.value.reduce((acc, d) => {
+    const horas = d.pivot?.horas_asignadas ? Number(d.pivot.horas_asignadas) : Number(ofertaData.value?.intensidad_horaria || 0)
+    const tarifa = d.pivot?.valor_hora ? Number(d.pivot.valor_hora) : Number(d.valor_hora_base || 0)
+    const honorarios = d.pivot?.valor_honorarios ? Number(d.pivot.valor_honorarios) : (horas * tarifa)
+    return acc + honorarios
+  }, 0)
+})
+
+// Total de otros gastos operativos
+const totalOtrosGastos = computed(() => {
+  if (stats.value.total_otros_gastos !== undefined && stats.value.total_otros_gastos !== null) {
+    return Number(stats.value.total_otros_gastos)
+  }
+  return gastosList.value.reduce((acc, g) => acc + (parseFloat(g.valor) || 0), 0)
+})
+
+// Costo operativo total (Docentes + Gastos)
+const costoOperativoTotal = computed(() => {
+  if (stats.value.costo_operativo_total !== undefined && stats.value.costo_operativo_total !== null) {
+    return Number(stats.value.costo_operativo_total)
+  }
+  return honorariosDocentes.value + totalOtrosGastos.value
+})
+
+// Total horas asignadas a docentes
+const totalHorasDocentes = computed(() => {
+  if (stats.value.horas_docentes_asignadas !== undefined && stats.value.horas_docentes_asignadas !== null) {
+    return Number(stats.value.horas_docentes_asignadas)
+  }
+  return docentesList.value.reduce((acc, d) => acc + (Number(d.pivot?.horas_asignadas) || 0), 0)
+})
+
+// Margen operacional real (Ingresos Recaudados - Costos Operativos Totales)
+const margenOperacionalReal = computed(() => {
+  return (stats.value.recaudado_actual || 0) - costoOperativoTotal.value
+})
+
+// Margen operacional proyectado (Recaudación Mínima Meta - Costos Operativos Totales)
+const margenOperacionalProyectado = computed(() => {
+  return Number(ofertaData.value?.recaudacion_minima || 0) - costoOperativoTotal.value
+})
+
+// Porcentaje de cobertura de costos operativos
+const porcentajeCostoCubierto = computed(() => {
+  if (costoOperativoTotal.value <= 0) return 100
+  return Math.round(((stats.value.recaudado_actual || 0) / costoOperativoTotal.value) * 100)
 })
 </script>
 
@@ -565,7 +605,7 @@ const margenOperacional = computed(() => {
               {{ stats.viabilidad_alcanzada ? 'Viabilidad Alcanzada' : 'Punto de Equilibrio Pendiente' }}
             </strong>
             <span class="viabilidad-sub">
-              {{ stats.viabilidad_alcanzada ? 'Cubre costos docentes y punto mínimo' : `Faltan ${stats.faltantes_minimo} inscritos para meta` }}
+              {{ stats.viabilidad_alcanzada ? 'Cubre costos operativos y punto de equilibrio' : `Faltan ${stats.faltantes_minimo} inscritos para meta` }}
             </span>
           </div>
         </div>
@@ -574,68 +614,163 @@ const margenOperacional = computed(() => {
 
     <!-- TARJETAS DE INFORMACIÓN SEGMENTADA DEL CURSO -->
     <div class="segmentos-grid">
-      <!-- Segmento 1: Parámetros Académicos y Docente -->
-      <div class="segmento-card">
+      <!-- Segmento 1: Equipo Docente y Distribución Modular -->
+      <div class="segmento-card segmento-wide">
         <div class="segmento-header">
-          <svg class="icon-svg icon-sm text-primary" viewBox="0 0 24 24">
-            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-            <circle cx="9" cy="7" r="4" />
-            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-          </svg>
-          <h3>Docente e Intensidad Horaria</h3>
+          <div class="header-left-title">
+            <svg class="icon-svg icon-sm text-primary" viewBox="0 0 24 24">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+            <h3>Equipo Docente y Distribución de Horas</h3>
+          </div>
+          <span class="segmento-badge" :class="totalHorasDocentes === Number(ofertaData.intensidad_horaria) ? 'badge-ok' : 'badge-warning'">
+            {{ totalHorasDocentes }} / {{ ofertaData.intensidad_horaria }} h lectivas
+          </span>
         </div>
 
         <div class="segmento-body">
-          <div class="info-row">
-            <span class="info-label">Docente Responsable:</span>
-            <strong class="info-value">
-              {{ docentePrincipal?.nombres_apellidos || 'Sin docente asignado' }}
-            </strong>
+          <div v-if="docentesList.length > 0" class="table-responsive">
+            <table class="modular-detail-table">
+              <thead>
+                <tr>
+                  <th>Docente</th>
+                  <th>Materia / Módulo Temático</th>
+                  <th class="text-right">Horas</th>
+                  <th class="text-right">Tarifa / h</th>
+                  <th class="text-right">Honorarios</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="doc in docentesList" :key="doc.docente_id">
+                  <td>
+                    <strong class="doc-name">{{ doc.nombres_apellidos }}</strong>
+                    <span v-if="doc.correo" class="doc-sub">{{ doc.correo }}</span>
+                  </td>
+                  <td>
+                    <span class="area-materia-tag">{{ doc.pivot?.area_materia || 'Docencia General' }}</span>
+                  </td>
+                  <td class="text-right font-bold">{{ doc.pivot?.horas_asignadas || ofertaData.intensidad_horaria }} h</td>
+                  <td class="text-right">{{ formatMoney(doc.pivot?.valor_hora || doc.valor_hora_base) }}</td>
+                  <td class="text-right font-bold text-primary">
+                    {{ formatMoney(doc.pivot?.valor_honorarios || ((doc.pivot?.horas_asignadas || ofertaData.intensidad_horaria) * (doc.pivot?.valor_hora || doc.valor_hora_base))) }}
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="2" class="font-bold">Total Asignado:</td>
+                  <td class="text-right font-bold">{{ totalHorasDocentes }} h</td>
+                  <td class="text-right font-bold">Subtotal Docentes:</td>
+                  <td class="text-right font-bold text-primary">{{ formatMoney(honorariosDocentes) }}</td>
+                </tr>
+              </tfoot>
+            </table>
           </div>
-          <div class="info-row">
-            <span class="info-label">Intensidad Horaria:</span>
-            <span class="info-value">{{ ofertaData.intensidad_horaria || 0 }} horas lectivas</span>
-          </div>
-          <div class="info-row">
-            <span class="info-label">Valor Hora Docente:</span>
-            <span class="info-value">{{ formatMoney(docentePrincipal?.valor_hora_base || 0) }} / hora</span>
-          </div>
-          <div class="info-row">
-            <span class="info-label">Costo Honorarios Docente:</span>
-            <strong class="info-value text-primary">{{ formatMoney(honorariosDocente) }}</strong>
-          </div>
+          <p v-else class="text-muted">No se registran docentes asignados a este programa.</p>
         </div>
       </div>
 
-      <!-- Segmento 2: Parámetros Financieros -->
+      <!-- Segmento 2: Otros Gastos Operativos -->
+      <div class="segmento-card">
+        <div class="segmento-header">
+          <div class="header-left-title">
+            <svg class="icon-svg icon-sm text-primary" viewBox="0 0 24 24">
+              <path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4" />
+              <path d="M4 6v12a2 2 0 0 0 2 2h14v-4" />
+              <path d="M18 12a2 2 0 0 0-2 2c0 1.1.9 2 2 2h4v-4Z" />
+            </svg>
+            <h3>Otros Gastos del Programa</h3>
+          </div>
+          <span class="segmento-badge badge-neutral">
+            {{ formatMoney(totalOtrosGastos) }}
+          </span>
+        </div>
+
+        <div class="segmento-body">
+          <div v-if="gastosList.length > 0" class="table-responsive">
+            <table class="modular-detail-table">
+              <thead>
+                <tr>
+                  <th>Concepto del Rubro</th>
+                  <th class="text-right">Valor</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="gasto in gastosList" :key="gasto.gasto_id">
+                  <td>
+                    <strong class="doc-name">{{ gasto.concepto }}</strong>
+                    <span v-if="gasto.observaciones" class="doc-sub">{{ gasto.observaciones }}</span>
+                  </td>
+                  <td class="text-right font-bold">{{ formatMoney(gasto.valor) }}</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td class="font-bold">Subtotal Otros Gastos:</td>
+                  <td class="text-right font-bold text-primary">{{ formatMoney(totalOtrosGastos) }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <p v-else class="text-muted text-sm">Sin rubros adicionales de gasto registrados para este programa.</p>
+        </div>
+      </div>
+
+      <!-- Segmento 3: Presupuesto y Viabilidad Financiera (Ingresos vs Gastos) -->
       <div class="segmento-card">
         <div class="segmento-header">
           <svg class="icon-svg icon-sm text-primary" viewBox="0 0 24 24">
             <line x1="12" x2="12" y1="2" y2="22" />
             <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
           </svg>
-          <h3>Presupuesto y Viabilidad</h3>
+          <h3>Presupuesto: Ingresos vs Costos</h3>
         </div>
 
         <div class="segmento-body">
           <div class="info-row">
-            <span class="info-label">Precio Base por Participante:</span>
+            <span class="info-label">Precio por Participante:</span>
             <strong class="info-value">{{ formatMoney(ofertaData.precio_base) }}</strong>
           </div>
           <div class="info-row">
-            <span class="info-label">Recaudación Mínima Requerida:</span>
-            <strong class="info-value text-primary">{{ formatMoney(ofertaData.recaudacion_minima) }}</strong>
-          </div>
-          <div class="info-row">
-            <span class="info-label">Recaudación Actual:</span>
+            <span class="info-label">Ingresos Actuales (Recaudados):</span>
             <strong class="info-value text-success">{{ formatMoney(stats.recaudado_actual) }}</strong>
           </div>
           <div class="info-row">
-            <span class="info-label">Margen Operacional Proyectado:</span>
-            <strong class="info-value" :class="margenOperacional >= 0 ? 'text-success' : 'text-danger'">
-              {{ formatMoney(margenOperacional) }}
+            <span class="info-label">Recaudación Mínima (Meta):</span>
+            <strong class="info-value text-primary">{{ formatMoney(ofertaData.recaudacion_minima) }}</strong>
+          </div>
+          <div class="info-row border-top-soft">
+            <span class="info-label">(-) Total Honorarios Docentes:</span>
+            <span class="info-value">{{ formatMoney(honorariosDocentes) }}</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">(-) Total Otros Gastos:</span>
+            <span class="info-value">{{ formatMoney(totalOtrosGastos) }}</span>
+          </div>
+          <div class="info-row highlight-row">
+            <span class="info-label font-bold">Costo Operativo Total:</span>
+            <strong class="info-value text-primary">{{ formatMoney(costoOperativoTotal) }}</strong>
+          </div>
+          <div class="info-row border-top-soft">
+            <span class="info-label">Margen Operacional Real Actual:</span>
+            <strong class="info-value" :class="margenOperacionalReal >= 0 ? 'text-success' : 'text-danger'">
+              {{ formatMoney(margenOperacionalReal) }}
             </strong>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Margen Proyectado en Meta:</span>
+            <strong class="info-value" :class="margenOperacionalProyectado >= 0 ? 'text-success' : 'text-danger'">
+              {{ formatMoney(margenOperacionalProyectado) }}
+            </strong>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Cobertura de Costos:</span>
+            <span class="info-value font-bold" :class="porcentajeCostoCubierto >= 100 ? 'text-success' : 'text-primary'">
+              {{ porcentajeCostoCubierto }}% cubierto
+            </span>
           </div>
         </div>
       </div>
@@ -1433,6 +1568,109 @@ const margenOperacional = computed(() => {
   flex-direction: column;
 }
 
+.segmento-card.segmento-wide {
+  grid-column: span 2;
+}
+
+.header-left-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.segmento-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.segmento-badge.badge-ok {
+  background: #DCFCE7;
+  color: #15803D;
+  border: 1px solid #BBF7D0;
+}
+
+.segmento-badge.badge-warning {
+  background: #FEF3C7;
+  color: #B45309;
+  border: 1px solid #FDE68A;
+}
+
+.segmento-badge.badge-neutral {
+  background: #F1F5F9;
+  color: #475569;
+  border: 1px solid #E2E8F0;
+}
+
+.modular-detail-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.modular-detail-table th {
+  background: #F8FAFC;
+  color: #64748B;
+  font-weight: 700;
+  padding: 6px 10px;
+  text-align: left;
+  border-bottom: 1px solid #E2E8F0;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.modular-detail-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #F1F5F9;
+  color: #334155;
+  vertical-align: middle;
+}
+
+.modular-detail-table tfoot td {
+  background: #F8FAFC;
+  border-top: 1px solid #E2E8F0;
+  padding: 8px 10px;
+}
+
+.doc-name {
+  display: block;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.doc-sub {
+  display: block;
+  font-size: 10.5px;
+  color: #64748B;
+}
+
+.area-materia-tag {
+  display: inline-block;
+  background: #F1F5F9;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid #E2E8F0;
+}
+
+.border-top-soft {
+  border-top: 1px solid #F1F5F9;
+  padding-top: 8px;
+  margin-top: 2px;
+}
+
+.highlight-row {
+  background: #FFF1F2;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid #FFE4E6;
+}
+
 .segmento-header {
   display: flex;
   align-items: center;
@@ -1900,6 +2138,9 @@ const margenOperacional = computed(() => {
 @media (max-width: 1100px) {
   .segmentos-grid {
     grid-template-columns: 1fr;
+  }
+  .segmento-card.segmento-wide {
+    grid-column: span 1;
   }
   .graficos-circulares-grid {
     grid-template-columns: 1fr;

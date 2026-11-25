@@ -31,6 +31,6 @@ class Docente extends Model
     public function ofertas(): BelongsToMany
     {
         return $this->belongsToMany(OfertaAcademica::class, 'tbl_oferta_docentes', 'docente_id', 'oferta_academica_id')
-                    ->withPivot('oferta_docente_id', 'valor_honorarios');
+                    ->withPivot('oferta_docente_id', 'area_materia', 'horas_asignadas', 'valor_hora', 'valor_honorarios');
     }
 }
