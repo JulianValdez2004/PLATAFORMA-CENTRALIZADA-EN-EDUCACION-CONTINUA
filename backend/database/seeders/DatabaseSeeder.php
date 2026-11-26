@@ -12,6 +12,7 @@ class DatabaseSeeder extends Seeder
             RolSeeder::class,
             TipoAspiranteSeeder::class,
             TipoDocumentoIdentidadSeeder::class,
+            DescuentoSeeder::class,
             CarreraUnivalleSeeder::class,
             PlantillaDocumentoSeeder::class,
             UsuarioSeeder::class,
