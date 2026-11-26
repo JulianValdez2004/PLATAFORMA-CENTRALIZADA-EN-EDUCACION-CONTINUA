@@ -4,11 +4,15 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Aspirante;
+use App\Models\CuotaInscripcion;
+use App\Models\Descuento;
 use App\Models\DocumentoInscripcion;
 use App\Models\Inscripcion;
+use App\Models\LiquidacionInscripcion;
 use App\Models\OfertaAcademica;
 use App\Models\RevisionInscripcion;
 use App\Services\GoogleDriveService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -32,6 +36,8 @@ class InscripcionController extends Controller
             'aspirante.usuario',
             'ofertaAcademica.tipoInscripcion',
             'ofertaAcademica.periodoAcademico',
+            'liquidacion.cuotas.comprobanteDocumento',
+            'liquidacion.descuento',
             'documentos' => function ($q) {
                 $q->orderBy('documento_inscripcion_id', 'asc');
             },
@@ -91,6 +97,8 @@ class InscripcionController extends Controller
             'ofertaAcademica.periodoAcademico',
             'ofertaAcademica.categoria',
             'ofertaAcademica.docentes',
+            'liquidacion.cuotas.comprobanteDocumento',
+            'liquidacion.descuento',
             'documentos' => function ($q) {
                 $q->orderBy('documento_inscripcion_id', 'asc');
             },
@@ -303,6 +311,82 @@ class InscripcionController extends Controller
                 }
             }
 
+            // 4. Liquidación y Snapshot de Descuentos Institucionales
+            $valorBase = (float) $oferta->precio_base;
+            $descuento = null;
+            $porcentajeAplicado = 0.00;
+            $valorDescuento = 0.00;
+
+            if ($aspirante->tipo_aspirante_id) {
+                $descuento = Descuento::where('tipo_aspirante_id', $aspirante->tipo_aspirante_id)
+                    ->where('activo', true)
+                    ->first();
+                if ($descuento) {
+                    $porcentajeAplicado = (float) $descuento->porcentaje;
+                    $valorDescuento = round($valorBase * ($porcentajeAplicado / 100), 2);
+                }
+            }
+
+            $totalAPagar = max(0, $valorBase - $valorDescuento);
+
+            // Modalidad de pago (contado vs cuotas)
+            $permiteCuotas = (bool) $oferta->permite_cuotas;
+            $modalidadDeseada = $request->input('modalidad_pago', 'contado');
+            $modalidadPago = ($permiteCuotas && $modalidadDeseada === 'cuotas') ? 'cuotas' : 'contado';
+
+            $numCuotas = 1;
+            if ($modalidadPago === 'cuotas') {
+                $maxCuotas = max(2, (int) ($oferta->max_cuotas ?? 2));
+                $numCuotas = min($maxCuotas, max(2, (int) $request->input('numero_cuotas', 2)));
+            }
+
+            $liquidacion = LiquidacionInscripcion::create([
+                'inscripcion_id' => $inscripcion->inscripcion_id,
+                'descuento_id' => $descuento?->descuento_id,
+                'valor_base' => $valorBase,
+                'porcentaje_aplicado' => $porcentajeAplicado,
+                'valor_descuento' => $valorDescuento,
+                'total_a_pagar' => $totalAPagar,
+                'modalidad_pago' => $modalidadPago,
+                'creado_en' => now(),
+            ]);
+
+            // 5. Generar Plan de Cuotas
+            $comprobanteDocId = null;
+            foreach ($documentosGuardados as $docG) {
+                if ($docG['tipo_soporte'] === 'Comprobante de Pago') {
+                    $comprobanteDocId = $docG['documento_id'];
+                    break;
+                }
+            }
+
+            $valorCuotaBase = round($totalAPagar / $numCuotas, 2);
+            $residuo = $totalAPagar - ($valorCuotaBase * $numCuotas);
+
+            for ($i = 1; $i <= $numCuotas; $i++) {
+                $valorEsperado = ($i === $numCuotas) ? ($valorCuotaBase + $residuo) : $valorCuotaBase;
+                $cuotaDocId = ($i === 1) ? $comprobanteDocId : null;
+                $estadoCuota = ($i === 1) ? 'en_revision' : 'pendiente';
+
+                $fechaVenc = now()->addDays(5);
+                if ($i > 1) {
+                    $fechaVenc = $oferta->fecha_inicio
+                        ? Carbon::parse($oferta->fecha_inicio)->addMonths($i - 1)
+                        : now()->addMonths($i - 1);
+                }
+
+                CuotaInscripcion::create([
+                    'liquidacion_id' => $liquidacion->liquidacion_id,
+                    'numero_cuota' => $i,
+                    'valor_esperado' => $valorEsperado,
+                    'valor_reportado' => ($i === 1) ? $valorEsperado : null,
+                    'valor_confirmado' => null,
+                    'estado_pago' => $estadoCuota,
+                    'fecha_vencimiento' => $fechaVenc,
+                    'comprobante_documento_id' => $cuotaDocId,
+                ]);
+            }
+
             return response()->json([
                 'status' => 'success',
                 'mensaje' => '¡Tu inscripción ha sido enviada exitosamente! Se encuentra en estado Pendiente de Revisión.',
@@ -313,6 +397,7 @@ class InscripcionController extends Controller
                     'programa' => $oferta->nombre,
                     'aspirante' => $aspirante->nombres . ' ' . $aspirante->apellidos,
                     'documentos_cargados' => $documentosGuardados,
+                    'liquidacion' => $liquidacion->load('cuotas'),
                 ]
             ], Response::HTTP_CREATED);
         });
@@ -331,6 +416,8 @@ class InscripcionController extends Controller
             'ofertaAcademica.tipoInscripcion',
             'ofertaAcademica.periodoAcademico',
             'ofertaAcademica.docentes',
+            'liquidacion.cuotas.comprobanteDocumento',
+            'liquidacion.descuento',
             'documentos' => function ($q) {
                 $q->orderBy('documento_inscripcion_id', 'asc');
             },
@@ -398,6 +485,23 @@ class InscripcionController extends Controller
         if (in_array($estadoNormalizado, ['aprobada', 'aceptada'])) {
             $inscripcion->aceptado_por = $usuario ? $usuario->usuario_id : null;
             $inscripcion->aceptado_en = now();
+
+            // Si la inscripción tiene liquidación y Cuota 1, registrar el valor consignado y marcar pagada
+            $liq = $inscripcion->liquidacion()->first();
+            if ($liq) {
+                $cuota1 = $liq->cuotas()->where('numero_cuota', 1)->first();
+                if ($cuota1) {
+                    $valorConfirmado = $request->filled('valor_confirmado')
+                        ? (float) $request->input('valor_confirmado')
+                        : ($cuota1->valor_confirmado ?: (float) $cuota1->valor_esperado);
+
+                    $cuota1->valor_confirmado = $valorConfirmado;
+                    $cuota1->confirmado_por = $usuario ? $usuario->usuario_id : null;
+                    $cuota1->confirmado_en = now();
+                    $cuota1->estado_pago = 'pagada';
+                    $cuota1->save();
+                }
+            }
         } else {
             $inscripcion->aceptado_por = null;
             $inscripcion->aceptado_en = null;
@@ -413,7 +517,7 @@ class InscripcionController extends Controller
             'fecha_revision' => now(),
         ]);
 
-        $inscripcion->load(['documentos', 'revisiones']);
+        $inscripcion->load(['documentos', 'revisiones', 'liquidacion.cuotas.comprobanteDocumento', 'liquidacion.descuento']);
 
         return response()->json([
             'status' => 'success',
@@ -544,6 +648,170 @@ class InscripcionController extends Controller
         return response()->json([
             'status' => 'success',
             'mensaje' => 'Documentos corregidos exitosamente. Tu solicitud ha regresado a estado Pendiente de Revisión.',
+            'data' => $inscripcion,
+        ]);
+    }
+
+    /**
+     * Registrar / Confirmar el valor efectivamente consignado para una cuota específica.
+     */
+    public function confirmarPagoCuota(Request $request, int $id, int $cuotaId): JsonResponse
+    {
+        $validated = $request->validate([
+            'valor_confirmado' => 'required|numeric|min:0',
+            'accion' => 'required|string|in:aprobar,rechazar',
+            'observacion' => 'nullable|string|max:1000',
+        ]);
+
+        $inscripcion = Inscripcion::with(['liquidacion.cuotas.comprobanteDocumento'])->findOrFail($id);
+        $usuario = $request->user();
+
+        $cuota = CuotaInscripcion::where('cuota_id', $cuotaId)
+            ->where('liquidacion_id', $inscripcion->liquidacion?->liquidacion_id)
+            ->firstOrFail();
+
+        if ($validated['accion'] === 'aprobar') {
+            $cuota->valor_confirmado = $validated['valor_confirmado'];
+            $cuota->confirmado_por = $usuario ? $usuario->usuario_id : null;
+            $cuota->confirmado_en = now();
+            $cuota->estado_pago = 'pagada';
+            $cuota->save();
+
+            if ($cuota->comprobanteDocumento) {
+                $cuota->comprobanteDocumento->estado = 'valido';
+                $cuota->comprobanteDocumento->save();
+            }
+
+            // Trazabilidad
+            RevisionInscripcion::create([
+                'inscripcion_id' => $inscripcion->inscripcion_id,
+                'usuario_revisor_id' => $usuario ? $usuario->usuario_id : 1,
+                'estado_resultante' => $inscripcion->estado_inscripcion,
+                'observacion_general' => "Pago de Cuota #{$cuota->numero_cuota} aprobado con valor consignado de $" . number_format($validated['valor_confirmado'], 0, ',', '.'),
+                'fecha_revision' => now(),
+            ]);
+
+            $mensaje = "Pago de la Cuota #{$cuota->numero_cuota} aprobado y registrado exitosamente.";
+        } else {
+            $cuota->estado_pago = 'rechazada';
+            $cuota->save();
+
+            if ($cuota->comprobanteDocumento) {
+                $cuota->comprobanteDocumento->estado = 'rechazado';
+                $cuota->comprobanteDocumento->observacion = $validated['observacion'] ?? 'Comprobante no válido.';
+                $cuota->comprobanteDocumento->save();
+            }
+
+            RevisionInscripcion::create([
+                'inscripcion_id' => $inscripcion->inscripcion_id,
+                'usuario_revisor_id' => $usuario ? $usuario->usuario_id : 1,
+                'estado_resultante' => $inscripcion->estado_inscripcion,
+                'observacion_general' => "Comprobante de Cuota #{$cuota->numero_cuota} rechazado: " . ($validated['observacion'] ?? 'Sin observación.'),
+                'fecha_revision' => now(),
+            ]);
+
+            $mensaje = "Comprobante de la Cuota #{$cuota->numero_cuota} rechazado.";
+        }
+
+        $inscripcion->load(['liquidacion.cuotas.comprobanteDocumento', 'revisiones']);
+
+        return response()->json([
+            'status' => 'success',
+            'mensaje' => $mensaje,
+            'data' => $inscripcion,
+        ]);
+    }
+
+    /**
+     * Subida de comprobante para cuotas posteriores (2, 3...) por parte del aspirante.
+     */
+    public function subirComprobanteCuota(Request $request, int $id, int $cuotaId): JsonResponse
+    {
+        $usuario = $request->user();
+        if (!$usuario) {
+            return response()->json(['error' => 'No autenticado.'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $aspirante = $usuario->aspirante ?: Aspirante::where('usuario_id', $usuario->usuario_id)->first();
+        if (!$aspirante) {
+            return response()->json(['error' => 'No se encontró el registro de aspirante asociado.'], Response::HTTP_NOT_FOUND);
+        }
+
+        $inscripcion = Inscripcion::with(['ofertaAcademica.periodoAcademico', 'liquidacion.cuotas'])->findOrFail($id);
+
+        if ($inscripcion->aspirante_id !== $aspirante->aspirante_id) {
+            return response()->json(['error' => 'No estás autorizado para modificar esta inscripción.'], Response::HTTP_FORBIDDEN);
+        }
+
+        $cuota = CuotaInscripcion::where('cuota_id', $cuotaId)
+            ->where('liquidacion_id', $inscripcion->liquidacion?->liquidacion_id)
+            ->firstOrFail();
+
+        $request->validate([
+            'comprobante' => 'required|file|mimes:pdf,jpeg,png,jpg|max:2048',
+        ], [
+            'comprobante.required' => 'Debes adjuntar el archivo del comprobante de pago.',
+            'comprobante.max' => 'El comprobante de pago no debe superar los 2 MB de tamaño.',
+            'comprobante.mimes' => 'El comprobante de pago debe estar en formato PDF, JPG o PNG.',
+        ]);
+
+        $file = $request->file('comprobante');
+        $ext = $file->getClientOriginalExtension();
+        $remoteName = sprintf(
+            'COMPROBANTE_CUOTA_%d_%s.%s',
+            $cuota->numero_cuota,
+            $aspirante->numero_documento,
+            $ext
+        );
+
+        $oferta = $inscripcion->ofertaAcademica;
+        $periodoCodigo = is_string($oferta->periodo_academico)
+            ? $oferta->periodo_academico
+            : ($oferta->periodoAcademico?->codigo ?? '2026-1');
+        $nombrePrograma = $oferta->nombre;
+        $nombreAspirante = trim("{$aspirante->nombres} {$aspirante->apellidos}");
+        $documentoAspirante = $aspirante->numero_documento;
+
+        $carpetaAspiranteId = $this->driveService->obtenerOCrearCarpetaAspirante(
+            $periodoCodigo,
+            $nombrePrograma,
+            $nombreAspirante,
+            $documentoAspirante
+        );
+
+        try {
+            $uploaded = $this->driveService->uploadFile($file, $remoteName, $carpetaAspiranteId);
+            $driveId = $uploaded['id'];
+        } catch (Throwable $e) {
+            \Illuminate\Support\Facades\Log::error("Error subiendo comprobante de cuota a Drive: " . $e->getMessage());
+            $driveId = 'TEMP_DRIVE_' . uniqid();
+        }
+
+        $doc = DocumentoInscripcion::create([
+            'inscripcion_id' => $inscripcion->inscripcion_id,
+            'tipo_soporte' => "Comprobante de Pago - Cuota {$cuota->numero_cuota}",
+            'ruta_relativa' => $driveId,
+            'estado' => 'cargado',
+            'observacion' => null,
+        ]);
+
+        $cuota->comprobante_documento_id = $doc->documento_inscripcion_id;
+        $cuota->estado_pago = 'en_revision';
+        $cuota->save();
+
+        RevisionInscripcion::create([
+            'inscripcion_id' => $inscripcion->inscripcion_id,
+            'usuario_revisor_id' => $usuario->usuario_id,
+            'estado_resultante' => $inscripcion->estado_inscripcion,
+            'observacion_general' => "Comprobante cargado para la Cuota #{$cuota->numero_cuota}.",
+            'fecha_revision' => now(),
+        ]);
+
+        $inscripcion->load(['liquidacion.cuotas.comprobanteDocumento', 'documentos', 'revisiones']);
+
+        return response()->json([
+            'status' => 'success',
+            'mensaje' => "Comprobante para la Cuota #{$cuota->numero_cuota} subido exitosamente. Se encuentra en revisión institucional.",
             'data' => $inscripcion,
         ]);
     }

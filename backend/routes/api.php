@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\ResumenAdminController;
 use App\Http\Controllers\Api\UsuarioAdminController;
 use App\Models\CarreraUnivalle;
 use App\Models\CategoriaOferta;
+use App\Models\Descuento;
 use App\Models\Docente;
 use App\Models\EstadoOferta;
 use App\Models\PeriodoAcademico;
@@ -62,6 +63,7 @@ Route::get('/catalogos', function () {
         'periodos_academicos' => PeriodoAcademico::orderBy('anio', 'desc')->orderBy('periodo', 'desc')->get(),
         'estados_oferta' => EstadoOferta::orderBy('estado_oferta_id')->get(),
         'categorias_ofertas' => CategoriaOferta::all(),
+        'descuentos' => Descuento::with('tipoAspirante')->where('activo', true)->get(),
         'docentes' => Docente::orderBy('nombres_apellidos')->get([
             'docente_id',
             'nombres_apellidos',
@@ -102,6 +104,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/inscripciones', [InscripcionController::class, 'store']);
     Route::get('/mis-inscripciones', [InscripcionController::class, 'misInscripciones']);
     Route::post('/mis-inscripciones/{id}/corregir-documentos', [InscripcionController::class, 'corregirDocumentos']);
+    Route::post('/mis-inscripciones/{id}/cuotas/{cuotaId}/subir-comprobante', [InscripcionController::class, 'subirComprobanteCuota']);
 });
 
 // Panel de Administración (Gestión de Personal, Cuentas y Ofertas)
@@ -113,6 +116,7 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
     Route::get('/inscripciones', [InscripcionController::class, 'index']);
     Route::get('/inscripciones/{id}', [InscripcionController::class, 'show']);
     Route::patch('/inscripciones/{id}/cambiar-estado', [InscripcionController::class, 'cambiarEstado']);
+    Route::post('/inscripciones/{id}/cuotas/{cuotaId}/confirmar-pago', [InscripcionController::class, 'confirmarPagoCuota']);
 
     // Gestión de Plantillas Documentales de Inscripción
     Route::get('/plantillas-documentos', [PlantillaDocumentoController::class, 'index']);
@@ -164,5 +168,9 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
 
         // Tipos de Programa (Cursos, Diplomados, Talleres)
         Route::get('/categorias-oferta', [ParametrosAcademicosController::class, 'indexCategoriasOferta']);
+
+        // Descuentos Institucionales por Rol de Aspirante
+        Route::get('/descuentos', [ParametrosAcademicosController::class, 'indexDescuentos']);
+        Route::put('/descuentos/{id}', [ParametrosAcademicosController::class, 'updateDescuento']);
     });
 });

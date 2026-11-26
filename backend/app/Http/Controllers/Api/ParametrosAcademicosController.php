@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\PeriodoAcademico;
 use App\Models\TipoInscripcion;
 use App\Models\CategoriaOferta;
+use App\Models\Descuento;
 use App\Services\GoogleDriveService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -292,6 +293,44 @@ class ParametrosAcademicosController extends Controller
         return response()->json([
             'success' => true,
             'data' => $categorias,
+        ]);
+    }
+
+    // =========================================================================
+    // 4. DESCUENTOS INSTITUCIONALES POR ROL DE ASPIRANTE
+    // =========================================================================
+
+    public function indexDescuentos(): JsonResponse
+    {
+        $descuentos = Descuento::with('tipoAspirante')
+            ->orderBy('tipo_aspirante_id', 'asc')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => $descuentos,
+        ]);
+    }
+
+    public function updateDescuento(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'porcentaje' => 'required|numeric|min:0|max:100',
+            'activo' => 'boolean',
+            'nombre' => 'nullable|string|max:255',
+        ]);
+
+        $descuento = Descuento::with('tipoAspirante')->findOrFail($id);
+        $descuento->update([
+            'porcentaje' => $validated['porcentaje'],
+            'activo' => $validated['activo'] ?? $descuento->activo,
+            'nombre' => $validated['nombre'] ?? $descuento->nombre,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => "Descuento institucional '{$descuento->nombre}' actualizado a {$descuento->porcentaje}%.",
+            'data' => $descuento,
         ]);
     }
 }

@@ -984,6 +984,22 @@ const porcentajeCostoCubierto = computed(() => {
               <span class="legend-pct">({{ item.pct }}%)</span>
             </div>
           </div>
+
+          <!-- DESGLOSE INSTITUCIONAL DE DESCUENTOS Y RECAUDO NETO -->
+          <div v-if="stats.total_descuentos_otorgados > 0 || stats.permite_cuotas" class="descuentos-metricas-mini">
+            <div class="mini-stat-item">
+              <span class="mini-stat-lbl">Recaudo Bruto Pleno:</span>
+              <strong>{{ formatMoney(stats.recaudado_bruto || stats.recaudado_actual) }}</strong>
+            </div>
+            <div v-if="stats.total_descuentos_otorgados > 0" class="mini-stat-item text-success">
+              <span class="mini-stat-lbl">Descuentos Comunidad Univalle:</span>
+              <strong>- {{ formatMoney(stats.total_descuentos_otorgados) }}</strong>
+            </div>
+            <div v-if="stats.permite_cuotas" class="mini-stat-item text-primary">
+              <span class="mini-stat-lbl">Modalidad de Pago:</span>
+              <span class="badge-modalidad-mini">Diferido hasta en {{ stats.max_cuotas || 2 }} Cuotas</span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -2172,5 +2188,39 @@ const porcentajeCostoCubierto = computed(() => {
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* Descuentos Institucionales Mini Stats */
+.descuentos-metricas-mini {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed #CBD5E1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #F8FAFC;
+  padding: 10px 14px;
+  border-radius: 8px;
+}
+
+.mini-stat-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+}
+
+.mini-stat-lbl {
+  color: #64748B;
+  font-weight: 600;
+}
+
+.badge-modalidad-mini {
+  font-size: 11px;
+  font-weight: 700;
+  color: #0284C7;
+  background: #E0F2FE;
+  padding: 2px 8px;
+  border-radius: 9999px;
 }
 </style>

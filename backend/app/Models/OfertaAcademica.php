@@ -21,6 +21,8 @@ class OfertaAcademica extends Model
         'modalidad',
         'intensidad_horaria',
         'precio_base',
+        'permite_cuotas',
+        'max_cuotas',
         'recaudacion_minima',
         'periodo_academico_id',
         'fecha_apertura',
@@ -37,6 +39,8 @@ class OfertaAcademica extends Model
 
     protected $casts = [
         'precio_base' => 'decimal:2',
+        'permite_cuotas' => 'boolean',
+        'max_cuotas' => 'integer',
         'recaudacion_minima' => 'decimal:2',
         'intensidad_horaria' => 'integer',
         'minimo_inscritos' => 'integer',

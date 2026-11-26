@@ -328,6 +328,8 @@ const formInicial = () => {
     intensidad_horaria: 40,
     cupo_maximo: 30,
     precio_base_raw: 350000,
+    permite_cuotas: false,
+    max_cuotas: 2,
     recaudacion_minima_raw: 5250000,
     precio_base_formatted: '$ 350.000',
     recaudacion_minima_formatted: '$ 5.250.000',
@@ -613,6 +615,8 @@ function abrirModalEditar(oferta) {
   form.intensidad_horaria = oferta.intensidad_horaria || 40
   form.cupo_maximo = oferta.cupo_maximo || 30
   form.precio_base_raw = parseFloat(oferta.precio_base) || 0
+  form.permite_cuotas = Boolean(oferta.permite_cuotas)
+  form.max_cuotas = Number(oferta.max_cuotas) || 2
   form.recaudacion_minima_raw = parseFloat(oferta.recaudacion_minima) || 0
   form.precio_base_formatted = formatMoney(form.precio_base_raw)
   form.recaudacion_minima_formatted = formatMoney(form.recaudacion_minima_raw)
@@ -818,6 +822,8 @@ async function guardarOferta() {
   formData.append('modalidad', form.modalidad)
   formData.append('intensidad_horaria', Number(form.intensidad_horaria))
   formData.append('precio_base', Number(form.precio_base_raw))
+  formData.append('permite_cuotas', form.permite_cuotas ? 1 : 0)
+  formData.append('max_cuotas', form.permite_cuotas ? Number(form.max_cuotas || 2) : 1)
   formData.append('recaudacion_minima', Number(form.recaudacion_minima_raw))
   formData.append('periodo_academico_id', Number(form.periodo_academico_id))
   formData.append('fecha_apertura', form.fecha_apertura)
@@ -1170,9 +1176,17 @@ async function guardarOferta() {
                 </span>
               </td>
 
-              <!-- Precio Base -->
+              <!-- Precio Base y Modalidad de Pago -->
               <td>
-                <strong class="precio-texto">{{ formatMoney(oferta.precio_base) }}</strong>
+                <div class="precio-col">
+                  <strong class="precio-texto">{{ formatMoney(oferta.precio_base) }}</strong>
+                  <span v-if="oferta.permite_cuotas" class="badge-cuotas-chip">
+                    Hasta {{ oferta.max_cuotas || 2 }} cuotas
+                  </span>
+                  <span v-else class="badge-contado-chip">
+                    Pago Único
+                  </span>
+                </div>
               </td>
 
               <!-- Recaudación Mínima -->
@@ -1763,6 +1777,49 @@ async function guardarOferta() {
                     @paste="onPasteSoloDigitos"
                     @input="onInputRecaudacionMinima"
                   />
+                </div>
+              </div>
+
+              <!-- Configuración de Financiación / Pago a Cuotas -->
+              <div class="cuotas-config-card">
+                <div class="cuotas-header-row">
+                  <div class="cuotas-title-group">
+                    <svg class="cuotas-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <rect x="2" y="5" width="20" height="14" rx="2" />
+                      <line x1="2" y1="10" x2="22" y2="10" />
+                    </svg>
+                    <div>
+                      <span class="cuotas-label">Modalidad de Financiación (Cuotas)</span>
+                      <p class="cuotas-desc">Permite que el aspirante difiera el costo de la matrícula en pagos mensuales.</p>
+                    </div>
+                  </div>
+                  <label class="switch-toggle">
+                    <input
+                      type="checkbox"
+                      v-model="form.permite_cuotas"
+                    />
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+
+                <div v-if="form.permite_cuotas" class="cuotas-selector-row">
+                  <div class="form-field cuotas-field">
+                    <label class="field-label">Número Máximo de Cuotas Permitidas</label>
+                    <select v-model.number="form.max_cuotas" class="field-select">
+                      <option :value="2">2 Cuotas</option>
+                      <option :value="3">3 Cuotas</option>
+                      <option :value="4">4 Cuotas</option>
+                      <option :value="5">5 Cuotas</option>
+                      <option :value="6">6 Cuotas</option>
+                    </select>
+                  </div>
+                  <div class="cuotas-calculo-box">
+                    <span class="cuotas-calc-title">Estimación por cuota para el aspirante:</span>
+                    <strong class="cuotas-calc-valor">
+                      {{ formatMoney(Math.round((form.precio_base_raw || 0) / (form.max_cuotas || 2))) }}
+                    </strong>
+                    <span class="cuotas-calc-sub">x {{ form.max_cuotas || 2 }} pagos (antes de descuentos)</span>
+                  </div>
                 </div>
               </div>
 
@@ -3542,4 +3599,166 @@ async function guardarOferta() {
 
 .text-danger { color: #DC2626 !important; }
 .text-muted { color: #94A3B8 !important; }
+
+/* Modalidad de Financiación y Cuotas */
+.precio-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.badge-cuotas-chip {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #0369A1;
+  background-color: #E0F2FE;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  width: fit-content;
+}
+
+.badge-contado-chip {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  background-color: #F1F5F9;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  width: fit-content;
+}
+
+.cuotas-config-card {
+  background-color: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 16px;
+  margin-bottom: 20px;
+}
+
+.cuotas-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.cuotas-title-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.cuotas-icon {
+  width: 22px;
+  height: 22px;
+  color: #B91C1C;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.cuotas-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1E293B;
+  display: block;
+}
+
+.cuotas-desc {
+  font-size: 12px;
+  color: #64748B;
+  margin: 2px 0 0;
+}
+
+.cuotas-selector-row {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed #CBD5E1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: center;
+}
+
+.cuotas-field {
+  margin-bottom: 0 !important;
+}
+
+.cuotas-calculo-box {
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cuotas-calc-title {
+  font-size: 11px;
+  color: #64748B;
+  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.cuotas-calc-valor {
+  font-size: 16px;
+  color: #B91C1C;
+  font-weight: 800;
+}
+
+.cuotas-calc-sub {
+  font-size: 11px;
+  color: #94A3B8;
+}
+
+/* Switch Toggle Institucional */
+.switch-toggle {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+.switch-toggle input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.switch-slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #CBD5E1;
+  transition: .3s;
+  border-radius: 24px;
+}
+
+.switch-slider:before {
+  position: absolute;
+  content: "";
+  height: 18px;
+  width: 18px;
+  left: 3px;
+  bottom: 3px;
+  background-color: white;
+  transition: .3s;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+}
+
+.switch-toggle input:checked + .switch-slider {
+  background-color: #B91C1C;
+}
+
+.switch-toggle input:checked + .switch-slider:before {
+  transform: translateX(20px);
+}
 </style>

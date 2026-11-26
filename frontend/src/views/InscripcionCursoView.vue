@@ -19,6 +19,14 @@ const errorCarga = ref('')
 const errorEnvio = ref('')
 const inscripcionExistente = ref(null)
 
+// Catálogos institucionales y descuentos por rol
+const catalogoDescuentos = ref([])
+const catalogoTiposAspirante = ref([])
+
+// Modalidad de pago y selección de cuotas
+const modalidadPago = ref('contado')
+const numeroCuotas = ref(2)
+
 // Control menor de edad
 const esMenorEdad = ref(false)
 const aceptoTerminos = ref(false)
@@ -146,12 +154,16 @@ async function cargarDatos() {
     const resOferta = await apiClient.get(`/ofertas/${ofertaId}`)
     oferta.value = resOferta.data.oferta || resOferta.data
 
-    // 2. Cargar plantillas de documentos activas
+    // 2. Cargar catálogos y plantillas de documentos activas
     try {
-      const resPlantillas = await apiClient.get('/plantillas-documentos')
+      const [resCat, resPlantillas] = await Promise.all([
+        apiClient.get('/catalogos'),
+        apiClient.get('/plantillas-documentos')
+      ])
+      catalogoDescuentos.value = resCat.data.descuentos || []
+      catalogoTiposAspirante.value = resCat.data.tipos_aspirantes || []
       plantillas.value = resPlantillas.data.data || []
     } catch {
-      // Fallback si no carga plantillas
       plantillas.value = []
     }
 
@@ -175,6 +187,49 @@ async function cargarDatos() {
     cargando.value = false
   }
 }
+
+// Cálculo y Rol de Aspirante para Liquidación y Descuento Institucional
+const tipoAspiranteUsuario = computed(() => {
+  const asp = authStore.user?.aspirante
+  if (!asp) return 'Estudiante Activo Univalle'
+  if (asp.tipo_aspirante?.nombre) return asp.tipo_aspirante.nombre
+  if (asp.tipo_aspirante_id && catalogoTiposAspirante.value.length) {
+    const t = catalogoTiposAspirante.value.find(item => item.tipo_aspirante_id === asp.tipo_aspirante_id)
+    if (t) return t.nombre
+  }
+  return 'Estudiante Activo Univalle'
+})
+
+const descuentoAplicable = computed(() => {
+  const asp = authStore.user?.aspirante
+  const tipoId = asp?.tipo_aspirante_id || 1
+  if (!catalogoDescuentos.value.length) {
+    return { porcentaje: 20.0, nombre: 'Descuento Estudiante Activo Univalle' }
+  }
+  const match = catalogoDescuentos.value.find(d => Number(d.tipo_aspirante_id) === Number(tipoId) && d.activo)
+  return match || { porcentaje: 0.0, nombre: 'Tarifa Plena Comunidad General' }
+})
+
+const liquidacionCalculada = computed(() => {
+  const base = Number(oferta.value?.precio_base || 0)
+  const pct = Number(descuentoAplicable.value?.porcentaje || 0)
+  const ahorro = Math.round(base * (pct / 100))
+  const total = Math.max(0, base - ahorro)
+
+  const permiteCuotas = Boolean(oferta.value?.permite_cuotas)
+  const numCuot = (permiteCuotas && modalidadPago.value === 'cuotas') ? Number(numeroCuotas.value || 2) : 1
+  const valorCuota = Math.round(total / numCuot)
+
+  return {
+    precioBase: base,
+    porcentajeDescuento: pct,
+    valorDescuento: ahorro,
+    totalAPagar: total,
+    numeroCuotas: numCuot,
+    valorPorCuota: valorCuota,
+    permiteCuotas,
+  }
+})
 
 // Validar formulario completo antes de enviar
 const formularioValido = computed(() => {
@@ -227,6 +282,10 @@ async function enviarInscripcion() {
     const formData = new FormData()
     formData.append('oferta_academica_id', ofertaId)
     formData.append('es_menor_edad', esMenorEdad.value ? '1' : '0')
+    formData.append('modalidad_pago', liquidacionCalculada.value.permiteCuotas && modalidadPago.value === 'cuotas' ? 'cuotas' : 'contado')
+    if (liquidacionCalculada.value.permiteCuotas && modalidadPago.value === 'cuotas') {
+      formData.append('numero_cuotas', Number(numeroCuotas.value || 2))
+    }
     formData.append('documento_identidad', archivos.documento_identidad)
     formData.append('ficha_inscripcion', archivos.ficha_inscripcion)
     formData.append('comprobante_pago', archivos.comprobante_pago)
@@ -478,10 +537,123 @@ onMounted(() => {
             </div>
           </div>
 
-          <!-- PASO 2: ADJUNTAR ARCHIVOS -->
+          <!-- PASO 2: LIQUIDACIÓN FINANCIERA & MODALIDAD DE PAGO -->
           <div class="step-card">
             <div class="step-header">
               <span class="step-number">2</span>
+              <div>
+                <h3 class="step-title">Liquidación Financiera & Beneficio Institucional</h3>
+                <p class="step-sub">
+                  El sistema detecta automáticamente tu condición institucional para otorgarte el descuento oficial de la Universidad del Valle.
+                </p>
+              </div>
+            </div>
+
+            <div class="liquidacion-summary-box">
+              <div class="rol-aspirante-header">
+                <div class="rol-info">
+                  <span class="rol-tag-title">Rol Institucional Aplicado:</span>
+                  <strong class="rol-tag-nombre">{{ tipoAspiranteUsuario }}</strong>
+                </div>
+                <div class="descuento-pill" :class="liquidacionCalculada.porcentajeDescuento > 0 ? 'pill-descuento' : 'pill-tarifa-plena'">
+                  <span v-if="liquidacionCalculada.porcentajeDescuento > 0">
+                    {{ liquidacionCalculada.porcentajeDescuento }}% Descuento Aplicado
+                  </span>
+                  <span v-else>
+                    Tarifa Plena
+                  </span>
+                </div>
+              </div>
+
+              <!-- DESGLOSE DE VALORES -->
+              <div class="tarifas-desglose-grid">
+                <div class="tarifa-col">
+                  <span class="tarifa-lbl">Precio Base del Programa</span>
+                  <strong class="tarifa-num">{{ formatearPrecio(liquidacionCalculada.precioBase) }}</strong>
+                </div>
+                <div v-if="liquidacionCalculada.porcentajeDescuento > 0" class="tarifa-col ahorro-col">
+                  <span class="tarifa-lbl">Descuento Otorgado (-{{ liquidacionCalculada.porcentajeDescuento }}%)</span>
+                  <strong class="tarifa-num ahorro-num">- {{ formatearPrecio(liquidacionCalculada.valorDescuento) }}</strong>
+                </div>
+                <div class="tarifa-col total-col">
+                  <span class="tarifa-lbl">Total Neto a Pagar</span>
+                  <strong class="tarifa-num total-num">{{ formatearPrecio(liquidacionCalculada.totalAPagar) }}</strong>
+                </div>
+              </div>
+
+              <!-- MODALIDAD DE FINANCIACIÓN EN CUOTAS SI ESTÁ HABILITADA -->
+              <div v-if="liquidacionCalculada.permiteCuotas" class="financiacion-section">
+                <div class="financiacion-header">
+                  <svg class="financiacion-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="2" y="5" width="20" height="14" rx="2" />
+                    <line x1="2" y1="10" x2="22" y2="10" />
+                  </svg>
+                  <div>
+                    <span class="financiacion-title">Modalidad de Pago Seleccionada</span>
+                    <p class="financiacion-sub">Puedes optar por pago único de contado o diferir en cuotas mensuales sin intereses.</p>
+                  </div>
+                </div>
+
+                <div class="modalidad-cards-grid">
+                  <label class="modalidad-card" :class="{ 'card-active': modalidadPago === 'contado' }">
+                    <input type="radio" value="contado" v-model="modalidadPago" class="radio-oculto" />
+                    <div class="modalidad-card-body">
+                      <span class="m-card-title">Pago Total de Contado</span>
+                      <strong class="m-card-price">{{ formatearPrecio(liquidacionCalculada.totalAPagar) }}</strong>
+                      <span class="m-card-hint">1 solo pago para legalizar tu inscripción</span>
+                    </div>
+                  </label>
+
+                  <label class="modalidad-card" :class="{ 'card-active': modalidadPago === 'cuotas' }">
+                    <input type="radio" value="cuotas" v-model="modalidadPago" class="radio-oculto" />
+                    <div class="modalidad-card-body">
+                      <span class="m-card-title">Financiación en Cuotas</span>
+                      <strong class="m-card-price">Hasta {{ oferta?.max_cuotas || 2 }} Cuotas</strong>
+                      <span class="m-card-hint">Divide tu pago a lo largo del periodo académico</span>
+                    </div>
+                  </label>
+                </div>
+
+                <!-- SELECTOR DE NÚMERO DE CUOTAS Y CRONOGRAMA -->
+                <div v-if="modalidadPago === 'cuotas'" class="cuotas-timeline-wrapper">
+                  <div class="cuotas-num-selector">
+                    <label class="field-label-sm">Selecciona el número de cuotas:</label>
+                    <div class="cuotas-buttons-group">
+                      <button
+                        v-for="n in (oferta?.max_cuotas || 2)"
+                        :key="n"
+                        v-show="n >= 2"
+                        type="button"
+                        class="btn-cuota-num"
+                        :class="{ 'btn-cuota-active': numeroCuotas === n }"
+                        @click="numeroCuotas = n"
+                      >
+                        {{ n }} Cuotas
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="cuotas-cards-timeline">
+                    <div class="cuota-card-item cuota-actual">
+                      <span class="c-badge">Cuota #1 (Pago Inicial)</span>
+                      <strong class="c-monto">{{ formatearPrecio(liquidacionCalculada.valorPorCuota) }}</strong>
+                      <p class="c-desc">Pagas ahora y adjuntas el comprobante en el paso siguiente para formalizar tu inscripción.</p>
+                    </div>
+                    <div v-for="c in (numeroCuotas - 1)" :key="c" class="cuota-card-item cuota-futura">
+                      <span class="c-badge c-badge-futura">Cuota #{{ c + 1 }}</span>
+                      <strong class="c-monto">{{ formatearPrecio(liquidacionCalculada.valorPorCuota) }}</strong>
+                      <p class="c-desc">La pagarás durante el transcurso del curso desde tu panel de usuario.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- PASO 3: ADJUNTAR ARCHIVOS -->
+          <div class="step-card">
+            <div class="step-header">
+              <span class="step-number">3</span>
               <div>
                 <h3 class="step-title">Carga de Documentos Adjuntos</h3>
                 <p class="step-sub">
@@ -606,7 +778,12 @@ onMounted(() => {
               <!-- CAMPO 3: COMPROBANTE DE PAGO -->
               <div class="upload-field-card" :class="{ 'has-file': !!archivos.comprobante_pago, 'has-error': !!erroresArchivos.comprobante_pago }">
                 <div class="field-label-row">
-                  <span class="field-title">3. Comprobante de Pago</span>
+                  <span class="field-title">
+                    3. Comprobante de Pago
+                    <span class="cuota-pago-tag">
+                      {{ liquidacionCalculada.permiteCuotas && modalidadPago === 'cuotas' ? '(Cuota #1: ' + formatearPrecio(liquidacionCalculada.valorPorCuota) + ')' : '(Valor Total: ' + formatearPrecio(liquidacionCalculada.totalAPagar) + ')' }}
+                    </span>
+                  </span>
                   <span class="req-tag">* Obligatorio</span>
                 </div>
                 <span class="field-hint">Consignación bancaria, recibo de caja o comprobante de transferencia exitosa. Máx. 2 MB.</span>
@@ -705,7 +882,7 @@ onMounted(() => {
             </div>
           </div>
 
-          <!-- PASO 3: TÉRMINOS Y ENVÍO -->
+          <!-- PASO 4: TÉRMINOS Y ENVÍO -->
           <div class="step-card submit-card">
             <div class="terms-box">
               <label class="terms-label">
@@ -1843,5 +2020,307 @@ input:checked + .slider:before {
 
 .btn-secondary:hover {
   background: #e2e8f0;
+}
+
+/* Liquidación y Descuentos Institucionales */
+.liquidacion-summary-box {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 1.5rem;
+}
+
+.rol-aspirante-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid #E2E8F0;
+  flex-wrap: wrap;
+}
+
+.rol-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rol-tag-title {
+  font-size: 0.8rem;
+  color: #64748B;
+  text-transform: uppercase;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.rol-tag-nombre {
+  font-size: 1.15rem;
+  color: #0F172A;
+  font-weight: 800;
+}
+
+.descuento-pill {
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 0.35rem 0.85rem;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.pill-descuento {
+  background: #DCFCE7;
+  color: #15803D;
+  border: 1px solid #86EFAC;
+}
+
+.pill-tarifa-plena {
+  background: #F1F5F9;
+  color: #475569;
+  border: 1px solid #CBD5E1;
+}
+
+.tarifas-desglose-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1rem;
+  padding: 1.25rem 0;
+  border-bottom: 1px dashed #CBD5E1;
+}
+
+.tarifa-col {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tarifa-lbl {
+  font-size: 0.75rem;
+  color: #64748B;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.tarifa-num {
+  font-size: 1.15rem;
+  color: #1E293B;
+  font-weight: 700;
+}
+
+.ahorro-col {
+  background: #F0FDF4;
+  border-color: #BBF7D0;
+}
+
+.ahorro-num {
+  color: #16A34A;
+}
+
+.total-col {
+  background: #FEF2F2;
+  border-color: #FECACA;
+}
+
+.total-num {
+  color: #B91C1C;
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+/* Financiación en Cuotas */
+.financiacion-section {
+  padding-top: 1.25rem;
+}
+
+.financiacion-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 1rem;
+}
+
+.financiacion-icon {
+  width: 24px;
+  height: 24px;
+  color: #B91C1C;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.financiacion-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #0F172A;
+  display: block;
+}
+
+.financiacion-sub {
+  font-size: 0.85rem;
+  color: #64748B;
+  margin: 2px 0 0;
+}
+
+.modalidad-cards-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.modalidad-card {
+  position: relative;
+  background: #FFFFFF;
+  border: 2px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 1rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: block;
+}
+
+.modalidad-card:hover {
+  border-color: #CBD5E1;
+}
+
+.modalidad-card.card-active {
+  border-color: #B91C1C;
+  background: #FFF5F5;
+}
+
+.radio-oculto {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.modalidad-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.m-card-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #1E293B;
+}
+
+.m-card-price {
+  font-size: 1.1rem;
+  color: #B91C1C;
+  font-weight: 800;
+}
+
+.m-card-hint {
+  font-size: 0.78rem;
+  color: #64748B;
+}
+
+.cuotas-timeline-wrapper {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 1.25rem;
+}
+
+.cuotas-num-selector {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #F1F5F9;
+  flex-wrap: wrap;
+}
+
+.field-label-sm {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.cuotas-buttons-group {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-cuota-num {
+  background: #F1F5F9;
+  color: #475569;
+  border: 1px solid #CBD5E1;
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-cuota-num.btn-cuota-active {
+  background: #B91C1C;
+  color: #FFFFFF;
+  border-color: #B91C1C;
+}
+
+.cuotas-cards-timeline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.cuota-card-item {
+  border-radius: 8px;
+  padding: 0.85rem;
+  border: 1px solid #E2E8F0;
+  background: #FAFAFA;
+}
+
+.cuota-card-item.cuota-actual {
+  background: #FEF2F2;
+  border-color: #FCA5A5;
+}
+
+.c-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #B91C1C;
+  background: #FEE2E2;
+  padding: 2px 8px;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+.c-badge-futura {
+  color: #475569;
+  background: #E2E8F0;
+}
+
+.c-monto {
+  display: block;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #0F172A;
+  margin: 6px 0 4px;
+}
+
+.c-desc {
+  font-size: 0.75rem;
+  color: #64748B;
+  margin: 0;
+  line-height: 1.3;
+}
+
+.cuota-pago-tag {
+  font-size: 0.8rem;
+  color: #B91C1C;
+  font-weight: 700;
+  margin-left: 6px;
 }
 </style>

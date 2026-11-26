@@ -108,10 +108,27 @@ class OfertaAcademicaController extends Controller
         $cupoMaximo = (int) $oferta->cupo_maximo;
         $minimoInscritos = (int) $oferta->minimo_inscritos;
 
-        // Métricas de Recaudación Monetaria
+        // Métricas de Recaudación Monetaria con Descuentos Institucionales y Liquidaciones Reales
         $precioBase = (float) $oferta->precio_base;
         $recaudacionMinima = (float) $oferta->recaudacion_minima;
-        $totalRecaudado = $totalInscritos * $precioBase;
+
+        $totalRecaudadoBruto = 0.0;
+        $totalDescuentosOtorgados = 0.0;
+        $totalRecaudadoNeto = 0.0;
+
+        foreach ($oferta->inscripciones as $inscripcion) {
+            $liq = $inscripcion->liquidacion;
+            if ($liq) {
+                $totalRecaudadoBruto += (float) $liq->valor_base;
+                $totalDescuentosOtorgados += (float) $liq->valor_descuento;
+                $totalRecaudadoNeto += (float) $liq->total_a_pagar;
+            } else {
+                $totalRecaudadoBruto += $precioBase;
+                $totalRecaudadoNeto += $precioBase;
+            }
+        }
+
+        $totalRecaudado = $totalRecaudadoNeto;
 
         // Distribución Geográfica por Ciudades
         $distribucionCiudades = [];
@@ -245,6 +262,11 @@ class OfertaAcademicaController extends Controller
                 // 2. Gráfico de Recaudación Monetaria
                 'precio_base' => $precioBase,
                 'recaudado_actual' => $totalRecaudado,
+                'recaudado_bruto' => $totalRecaudadoBruto,
+                'total_descuentos_otorgados' => $totalDescuentosOtorgados,
+                'recaudado_neto' => $totalRecaudadoNeto,
+                'permite_cuotas' => (bool) $oferta->permite_cuotas,
+                'max_cuotas' => (int) ($oferta->max_cuotas ?? 1),
                 'recaudacion_minima' => $recaudacionMinima,
                 'recaudacion_potencial_maxima' => $cupoMaximo * $precioBase,
                 'faltante_recaudacion_minima' => max(0, $recaudacionMinima - $totalRecaudado),
@@ -365,6 +387,8 @@ class OfertaAcademicaController extends Controller
     {
         $validated = $request->validate([
             'precio_base' => 'required|numeric|min:0',
+            'permite_cuotas' => 'nullable|boolean',
+            'max_cuotas' => 'nullable|integer|min:1|max:12',
             'recaudacion_minima' => 'required|numeric|min:0',
             'cupo_maximo' => 'nullable|integer|min:1',
             'intensidad_horaria' => 'nullable|integer|min:1',
@@ -476,6 +500,8 @@ class OfertaAcademicaController extends Controller
             'modalidad' => 'required|in:Presencial,Virtual',
             'intensidad_horaria' => 'required|integer|min:1',
             'precio_base' => 'required|numeric|min:0',
+            'permite_cuotas' => 'nullable|boolean',
+            'max_cuotas' => 'nullable|integer|min:1|max:12',
             'recaudacion_minima' => 'required|numeric|min:0',
             'periodo_academico_id' => 'required|exists:tbl_periodos_academicos,periodo_academico_id',
             'fecha_apertura' => 'required|date|after_or_equal:today',
@@ -641,6 +667,8 @@ class OfertaAcademicaController extends Controller
             'modalidad' => 'sometimes|required|in:Presencial,Virtual',
             'intensidad_horaria' => 'sometimes|required|integer|min:1',
             'precio_base' => 'sometimes|required|numeric|min:0',
+            'permite_cuotas' => 'nullable|boolean',
+            'max_cuotas' => 'nullable|integer|min:1|max:12',
             'recaudacion_minima' => 'sometimes|required|numeric|min:0',
             'periodo_academico_id' => 'sometimes|required|exists:tbl_periodos_academicos,periodo_academico_id',
             'fecha_apertura' => 'sometimes|required|date',

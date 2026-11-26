@@ -135,6 +135,23 @@
         <span>Categorías de Filtrado (Cursos)</span>
         <span class="tab-badge">{{ areas.length }}</span>
       </button>
+
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="tabActiva === 'descuentos'"
+        class="tab-btn"
+        :class="{ active: tabActiva === 'descuentos' }"
+        @click="tabActiva = 'descuentos'"
+        id="tab-descuentos"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="tab-svg">
+          <line x1="12" y1="1" x2="12" y2="23" />
+          <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+        </svg>
+        <span>Descuentos Institucionales</span>
+        <span class="tab-badge">{{ descuentos.length }}</span>
+      </button>
     </div>
 
     <!-- ============================================================== -->
@@ -434,6 +451,90 @@
     </div>
 
     <!-- ============================================================== -->
+    <!-- CONTENIDO TAB 3: DESCUENTOS INSTITUCIONALES POR ROL             -->
+    <!-- ============================================================== -->
+    <div v-if="tabActiva === 'descuentos'" class="tab-panel">
+      <div class="panel-toolbar">
+        <div class="descuentos-header-info">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="info-svg">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="16" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12.01" y2="8" />
+          </svg>
+          <div>
+            <strong>Parámetros de Tarifas y Beneficios Institucionales:</strong>
+            <p>Define los porcentajes de descuento que se liquidan automáticamente a cada aspirante según su rol en la Universidad del Valle. Al inscribirse, el sistema guarda una copia congelada (snapshot) del beneficio para garantizar inmutabilidad histórica.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>ROL / CONDICIÓN INSTITUCIONAL</th>
+              <th>NOMBRE DEL BENEFICIO</th>
+              <th class="text-center">% DESCUENTO APLICADO</th>
+              <th class="text-center">ESTADO</th>
+              <th class="text-right">ACCIONES</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="d in descuentos" :key="d.descuento_id">
+              <td>
+                <strong class="text-main">{{ d.tipo_aspirante?.nombre || 'General' }}</strong>
+              </td>
+              <td>
+                <input
+                  v-model="d.nombre"
+                  type="text"
+                  class="edit-inline-input"
+                  placeholder="Nombre descriptivo del descuento"
+                />
+              </td>
+              <td class="text-center">
+                <div class="pct-input-wrap">
+                  <input
+                    v-model.number="d.porcentaje"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    class="edit-inline-pct"
+                  />
+                  <span>%</span>
+                </div>
+              </td>
+              <td class="text-center">
+                <button
+                  type="button"
+                  class="status-toggle-btn"
+                  :class="d.activo ? 'status-active' : 'status-inactive'"
+                  @click="d.activo = !d.activo; guardarDescuento(d)"
+                >
+                  {{ d.activo ? 'ACTIVO' : 'INACTIVO' }}
+                </button>
+              </td>
+              <td class="text-right">
+                <button
+                  type="button"
+                  class="btn-save-inline"
+                  @click="guardarDescuento(d)"
+                  :disabled="d.guardando"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-svg-sm">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  <span>{{ d.guardando ? 'Guardando...' : 'Guardar' }}</span>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ============================================================== -->
     <!-- MODAL 1: HABILITAR / EDITAR PERIODO ACADÉMICO                   -->
     <!-- Cierre por fondo solo con doble clic (@dblclick.self)           -->
     <!-- ============================================================== -->
@@ -704,6 +805,8 @@ const metricasAreas = ref({ total: 0, visibles: 0, ocultas: 0 })
 const busquedaArea = ref('')
 const filtroEstadoArea = ref('todas')
 
+const descuentos = ref([])
+
 const coloresPresets = [
   '#C20E1A', // Rojo Univalle
   '#0B1C30', // Azul Marino
@@ -786,9 +889,10 @@ function formatearFecha(fechaStr) {
 async function cargarDatos() {
   cargando.value = true
   try {
-    const [resPeriodos, resAreas] = await Promise.all([
+    const [resPeriodos, resAreas, resDesc] = await Promise.all([
       apiClient.get('/admin/parametros/periodos'),
       apiClient.get('/admin/parametros/areas'),
+      apiClient.get('/admin/parametros/descuentos').catch(() => ({ data: { data: [] } })),
     ])
 
     periodos.value = resPeriodos.data.data || []
@@ -804,11 +908,29 @@ async function cargarDatos() {
       visibles: areas.value.filter(a => a.activo).length,
       ocultas: areas.value.filter(a => !a.activo).length,
     }
+
+    descuentos.value = resDesc.data.data || []
   } catch (err) {
     console.error('Error cargando parámetros:', err)
     notificarError('No se pudieron sincronizar los parámetros académicos.')
   } finally {
     cargando.value = false
+  }
+}
+
+async function guardarDescuento(d) {
+  d.guardando = true
+  try {
+    const res = await apiClient.put(`/admin/parametros/descuentos/${d.descuento_id}`, {
+      porcentaje: d.porcentaje,
+      activo: d.activo,
+      nombre: d.nombre,
+    })
+    notificarExito(res.data.message || 'Descuento institucional actualizado.')
+  } catch (err) {
+    notificarError(err.response?.data?.message || 'Error al actualizar el beneficio institucional.')
+  } finally {
+    d.guardando = false
   }
 }
 
@@ -1974,5 +2096,110 @@ onMounted(() => {
   .form-grid-2 {
     grid-template-columns: 1fr;
   }
+}
+
+/* Descuentos Institucionales Styles */
+.descuentos-header-info {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+  width: 100%;
+}
+
+.descuentos-header-info .info-svg {
+  width: 22px;
+  height: 22px;
+  color: #1D4ED8;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.descuentos-header-info strong {
+  display: block;
+  font-size: 0.92rem;
+  color: #1E3A8A;
+  margin-bottom: 2px;
+}
+
+.descuentos-header-info p {
+  font-size: 0.82rem;
+  color: #1E40AF;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.edit-inline-input {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  color: #1E293B;
+  box-sizing: border-box;
+}
+
+.edit-inline-input:focus {
+  border-color: #B91C1C;
+  outline: none;
+}
+
+.pct-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.edit-inline-pct {
+  width: 65px;
+  padding: 6px 8px;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  text-align: right;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #15803D;
+}
+
+.edit-inline-pct:focus {
+  border-color: #15803D;
+  outline: none;
+}
+
+.pct-input-wrap span {
+  font-weight: 800;
+  color: #15803D;
+}
+
+.btn-save-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #B91C1C;
+  color: #FFFFFF;
+  border: none;
+  padding: 6px 14px;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-save-inline:hover:not(:disabled) {
+  background: #991B1B;
+}
+
+.btn-save-inline:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-svg-sm {
+  width: 14px;
+  height: 14px;
 }
 </style>

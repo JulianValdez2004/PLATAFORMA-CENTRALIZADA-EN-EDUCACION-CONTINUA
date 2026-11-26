@@ -26,6 +26,87 @@ const modalCorreccion = reactive({
   nombresArchivos: {},
 })
 
+// Modal de Subida de Comprobante para Cuotas Subsecuentes
+const modalCuota = reactive({
+  visible: false,
+  inscripcion: null,
+  cuota: null,
+  archivo: null,
+  nombreArchivo: '',
+  procesando: false,
+  error: '',
+  exito: '',
+})
+
+function abrirModalCuota(ins, cuota) {
+  modalCuota.inscripcion = ins
+  modalCuota.cuota = cuota
+  modalCuota.archivo = null
+  modalCuota.nombreArchivo = ''
+  modalCuota.error = ''
+  modalCuota.exito = ''
+  modalCuota.procesando = false
+  modalCuota.visible = true
+}
+
+function cerrarModalCuota() {
+  if (modalCuota.procesando) return
+  modalCuota.visible = false
+}
+
+function onArchivoCuotaSeleccionado(e) {
+  const file = e.target.files?.[0]
+  if (file) {
+    if (file.size > 5 * 1024 * 1024) {
+      modalCuota.error = 'El archivo supera el tamaño máximo permitido de 5 MB.'
+      return
+    }
+    modalCuota.archivo = file
+    modalCuota.nombreArchivo = file.name
+    modalCuota.error = ''
+  }
+}
+
+async function enviarComprobanteCuota() {
+  if (!modalCuota.archivo) {
+    modalCuota.error = 'Debes adjuntar el archivo del comprobante de pago.'
+    return
+  }
+
+  modalCuota.procesando = true
+  modalCuota.error = ''
+
+  try {
+    const formData = new FormData()
+    formData.append('comprobante', modalCuota.archivo)
+
+    const insId = modalCuota.inscripcion.inscripcion_id
+    const cuotaId = modalCuota.cuota.cuota_id
+
+    const res = await apiClient.post(`/mis-inscripciones/${insId}/cuotas/${cuotaId}/subir-comprobante`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+
+    const insActualizada = res.data.data
+    const index = inscripciones.value.findIndex((i) => i.inscripcion_id === insId)
+    if (index !== -1) {
+      inscripciones.value[index] = {
+        ...inscripciones.value[index],
+        ...insActualizada,
+      }
+    }
+
+    modalCuota.exito = `¡Comprobante de la Cuota #${modalCuota.cuota.numero_cuota} enviado exitosamente! Se encuentra en revisión institucional.`
+    setTimeout(() => {
+      modalCuota.visible = false
+    }, 2000)
+  } catch (err) {
+    modalCuota.error = err.response?.data?.message || err.response?.data?.error || 'Error al enviar comprobante de cuota.'
+  } finally {
+    modalCuota.procesando = false
+  }
+}
+
 function docsRechazados(ins) {
   if (!ins || !ins.documentos) return []
   return ins.documentos.filter((d) => d.estado === 'rechazado')
@@ -489,6 +570,68 @@ onMounted(() => {
               </div>
             </div>
 
+            <!-- PLAN DE CUOTAS Y PAGOS -->
+            <div v-if="ins.liquidacion?.cuotas && ins.liquidacion.cuotas.length > 0" class="plan-cuotas-container">
+              <div class="plan-cuotas-top">
+                <div class="plan-cuotas-title-row">
+                  <svg class="cuotas-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="2" y="5" width="20" height="14" rx="2" />
+                    <line x1="2" y1="10" x2="22" y2="10" />
+                  </svg>
+                  <div>
+                    <span class="plan-cuotas-head">
+                      Plan de Pagos ({{ ins.liquidacion.modalidad_pago === 'cuotas' ? ins.liquidacion.cuotas.length + ' Cuotas' : 'Pago Único' }})
+                    </span>
+                    <span class="plan-cuotas-subhead">
+                      Total: {{ formatearPrecio(ins.liquidacion.total_a_pagar) }}
+                      <span v-if="ins.liquidacion.porcentaje_aplicado > 0" class="badge-descuento-pill">
+                        -{{ ins.liquidacion.porcentaje_aplicado }}% Descuento aplicado
+                      </span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="cuotas-cards-grid">
+                <div
+                  v-for="c in ins.liquidacion.cuotas"
+                  :key="c.cuota_id"
+                  class="cuota-card-aspirante"
+                  :class="'cuota-est-' + c.estado_pago"
+                >
+                  <div class="cuota-top">
+                    <strong>Cuota #{{ c.numero_cuota }}</strong>
+                    <span class="cuota-pill" :class="'pill-' + c.estado_pago">
+                      {{ c.estado_pago === 'pagada' ? 'Pagada ✅' : (c.estado_pago === 'en_revision' ? 'En Revisión ⏳' : (c.estado_pago === 'rechazada' ? 'Devuelta ⚠️' : 'Pendiente')) }}
+                    </span>
+                  </div>
+
+                  <div class="cuota-mid">
+                    <span class="cuota-monto-val">{{ formatearPrecio(c.valor_esperado) }}</span>
+                    <span v-if="c.valor_confirmado" class="cuota-conf-val">
+                      Confirmado: {{ formatearPrecio(c.valor_confirmado) }}
+                    </span>
+                  </div>
+
+                  <!-- BOTÓN PARA SUBIR COMPROBANTE CUOTA SUBSECUENTE -->
+                  <div v-if="c.numero_cuota > 1 && ['pendiente', 'rechazada'].includes(c.estado_pago)" class="cuota-bot-action">
+                    <button
+                      type="button"
+                      class="btn-subir-cuota-action"
+                      @click="abrirModalCuota(ins, c)"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="17 8 12 3 7 8" />
+                        <line x1="12" y1="3" x2="12" y2="15" />
+                      </svg>
+                      <span>Subir Comprobante</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <!-- DOCUMENTOS SOPORTE ADJUNTOS EN GOOGLE DRIVE -->
             <footer class="card-footer">
               <div class="docs-section-title">
@@ -682,6 +825,89 @@ onMounted(() => {
           >
             <span v-if="!modalCorreccion.procesando">Enviar Documentos Corregidos</span>
             <span v-else>Eliminando archivo anterior y guardando nuevo...</span>
+          </button>
+        </footer>
+      </div>
+    </div>
+
+    <!-- MODAL DE SUBIDA DE COMPROBANTE PARA CUOTAS (DOBLE CLIC PARA CERRAR, SIN BLUR) -->
+    <div
+      v-if="modalCuota.visible"
+      class="modal-overlay"
+      @dblclick.self="cerrarModalCuota"
+    >
+      <div class="modal-card modal-correccion-dialog" role="dialog" aria-modal="true">
+        <header class="modal-header">
+          <div class="modal-title-group">
+            <span class="radicado-chip">Cuota #{{ modalCuota.cuota?.numero_cuota }}</span>
+            <h3 class="modal-title">Subir Comprobante de Pago</h3>
+          </div>
+          <button
+            type="button"
+            class="btn-close"
+            @click="cerrarModalCuota"
+            :disabled="modalCuota.procesando"
+          >
+            &times;
+          </button>
+        </header>
+
+        <div class="modal-body">
+          <div class="alert-info-drive">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="16" x2="12" y2="12" />
+              <line x1="12" y1="8" x2="12.01" y2="8" />
+            </svg>
+            <p>
+              Estás registrando el soporte para la <strong>Cuota #{{ modalCuota.cuota?.numero_cuota }}</strong> por valor esperado de <strong>{{ formatearPrecio(modalCuota.cuota?.valor_esperado) }}</strong>. Tu comprobante se guardará en tu carpeta de Google Drive y pasará a revisión de Coordinación.
+            </p>
+          </div>
+
+          <div class="upload-cuota-dropzone">
+            <label class="dropzone-cuota-label">
+              <input
+                type="file"
+                class="file-input-hidden"
+                accept=".pdf,.jpg,.jpeg,.png"
+                @change="onArchivoCuotaSeleccionado"
+              />
+              <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <span v-if="!modalCuota.nombreArchivo" class="dropzone-text">Seleccionar comprobante (PDF, JPG, PNG)</span>
+              <span v-else class="dropzone-text-selected">Archivo seleccionado: <strong>{{ modalCuota.nombreArchivo }}</strong></span>
+              <span class="dropzone-hint">Tamaño máximo admitido: 5 MB</span>
+            </label>
+          </div>
+
+          <div v-if="modalCuota.error" class="alert-error">
+            {{ modalCuota.error }}
+          </div>
+          <div v-if="modalCuota.exito" class="alert-success">
+            {{ modalCuota.exito }}
+          </div>
+        </div>
+
+        <footer class="modal-footer">
+          <button
+            type="button"
+            class="btn-secondary"
+            @click="cerrarModalCuota"
+            :disabled="modalCuota.procesando"
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            class="btn-primary"
+            @click="enviarComprobanteCuota"
+            :disabled="modalCuota.procesando || !modalCuota.archivo"
+          >
+            <span v-if="!modalCuota.procesando">Enviar Comprobante</span>
+            <span v-else>Enviando a Google Drive...</span>
           </button>
         </footer>
       </div>
@@ -1881,5 +2107,218 @@ onMounted(() => {
   border-radius: 12px;
   overflow: hidden;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+/* Plan de Cuotas Aspirante */
+.plan-cuotas-container {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.plan-cuotas-top {
+  margin-bottom: 1rem;
+}
+
+.plan-cuotas-title-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cuotas-icon-svg {
+  width: 22px;
+  height: 22px;
+  color: #B91C1C;
+  flex-shrink: 0;
+}
+
+.plan-cuotas-head {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #0F172A;
+  display: block;
+}
+
+.plan-cuotas-subhead {
+  font-size: 0.8rem;
+  color: #64748B;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.badge-descuento-pill {
+  font-size: 11px;
+  font-weight: 700;
+  color: #15803D;
+  background: #DCFCE7;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+
+.cuotas-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.cuota-card-aspirante {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cuota-card-aspirante.cuota-est-pagada {
+  border-left: 4px solid #16A34A;
+}
+
+.cuota-card-aspirante.cuota-est-en_revision {
+  border-left: 4px solid #F59E0B;
+  background: #FFFDF5;
+}
+
+.cuota-card-aspirante.cuota-est-rechazada {
+  border-left: 4px solid #DC2626;
+  background: #FEF2F2;
+}
+
+.cuota-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.85rem;
+}
+
+.cuota-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.pill-pagada {
+  background: #DCFCE7;
+  color: #15803D;
+}
+
+.pill-en_revision {
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+.pill-pendiente {
+  background: #F1F5F9;
+  color: #475569;
+}
+
+.pill-rechazada {
+  background: #FEE2E2;
+  color: #991B1B;
+}
+
+.cuota-mid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cuota-monto-val {
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #0F172A;
+}
+
+.cuota-conf-val {
+  font-size: 0.75rem;
+  color: #15803D;
+  font-weight: 700;
+}
+
+.cuota-bot-action {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed #E2E8F0;
+}
+
+.btn-subir-cuota-action {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: #B91C1C;
+  color: #FFFFFF;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-subir-cuota-action:hover {
+  background: #991B1B;
+}
+
+.btn-subir-cuota-action svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Modal Subir Cuota Dropzone */
+.upload-cuota-dropzone {
+  margin: 1.25rem 0;
+}
+
+.dropzone-cuota-label {
+  border: 2px dashed #CBD5E1;
+  border-radius: 8px;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  background: #F8FAFC;
+  transition: all 0.2s;
+  text-align: center;
+}
+
+.dropzone-cuota-label:hover {
+  border-color: #B91C1C;
+  background: #FEF2F2;
+}
+
+.dropzone-cuota-label svg {
+  width: 32px;
+  height: 32px;
+  color: #B91C1C;
+}
+
+.dropzone-text {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #1E293B;
+}
+
+.dropzone-text-selected {
+  font-size: 0.9rem;
+  color: #15803D;
+}
+
+.dropzone-hint {
+  font-size: 0.75rem;
+  color: #64748B;
 }
 </style>

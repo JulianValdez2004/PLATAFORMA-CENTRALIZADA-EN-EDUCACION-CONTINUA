@@ -116,8 +116,73 @@ const modalRevision = reactive({
   error: '',
   nuevoEstado: 'aprobada',
   observacion: '',
+  valorConfirmadoRaw: 0,
+  valorConfirmadoFormatted: '',
   docsRevision: [],
 })
+
+function formatMoney(val) {
+  if (!val && val !== 0) return '$ 0'
+  return '$ ' + Number(val).toLocaleString('es-CO', { maximumFractionDigits: 0 })
+}
+
+function permitirSoloDigitos(e) {
+  if (['Backspace', 'ArrowLeft', 'ArrowRight', 'Tab', 'Delete'].includes(e.key)) return
+  if (!/^\d$/.test(e.key)) {
+    e.preventDefault()
+  }
+}
+
+function onPasteSoloDigitos(e) {
+  const paste = (e.clipboardData || window.clipboardData).getData('text')
+  if (!/^\d+$/.test(paste.trim())) {
+    e.preventDefault()
+  }
+}
+
+function onInputValorConfirmado(e) {
+  const raw = e.target.value.replace(/\D/g, '')
+  const num = raw ? parseInt(raw, 10) : 0
+  modalRevision.valorConfirmadoRaw = num
+  modalRevision.valorConfirmadoFormatted = num > 0 ? formatMoney(num) : ''
+  e.target.value = modalRevision.valorConfirmadoFormatted
+}
+
+async function gestionarPagoCuota(cuota, accion) {
+  let obs = ''
+  let valorConf = cuota.valor_esperado
+  if (accion === 'aprobar') {
+    const promptVal = window.prompt(`Confirma el valor consignado para la Cuota #${cuota.numero_cuota}:`, cuota.valor_esperado)
+    if (promptVal === null) return
+    const numVal = parseFloat(promptVal.replace(/[^\d.]/g, ''))
+    if (isNaN(numVal) || numVal <= 0) {
+      alert('Ingresa un valor numérico válido.')
+      return
+    }
+    valorConf = numVal
+  } else {
+    const promptObs = window.prompt(`Ingresa el motivo del rechazo del comprobante de la Cuota #${cuota.numero_cuota}:`, 'Comprobante ilegible o pago incompleto.')
+    if (promptObs === null) return
+    obs = promptObs
+  }
+
+  try {
+    const insId = modalRevision.inscripcion.inscripcion_id
+    const res = await apiClient.post(`/admin/inscripciones/${insId}/cuotas/${cuota.cuota_id}/confirmar-pago`, {
+      accion,
+      valor_confirmado: valorConf,
+      observacion: obs,
+    })
+    modalRevision.inscripcion.liquidacion = res.data.data.liquidacion
+    const item = inscripciones.value.find((i) => i.inscripcion_id === insId)
+    if (item) {
+      item.liquidacion = res.data.data.liquidacion
+    }
+    mostrarNotificacion(`Cuota #${cuota.numero_cuota} ${accion === 'aprobar' ? 'aprobada' : 'rechazada'} exitosamente.`)
+  } catch (err) {
+    alert(err.response?.data?.error || 'Error al procesar la cuota.')
+  }
+}
 
 // Determina si algún documento evaluado se encuentra en estado rechazado
 const hayDocumentosRechazados = computed(() => {
@@ -206,6 +271,18 @@ function abrirModalRevision(ins) {
     observacion: doc.observacion || '',
   }))
 
+  // Determinar valor sugerido del comprobante (Cuota 1 o Total)
+  const liq = ins.liquidacion
+  let valorSugerido = 0
+  if (liq) {
+    const cuota1 = liq.cuotas?.find(c => c.numero_cuota === 1)
+    valorSugerido = cuota1?.valor_confirmado || cuota1?.valor_esperado || liq.total_a_pagar || 0
+  } else if (ins.oferta_academica?.precio_base) {
+    valorSugerido = ins.oferta_academica.precio_base
+  }
+  modalRevision.valorConfirmadoRaw = Number(valorSugerido)
+  modalRevision.valorConfirmadoFormatted = modalRevision.valorConfirmadoRaw > 0 ? formatMoney(modalRevision.valorConfirmadoRaw) : ''
+
   const tieneRechazados = modalRevision.docsRevision.some((d) => d.estado === 'rechazado')
   if (tieneRechazados) {
     modalRevision.nuevoEstado = ins.estado_inscripcion === 'rechazada' ? 'rechazada' : 'devuelta'
@@ -228,6 +305,7 @@ async function guardarRevision() {
     const payload = {
       nuevo_estado: modalRevision.nuevoEstado,
       observacion: modalRevision.observacion,
+      valor_confirmado: Number(modalRevision.valorConfirmadoRaw || 0),
       documentos: modalRevision.docsRevision.map((d) => ({
         documento_inscripcion_id: d.documento_inscripcion_id,
         estado: d.estado,
@@ -240,10 +318,16 @@ async function guardarRevision() {
     // Actualizar en memoria local
     modalRevision.inscripcion.estado_inscripcion = res.data.data.estado_inscripcion
     modalRevision.inscripcion.documentos = res.data.data.documentos
+    if (res.data.data.liquidacion) {
+      modalRevision.inscripcion.liquidacion = res.data.data.liquidacion
+    }
     const item = inscripciones.value.find((i) => i.inscripcion_id === insId)
     if (item) {
       item.estado_inscripcion = res.data.data.estado_inscripcion
       item.documentos = res.data.data.documentos
+      if (res.data.data.liquidacion) {
+        item.liquidacion = res.data.data.liquidacion
+      }
     }
 
     mostrarNotificacion(`Inscripción #INS-${insId} actualizada a: ${res.data.data.estado_inscripcion.toUpperCase()}`)
@@ -859,6 +943,32 @@ onUnmounted(() => {
               <strong>Programa:</strong>
               <p>{{ modalRevision.inscripcion?.oferta_academica?.nombre }}</p>
             </div>
+            <div>
+              <strong>Beneficio Institucional:</strong>
+              <p>
+                {{ modalRevision.inscripcion?.aspirante?.tipo_aspirante?.nombre || 'Externo' }}
+                <span v-if="modalRevision.inscripcion?.liquidacion?.porcentaje_aplicado > 0" class="badge-descuento-sm">
+                  (-{{ modalRevision.inscripcion?.liquidacion?.porcentaje_aplicado }}%)
+                </span>
+              </p>
+            </div>
+            <div>
+              <strong>Total Liquidado:</strong>
+              <p class="text-danger font-bold">
+                {{ formatMoney(modalRevision.inscripcion?.liquidacion?.total_a_pagar || modalRevision.inscripcion?.oferta_academica?.precio_base || 0) }}
+              </p>
+            </div>
+            <div>
+              <strong>Modalidad de Pago:</strong>
+              <p>
+                <span v-if="modalRevision.inscripcion?.liquidacion?.modalidad_pago === 'cuotas'" class="badge-cuotas-pill">
+                  Diferido en {{ modalRevision.inscripcion?.liquidacion?.cuotas?.length || 2 }} Cuotas
+                </span>
+                <span v-else class="badge-contado-pill">
+                  Pago Único de Contado
+                </span>
+              </p>
+            </div>
           </div>
 
           <!-- LISTA DE DOCUMENTOS SUBIDOS CON CHECKLIST DE EVALUACIÓN INDIVIDUAL -->
@@ -995,6 +1105,83 @@ onUnmounted(() => {
                 <input type="radio" value="rechazada" v-model="modalRevision.nuevoEstado" />
                 <span>Rechazar</span>
               </label>
+            </div>
+
+            <!-- REGISTRO DEL VALOR CONSIGNADO EN COMPROBANTE DE PAGO -->
+            <div v-if="modalRevision.nuevoEstado === 'aprobada'" class="valor-consignado-box">
+              <div class="valor-consignado-header">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="money-icon">
+                  <line x1="12" y1="1" x2="12" y2="23" />
+                  <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+                </svg>
+                <div>
+                  <label class="valor-consignado-title">
+                    Valor consignado en el comprobante (COP) <span class="required">*</span>
+                  </label>
+                  <span class="valor-consignado-sub">
+                    Digita el monto verificado en el recibo bancario para registrarlo formalmente en el pago de la matrícula.
+                  </span>
+                </div>
+              </div>
+
+              <div class="input-money-wrap">
+                <input
+                  :value="modalRevision.valorConfirmadoFormatted"
+                  type="text"
+                  class="field-input input-money-val"
+                  placeholder="$ 200.000"
+                  @keypress="permitirSoloDigitos"
+                  @paste="onPasteSoloDigitos"
+                  @input="onInputValorConfirmado"
+                />
+              </div>
+            </div>
+
+            <!-- PLAN DE CUOTAS SUBSECUENTES (SI APLICA) -->
+            <div v-if="modalRevision.inscripcion?.liquidacion?.cuotas?.length > 1" class="admin-cuotas-plan-box">
+              <span class="admin-cuotas-title">Estado del Plan de Financiación ({{ modalRevision.inscripcion.liquidacion.cuotas.length }} Cuotas):</span>
+              <div class="admin-cuotas-list">
+                <div
+                  v-for="c in modalRevision.inscripcion.liquidacion.cuotas"
+                  :key="c.cuota_id"
+                  class="admin-cuota-card"
+                  :class="'cuota-status-' + c.estado_pago"
+                >
+                  <div class="admin-cuota-info">
+                    <strong>Cuota #{{ c.numero_cuota }}</strong>
+                    <span class="cuota-monto-esperado">Esperado: {{ formatMoney(c.valor_esperado) }}</span>
+                    <span v-if="c.valor_confirmado" class="cuota-monto-confirmado">
+                      Confirmado: {{ formatMoney(c.valor_confirmado) }}
+                    </span>
+                  </div>
+
+                  <div class="admin-cuota-estado">
+                    <span class="badge-cuota-estado" :class="'badge-' + c.estado_pago">
+                      {{ c.estado_pago === 'pagada' ? 'Pagada' : (c.estado_pago === 'en_revision' ? 'En Revisión' : (c.estado_pago === 'rechazada' ? 'Rechazada' : 'Pendiente')) }}
+                    </span>
+
+                    <!-- Acciones directas si una cuota posterior subió comprobante y está en revisión -->
+                    <div v-if="c.estado_pago === 'en_revision'" class="admin-cuota-actions">
+                      <button
+                        type="button"
+                        class="btn-cuota-action btn-cuota-aprobar"
+                        @click="gestionarPagoCuota(c, 'aprobar')"
+                        title="Aprobar pago de esta cuota"
+                      >
+                        Aprobar Pago
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-cuota-action btn-cuota-rechazar"
+                        @click="gestionarPagoCuota(c, 'rechazar')"
+                        title="Rechazar comprobante de esta cuota"
+                      >
+                        Rechazar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <label class="form-label mt-3">Observaciones Generales de la Revisión:</label>
@@ -2149,5 +2336,200 @@ onUnmounted(() => {
 .toast-fade-leave-to {
   opacity: 0;
   transform: translateY(10px);
+}
+
+/* Valor Consignado y Cuotas en Modal de Revisión */
+.badge-descuento-sm {
+  font-size: 11px;
+  font-weight: 700;
+  color: #15803D;
+  background: #DCFCE7;
+  padding: 1px 6px;
+  border-radius: 4px;
+  margin-left: 4px;
+}
+
+.badge-cuotas-pill {
+  font-size: 11px;
+  font-weight: 700;
+  color: #0369A1;
+  background: #E0F2FE;
+  padding: 2px 8px;
+  border-radius: 9999px;
+}
+
+.badge-contado-pill {
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  background: #F1F5F9;
+  padding: 2px 8px;
+  border-radius: 9999px;
+}
+
+.valor-consignado-box {
+  background: #FFFBEB;
+  border: 1px solid #FDE68A;
+  border-radius: 8px;
+  padding: 1rem;
+  margin-top: 1rem;
+}
+
+.valor-consignado-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 0.75rem;
+}
+
+.money-icon {
+  width: 22px;
+  height: 22px;
+  color: #B45309;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.valor-consignado-title {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #78350F;
+  display: block;
+}
+
+.valor-consignado-sub {
+  font-size: 0.78rem;
+  color: #92400E;
+}
+
+.input-money-wrap {
+  position: relative;
+}
+
+.input-money-val {
+  font-size: 1.15rem !important;
+  font-weight: 800 !important;
+  color: #78350F !important;
+  background: #FFFFFF !important;
+  border: 2px solid #F59E0B !important;
+  padding: 0.65rem 1rem !important;
+  border-radius: 6px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.admin-cuotas-plan-box {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 1rem;
+  margin-top: 1rem;
+}
+
+.admin-cuotas-title {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #1E293B;
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+.admin-cuotas-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-cuota-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 6px;
+  padding: 0.75rem 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.admin-cuota-card.cuota-status-pagada {
+  border-left: 4px solid #16A34A;
+}
+
+.admin-cuota-card.cuota-status-en_revision {
+  border-left: 4px solid #F59E0B;
+  background: #FFFDF5;
+}
+
+.admin-cuota-info {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 0.85rem;
+}
+
+.cuota-monto-esperado {
+  color: #475569;
+}
+
+.cuota-monto-confirmado {
+  color: #15803D;
+  font-weight: 700;
+}
+
+.admin-cuota-estado {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.badge-cuota-estado {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.badge-pagada {
+  background: #DCFCE7;
+  color: #166534;
+}
+
+.badge-en_revision {
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+.badge-pendiente {
+  background: #F1F5F9;
+  color: #475569;
+}
+
+.badge-rechazada {
+  background: #FEE2E2;
+  color: #991B1B;
+}
+
+.admin-cuota-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-cuota-action {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  border: none;
+}
+
+.btn-cuota-aprobar {
+  background: #16A34A;
+  color: #FFFFFF;
+}
+
+.btn-cuota-rechazar {
+  background: #DC2626;
+  color: #FFFFFF;
 }
 </style>
