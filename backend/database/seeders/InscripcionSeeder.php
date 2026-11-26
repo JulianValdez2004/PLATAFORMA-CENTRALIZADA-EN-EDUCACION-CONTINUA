@@ -19,6 +19,8 @@ class InscripcionSeeder extends Seeder
 {
     public function run(): void
     {
+        $rolAspiranteId = DB::table('tbl_roles')->where('nombre', 'aspirante')->value('rol_id') ?? 6;
+
         $tipoDocCC = TipoDocumentoIdentidad::firstOrCreate(
             ['tipo_documento_id' => 1],
             ['nombre' => 'Cédula de Ciudadanía (CC)']
@@ -87,7 +89,7 @@ class InscripcionSeeder extends Seeder
             $usuario = Usuario::firstOrCreate(
                 ['correo' => $correo],
                 [
-                    'rol_id' => 6, // aspirante
+                    'rol_id' => $rolAspiranteId,
                     'nombre_usuario' => "asp.demo{$i}",
                     'password_hash' => $passwordHash,
                     'estado_cuenta' => 'activo',
