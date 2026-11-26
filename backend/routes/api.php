@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AspiranteAdminController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ConfiguracionSoporteController;
 use App\Http\Controllers\Api\DocenteAdminController;
 use App\Http\Controllers\Api\DocumentoInscripcionController;
 use App\Http\Controllers\Api\InscripcionController;
@@ -88,9 +89,13 @@ Route::prefix('auth')->group(function () {
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
+        Route::put('/perfil', [AuthController::class, 'actualizarPerfil']);
         Route::post('/logout', [AuthController::class, 'logout']);
     });
 });
+
+// Canales de Ayuda y Soporte Institucional (Consulta Pública)
+Route::get('/configuracion/soporte', [ConfiguracionSoporteController::class, 'show']);
 
 // Plantillas y Formatos Oficiales de Inscripción (Descarga para Aspirantes)
 Route::get('/plantillas-documentos', [PlantillaDocumentoController::class, 'index']);
@@ -174,5 +179,11 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
         // Descuentos Institucionales por Rol de Aspirante
         Route::get('/descuentos', [ParametrosAcademicosController::class, 'indexDescuentos']);
         Route::put('/descuentos/{id}', [ParametrosAcademicosController::class, 'updateDescuento']);
+    });
+
+    // Configuración del Sistema y Canales de Soporte
+    Route::prefix('configuracion')->group(function () {
+        Route::get('/soporte', [ConfiguracionSoporteController::class, 'show']);
+        Route::put('/soporte', [ConfiguracionSoporteController::class, 'update']);
     });
 });

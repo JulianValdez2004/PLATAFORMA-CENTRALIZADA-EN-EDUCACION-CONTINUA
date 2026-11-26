@@ -11,6 +11,7 @@ import AdminAspirantesSection from '../components/admin/AdminAspirantesSection.v
 import AdminDocentesSection from '../components/admin/AdminDocentesSection.vue'
 import AdminInscripcionesSection from '../components/admin/AdminInscripcionesSection.vue'
 import AdminParametrosSection from '../components/admin/AdminParametrosSection.vue'
+import AdminConfiguracionSection from '../components/admin/AdminConfiguracionSection.vue'
 import AdminPlaceholderSection from '../components/admin/AdminPlaceholderSection.vue'
 import InscripcionCursoView from '../views/InscripcionCursoView.vue'
 import MisInscripcionesView from '../views/MisInscripcionesView.vue'
@@ -175,7 +176,7 @@ const routes = [
       {
         path: 'configuracion',
         name: 'admin-configuracion',
-        component: AdminPlaceholderSection,
+        component: AdminConfiguracionSection,
         meta: {
           title: 'Configuración del Sistema | SIA Educación Continua - Univalle Palmira',
           seccion: 'configuracion',
@@ -208,6 +209,8 @@ router.beforeEach((to, from, next) => {
   const user = JSON.parse(localStorage.getItem('sia_user') || 'null')
   const rol = (user?.perfil_activo || (typeof user?.rol === 'string' ? user?.rol : user?.rol?.nombre) || '').toLowerCase()
   const esAdmin = ['administrador', 'superadmin', 'coordinador_educacion_continua', 'analista_financiero'].includes(rol)
+  const esMonitor = ['monitor', 'revisor_documental'].includes(rol)
+  const esPersonalStaff = esAdmin || esMonitor
 
   // 1. Proteger rutas que requieren autenticación
   const requiereAuth = to.matched.some(record => record.meta.requiresAuth)
@@ -217,9 +220,26 @@ router.beforeEach((to, from, next) => {
     if (!token) {
       return next({ name: 'login', query: { redirect: to.fullPath } })
     }
-    // Proteger ruta de administrador contra roles no autorizados (ej. aspirante)
-    if (requiereRolAdmin && !esAdmin) {
+    // Proteger ruta de panel administrativo contra roles no autorizados (ej. aspirante)
+    if (requiereRolAdmin && !esPersonalStaff) {
       return next({ name: 'catalogo' })
+    }
+
+    // Si es monitor, validar que la sección solicitada esté autorizada en sus permisos
+    if (esMonitor && to.path.startsWith('/admin')) {
+      const seccion = to.meta.seccion || to.path.split('/')[2]
+      if (seccion === 'configuracion') {
+        return next()
+      }
+      const perms = Array.isArray(user?.monitor?.permisos) && user?.monitor?.permisos.length > 0
+        ? user.monitor.permisos
+        : ['resumen', 'inscripciones', 'aspirantes']
+      const exclusivoAdmin = ['usuarios', 'parametros', 'reportes']
+
+      if (seccion && (exclusivoAdmin.includes(seccion) || !perms.includes(seccion))) {
+        const primeraPermitida = perms[0] || 'resumen'
+        return next({ path: `/admin/${primeraPermitida}` })
+      }
     }
   }
 
@@ -227,6 +247,10 @@ router.beforeEach((to, from, next) => {
   if (to.meta.guestOnly && token) {
     if (esAdmin) {
       return next({ path: '/admin/resumen' })
+    }
+    if (esMonitor) {
+      const perms = user?.monitor?.permisos || ['resumen']
+      return next({ path: `/admin/${perms[0] || 'resumen'}` })
     }
     return next({ name: 'catalogo' })
   }

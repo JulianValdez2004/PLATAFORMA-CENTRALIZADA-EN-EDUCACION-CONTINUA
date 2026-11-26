@@ -31,6 +31,7 @@
         <span class="nav-section-title">GESTIÓN GENERAL</span>
 
         <button
+          v-if="authStore.tienePermiso('resumen')"
           type="button"
           class="nav-item"
           :class="{ active: seccionActiva === 'resumen' }"
@@ -46,6 +47,7 @@
         </button>
 
         <button
+          v-if="authStore.tienePermiso('programas')"
           type="button"
           class="nav-item"
           :class="{ active: seccionActiva === 'programas' }"
@@ -59,6 +61,7 @@
         </button>
 
         <button
+          v-if="authStore.tienePermiso('aspirantes')"
           type="button"
           class="nav-item"
           :class="{ active: seccionActiva === 'aspirantes' }"
@@ -74,6 +77,7 @@
         </button>
 
         <button
+          v-if="authStore.tienePermiso('docentes')"
           type="button"
           class="nav-item"
           :class="{ active: seccionActiva === 'docentes' }"
@@ -87,6 +91,7 @@
         </button>
 
         <button
+          v-if="authStore.tienePermiso('inscripciones')"
           type="button"
           class="nav-item"
           :class="{ active: seccionActiva === 'inscripciones' }"
@@ -101,8 +106,8 @@
         </button>
       </nav>
 
-      <!-- Menú: ADMINISTRACIÓN -->
-      <nav class="sidebar-nav-section" aria-label="Administración del sistema">
+      <!-- Menú: ADMINISTRACIÓN (Exclusivo Administrador) -->
+      <nav v-if="!authStore.isMonitor" class="sidebar-nav-section" aria-label="Administración del sistema">
         <span class="nav-section-title">ADMINISTRACIÓN</span>
 
         <button
@@ -160,9 +165,33 @@
         </button>
       </nav>
 
+      <!-- Menú: MI CUENTA / CONFIGURACIÓN (Exclusivo Monitor) -->
+      <nav v-else class="sidebar-nav-section" aria-label="Configuración del monitor">
+        <span class="nav-section-title">CONFIGURACIÓN</span>
+
+        <button
+          type="button"
+          class="nav-item"
+          :class="{ active: seccionActiva === 'configuracion' }"
+          @click="navegar('configuracion')"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+          <span class="nav-label">Mi Configuración</span>
+        </button>
+      </nav>
+
       <!-- Pie de Sidebar: Soporte Institucional -->
       <div class="sidebar-support">
-        <div class="support-card">
+        <div
+          class="support-card"
+          @click="soporteStore.abrirModalAyuda()"
+          role="button"
+          tabindex="0"
+          title="Ver canales de ayuda y soporte institucional"
+        >
           <div class="support-header">
             <svg class="support-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="10" />
@@ -314,7 +343,7 @@
                     <circle cx="12" cy="12" r="3" />
                     <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
                   </svg>
-                  <span>Configuración</span>
+                  <span>{{ authStore.isMonitor ? 'Mi Configuración' : 'Configuración' }}</span>
                 </button>
 
                 <div class="panel-divider"></div>
@@ -350,14 +379,16 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { useSoporteStore } from '../stores/soporte'
 import realtimeService from '../services/realtime'
 
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
+const soporteStore = useSoporteStore()
 
 // Sección activa basada en la URL del navegador para persistencia 100% en recargas
 const seccionActiva = computed(() => {
@@ -445,8 +476,32 @@ const inicialesAdmin = computed(() => {
 })
 
 const etiquetaRolAdmin = computed(() => {
+  if (authStore.isMonitor) return 'Monitor de Apoyo'
   return 'Administrador'
 })
+
+function verificarPermisoRuta() {
+  if (!authStore.isMonitor) return
+  const seccion = route.meta.seccion || (route.path.split('/')[2] || 'resumen')
+  // Configuración es permitida para monitores (cuenta con su propio panel exclusivo de perfil)
+  if (seccion === 'configuracion') return
+
+  // Exclusivos de admin
+  const exclusivoAdmin = ['usuarios', 'parametros', 'reportes']
+  if (exclusivoAdmin.includes(seccion) || !authStore.tienePermiso(seccion)) {
+    const permitidos = authStore.monitorPermisos || ['resumen']
+    const primeraPermitida = permitidos[0] || 'resumen'
+    router.replace(`/admin/${primeraPermitida}`)
+  }
+}
+
+watch(
+  () => route.path,
+  () => {
+    verificarPermisoRuta()
+  },
+  { immediate: true }
+)
 
 const correoAdmin = computed(() => {
   return usuarioActual.value.correo || 'admin.palmira@correounivalle.edu.co'
@@ -643,6 +698,16 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.support-card:hover {
+  background-color: #FFFFFF;
+  border-color: #CBD5E1;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+  transform: translateY(-1px);
 }
 
 .support-header {

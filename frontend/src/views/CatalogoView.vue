@@ -36,7 +36,7 @@
           >
             Mis Inscripciones
           </router-link>
-          <a href="#ayuda-soporte" class="nav-link" @click.prevent="mostrarAyuda = true">
+          <a href="#ayuda-soporte" class="nav-link" @click.prevent="soporteStore.abrirModalAyuda()">
             Ayuda y Soporte
           </a>
         </nav>
@@ -177,7 +177,7 @@
                     <div class="panel-divider"></div>
 
                     <button
-                      v-if="authStore.isAdmin"
+                      v-if="authStore.isAdmin || authStore.isMonitor"
                       type="button"
                       class="dropdown-action-item"
                       role="menuitem"
@@ -190,7 +190,7 @@
                         <rect width="7" height="9" x="14" y="12" rx="1" />
                         <rect width="7" height="5" x="3" y="16" rx="1" />
                       </svg>
-                      <span>Panel administrativo</span>
+                      <span>{{ authStore.isMonitor ? 'Panel operativo' : 'Panel administrativo' }}</span>
                     </button>
 
                     <button
@@ -761,43 +761,6 @@
       </div>
     </div>
 
-    <!-- ============================================================== -->
-    <!-- MODAL DE AYUDA Y SOPORTE                                      -->
-    <!-- ============================================================== -->
-    <div v-if="mostrarAyuda" class="modal-backdrop" @dblclick.self="mostrarAyuda = false">
-      <div class="modal-card modal-support">
-        <header
-          class="modal-header"
-          :style="cursoSeleccionado.imagen_url ? { backgroundImage: 'linear-gradient(135deg, rgba(255,255,255,0.95), rgba(255,255,255,0.90)), url(' + cursoSeleccionado.imagen_url + ')', backgroundSize: 'cover', backgroundPosition: 'center' } : {}"
-        >
-          <h2 class="modal-title">Ayuda y Soporte Institucional</h2>
-          <button type="button" class="btn-close-modal" @click="mostrarAyuda = false">&times;</button>
-        </header>
-        <div class="modal-body">
-          <p>
-            El Sistema Integrado de Educación Continua de la <strong>Universidad del Valle Seccional Palmira</strong>
-            permite consultar, inscribirse y gestionar certificaciones académicas oficiales.
-          </p>
-          <div class="support-channels">
-            <div class="support-item">
-              <strong>Atención Presencial:</strong>
-              <span>Carrera 31 # 44-53, Palmira, Valle del Cauca. Edificio Administrativo.</span>
-            </div>
-            <div class="support-item">
-              <strong>Correo Institucional:</strong>
-              <span>educacioncontinua.palmira@correounivalle.edu.co</span>
-            </div>
-            <div class="support-item">
-              <strong>Teléfono PBX:</strong>
-              <span>+57 (602) 271 8000 Ext. 3100</span>
-            </div>
-          </div>
-        </div>
-        <footer class="modal-footer">
-          <button type="button" class="btn-primary" @click="mostrarAyuda = false">Entendido</button>
-        </footer>
-      </div>
-    </div>
 
     <!-- ============================================================== -->
     <!-- MODAL DE CONFIGURACIÓN (ASPIRANTE)                             -->
@@ -902,7 +865,7 @@
         <div class="footer-col">
           <h4>Acceso Rápido</h4>
           <router-link to="/login" class="footer-link">Portal de Usuarios (Login)</router-link>
-          <a href="#ayuda" class="footer-link" @click.prevent="mostrarAyuda = true">Centro de Soporte</a>
+          <a href="#ayuda" class="footer-link" @click.prevent="soporteStore.abrirModalAyuda()">Centro de Soporte</a>
           <span class="cert-status">Vigilada Mineducación</span>
         </div>
       </div>
@@ -919,12 +882,14 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useOfertasStore } from '../stores/ofertas'
+import { useSoporteStore } from '../stores/soporte'
 import apiClient from '../services/api'
 import PaginacionInstitucional from '../components/common/PaginacionInstitucional.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
 const ofertasStore = useOfertasStore()
+const soporteStore = useSoporteStore()
 
 const misInscripcionesMap = ref(new Map())
 

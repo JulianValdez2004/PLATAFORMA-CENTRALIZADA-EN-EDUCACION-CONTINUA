@@ -20,6 +20,26 @@ export const useAuthStore = defineStore('auth', () => {
     const rol = userRole.value.toLowerCase()
     return rol === 'aspirante'
   })
+  const isMonitor = computed(() => {
+    const rol = userRole.value.toLowerCase()
+    return ['monitor', 'revisor_documental'].includes(rol)
+  })
+  const monitorPermisos = computed(() => {
+    if (isAdmin.value) {
+      return ['resumen', 'programas', 'inscripciones', 'aspirantes', 'docentes', 'usuarios', 'parametros', 'reportes', 'configuracion']
+    }
+    const perms = user.value?.monitor?.permisos
+    if (Array.isArray(perms) && perms.length > 0) {
+      return perms
+    }
+    return ['resumen', 'inscripciones', 'aspirantes']
+  })
+
+  function tienePermiso(seccion) {
+    if (isAdmin.value) return true
+    if (!isMonitor.value) return false
+    return monitorPermisos.value.includes(seccion)
+  }
 
   // Inicializar token en axios si existe
   if (token.value) {
@@ -115,6 +135,9 @@ export const useAuthStore = defineStore('auth', () => {
     userRole,
     isAdmin,
     isAspirante,
+    isMonitor,
+    monitorPermisos,
+    tienePermiso,
     login,
     register,
     logout,

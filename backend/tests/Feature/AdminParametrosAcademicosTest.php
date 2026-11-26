@@ -36,7 +36,7 @@ class AdminParametrosAcademicosTest extends TestCase
 
     private function crearAdminAutenticado(): Usuario
     {
-        $rolAdmin = Rol::firstOrCreate(['rol_id' => 1], ['nombre' => 'superadmin']);
+        $rolAdmin = Rol::firstOrCreate(['nombre' => 'superadmin']);
 
         $random = Str::random(6);
         $usuario = Usuario::create([

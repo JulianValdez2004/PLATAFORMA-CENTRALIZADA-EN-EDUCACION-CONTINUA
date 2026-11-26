@@ -62,9 +62,46 @@ const formInicial = () => ({
   carrera: '',
   codigo_estudiante: '',
   semestre_actual: 1,
+  permisos: ['resumen', 'inscripciones', 'aspirantes'],
 })
 
 const formUsuario = reactive(formInicial())
+
+// Módulos configurables para monitores
+const modulosDelegables = [
+  { id: 'resumen', nombre: 'Resumen', descripcion: 'Métricas institucionales y estados clave' },
+  { id: 'programas', nombre: 'Programas y Cursos', descripcion: 'Gestión y consulta de ofertas académicas' },
+  { id: 'inscripciones', nombre: 'Inscripciones y Pagos', descripcion: 'Revisión documental, cuotas y aprobación' },
+  { id: 'aspirantes', nombre: 'Aspirantes', descripcion: 'Consulta de hojas de vida y perfiles' },
+  { id: 'docentes', nombre: 'Docentes', descripcion: 'Consulta de la planta de docentes asignados' },
+]
+
+const modulosExclusivosAdmin = [
+  { id: 'usuarios', nombre: 'Usuarios y Roles', descripcion: 'Control total de cuentas y permisos' },
+  { id: 'parametros', nombre: 'Parámetros Académicos', descripcion: 'Reglas y periodos institucionales' },
+  { id: 'reportes', nombre: 'Reportes y Finanzas', descripcion: 'Exportación de balances y estadísticas' },
+  { id: 'configuracion', nombre: 'Configuración y Soporte', descripcion: 'Parámetros del sistema y canales de ayuda' },
+]
+
+function togglePermisoMonitor(moduloId) {
+  if (!Array.isArray(formUsuario.permisos)) {
+    formUsuario.permisos = []
+  }
+  const idx = formUsuario.permisos.indexOf(moduloId)
+  if (idx >= 0) {
+    if (formUsuario.permisos.length <= 1) {
+      mostrarNotificacion('El monitor debe conservar al menos un módulo habilitado.', 'error')
+      return
+    }
+    formUsuario.permisos.splice(idx, 1)
+  } else {
+    formUsuario.permisos.push(moduloId)
+  }
+}
+
+function monitorTienePermiso(moduloId) {
+  return Array.isArray(formUsuario.permisos) && formUsuario.permisos.includes(moduloId)
+}
 
 // Modal de confirmación para Bloqueo / Activación
 const confirmBloqueo = reactive({
@@ -185,6 +222,9 @@ function abrirModalEditar(u) {
   formUsuario.carrera = u.carrera || ''
   formUsuario.codigo_estudiante = u.codigo_estudiante || ''
   formUsuario.semestre_actual = u.semestre_actual || 1
+  formUsuario.permisos = Array.isArray(u.permisos) && u.permisos.length > 0
+    ? [...u.permisos]
+    : ['resumen', 'inscripciones', 'aspirantes']
   errorModal.value = ''
   modalAbierto.value = true
 }
@@ -234,6 +274,7 @@ async function enviarFormulario() {
         payload.codigo_estudiante = formUsuario.codigo_estudiante.trim()
         payload.semestre_actual = Number(formUsuario.semestre_actual)
       }
+      payload.permisos = formUsuario.permisos
     }
 
     if (modalModo.value === 'crear') {
@@ -571,6 +612,18 @@ onUnmounted(() => {
                 </svg>
                 <span>{{ u.rol === 'administrador' ? 'ADMINISTRADOR' : 'MONITOR' }}</span>
               </span>
+
+              <!-- Permisos de módulos activos para monitores -->
+              <div v-if="u.rol === 'monitor' && u.permisos && u.permisos.length" class="table-monitor-perms">
+                <span
+                  v-for="p in u.permisos"
+                  :key="p"
+                  class="table-perm-pill"
+                  :title="'Permiso concedido para ' + p"
+                >
+                  {{ p }}
+                </span>
+              </div>
             </td>
 
             <!-- 3. Contacto Institucional -->
@@ -946,6 +999,84 @@ onUnmounted(() => {
                   </div>
                 </div>
               </transition>
+            </div>
+
+            <!-- Paso 4: Permisos de Acceso a Módulos (Solo para Monitores) -->
+            <div v-if="formUsuario.rol === 'monitor'" class="form-section-block permissions-management-block">
+              <div class="permissions-header-box">
+                <div>
+                  <span class="form-step-tag">4. Permisos de Módulos para Monitor <span class="req">*</span></span>
+                  <p class="permissions-subtitle">
+                    Indica a qué apartados del panel tendrá acceso el monitor. Los módulos estratégicos se encuentran reservados exclusivamente a la cuenta Administrador.
+                  </p>
+                </div>
+              </div>
+
+              <!-- Módulos Delegables -->
+              <div class="perm-subgroup">
+                <div class="permissions-section-label">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="subgroup-icon icon-delegable">
+                    <polyline points="9 11 12 14 22 4" />
+                    <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+                  </svg>
+                  <span>Módulos Operativos Delegables (Selecciona los accesos permitidos):</span>
+                </div>
+                <div class="permissions-grid">
+                  <div
+                    v-for="mod in modulosDelegables"
+                    :key="mod.id"
+                    class="perm-select-card"
+                    :class="{ active: monitorTienePermiso(mod.id) }"
+                    @click="togglePermisoMonitor(mod.id)"
+                    role="checkbox"
+                    :aria-checked="monitorTienePermiso(mod.id)"
+                    tabindex="0"
+                  >
+                    <div class="perm-checkbox-custom" :class="{ checked: monitorTienePermiso(mod.id) }">
+                      <svg v-if="monitorTienePermiso(mod.id)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    </div>
+                    <div class="perm-card-texts">
+                      <strong class="perm-card-name">{{ mod.nombre }}</strong>
+                      <span class="perm-card-desc">{{ mod.descripcion }}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Módulos Exclusivos Administrador (Bloqueados) -->
+              <div class="perm-subgroup locked-subgroup">
+                <div class="permissions-section-label label-locked">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="subgroup-icon icon-locked">
+                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                  <span>Módulos Exclusivos de Administrador (No delegables a monitores):</span>
+                </div>
+                <div class="permissions-grid locked-grid">
+                  <div
+                    v-for="mod in modulosExclusivosAdmin"
+                    :key="mod.id"
+                    class="perm-select-card card-locked"
+                    title="Módulo exclusivo para Administradores de Educación Continua."
+                  >
+                    <div class="perm-lock-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                      </svg>
+                    </div>
+                    <div class="perm-card-texts">
+                      <div class="perm-card-title-locked">
+                        <strong class="perm-card-name text-muted">{{ mod.nombre }}</strong>
+                        <span class="badge-locked-pill">Exclusivo Admin</span>
+                      </div>
+                      <span class="perm-card-desc text-muted">{{ mod.descripcion }}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <!-- Botones del Modal -->
@@ -2284,6 +2415,195 @@ onUnmounted(() => {
 .toast-slide-leave-to {
   transform: translateY(20px);
   opacity: 0;
+}
+
+/* Estilos de Permisos de Monitores en Tabla y Modal */
+.table-monitor-perms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.table-perm-pill {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: capitalize;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+.permissions-management-block {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px dashed #e2e8f0;
+}
+
+.permissions-header-box {
+  margin-bottom: 12px;
+}
+
+.permissions-subtitle {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 4px;
+  line-height: 1.4;
+}
+
+.perm-subgroup {
+  margin-bottom: 16px;
+}
+
+.permissions-section-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0b1c30;
+  margin-bottom: 8px;
+}
+
+.permissions-section-label.label-locked {
+  color: #64748b;
+  margin-top: 16px;
+}
+
+.subgroup-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.icon-delegable {
+  color: #16a34a;
+}
+
+.icon-locked {
+  color: #94a3b8;
+}
+
+.permissions-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+}
+
+.perm-select-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #e2e8f0;
+  background: #ffffff;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.perm-select-card:hover {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+}
+
+.perm-select-card.active {
+  border-color: #c20e1a;
+  background: #fffbfb;
+  box-shadow: 0 2px 6px rgba(194, 14, 26, 0.08);
+}
+
+.perm-checkbox-custom {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1.5px solid #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 2px;
+  background: #ffffff;
+  transition: all 0.15s ease;
+}
+
+.perm-checkbox-custom.checked {
+  background: #c20e1a;
+  border-color: #c20e1a;
+  color: #ffffff;
+}
+
+.perm-checkbox-custom svg {
+  width: 12px;
+  height: 12px;
+  stroke: #ffffff;
+}
+
+.perm-card-texts {
+  display: flex;
+  flex-direction: column;
+}
+
+.perm-card-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0b1c30;
+}
+
+.perm-card-desc {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
+.card-locked {
+  background: #f8fafc;
+  border-color: #e2e8f0;
+  cursor: not-allowed;
+  opacity: 0.8;
+}
+
+.card-locked:hover {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+}
+
+.perm-lock-icon {
+  width: 18px;
+  height: 18px;
+  color: #94a3b8;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.perm-lock-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.perm-card-title-locked {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.badge-locked-pill {
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #fee2e2;
+  color: #991b1b;
+  letter-spacing: 0.3px;
+}
+
+.text-muted {
+  color: #64748b !important;
 }
 
 @media (max-width: 1100px) {

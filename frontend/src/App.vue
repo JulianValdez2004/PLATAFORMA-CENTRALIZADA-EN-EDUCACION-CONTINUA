@@ -1,9 +1,10 @@
 <template>
   <router-view />
+  <ModalAyudaSoporte />
 </template>
 
 <script setup>
-// Router View principal de la aplicación SIA
+import ModalAyudaSoporte from './components/common/ModalAyudaSoporte.vue'
 </script>
 
 <style scoped>

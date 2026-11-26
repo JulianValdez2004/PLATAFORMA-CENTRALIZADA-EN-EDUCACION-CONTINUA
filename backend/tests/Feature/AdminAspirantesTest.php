@@ -22,7 +22,7 @@ class AdminAspirantesTest extends TestCase
     use DatabaseTransactions;
     private function crearAdminAutenticado(): Usuario
     {
-        $rolAdmin = Rol::firstOrCreate(['rol_id' => 1], ['nombre' => 'superadmin']);
+        $rolAdmin = Rol::firstOrCreate(['nombre' => 'superadmin']);
 
         $random = Str::random(6);
         $usuario = Usuario::create([
@@ -56,7 +56,7 @@ class AdminAspirantesTest extends TestCase
         string $estadoCuenta = 'activo',
         ?int $carreraId = null
     ): Aspirante {
-        $rolAspirante = Rol::firstOrCreate(['rol_id' => 6], ['nombre' => 'aspirante']);
+        $rolAspirante = Rol::firstOrCreate(['nombre' => 'aspirante']);
         $tipoDoc = TipoDocumentoIdentidad::firstOrCreate(['tipo_documento_id' => 1], ['nombre' => 'Cédula de Ciudadanía (CC)']);
 
         $random = Str::random(6);

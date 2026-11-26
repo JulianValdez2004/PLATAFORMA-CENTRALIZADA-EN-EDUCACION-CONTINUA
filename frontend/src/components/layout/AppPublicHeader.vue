@@ -173,11 +173,12 @@
                   <div class="panel-divider"></div>
 
                   <button
-                    v-if="authStore.isAdmin"
+                    v-if="authStore.isAdmin || authStore.isMonitor"
                     type="button"
                     class="dropdown-action-item"
                     role="menuitem"
                     @click="irA('/admin')"
+                    id="menu-panel-admin"
                   >
                     <svg class="dropdown-item-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <rect width="7" height="9" x="3" y="3" rx="1" />
@@ -185,7 +186,7 @@
                       <rect width="7" height="9" x="14" y="12" rx="1" />
                       <rect width="7" height="5" x="3" y="16" rx="1" />
                     </svg>
-                    <span>Panel administrativo</span>
+                    <span>{{ authStore.isMonitor ? 'Panel operativo' : 'Panel administrativo' }}</span>
                   </button>
 
                   <button
@@ -251,12 +252,14 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
+import { useSoporteStore } from '../../stores/soporte'
 
 const emit = defineEmits(['ayuda'])
 
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
+const soporteStore = useSoporteStore()
 
 // Menús desplegables
 const mostrarMenuUsuario = ref(false)
@@ -319,6 +322,7 @@ async function cerrarSesion() {
 }
 
 function emitirAyuda() {
+  soporteStore.abrirModalAyuda()
   emit('ayuda')
 }
 

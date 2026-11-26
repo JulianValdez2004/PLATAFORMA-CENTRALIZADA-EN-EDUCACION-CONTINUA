@@ -52,7 +52,7 @@ class CuotasYDescuentosInstitucionalesTest extends TestCase
 
     private function crearAdminAutenticado(): Usuario
     {
-        $rolAdmin = Rol::firstOrCreate(['rol_id' => 1], ['nombre' => 'superadmin']);
+        $rolAdmin = Rol::firstOrCreate(['nombre' => 'superadmin']);
         $random = Str::random(6);
 
         $usuario = Usuario::create([
@@ -79,7 +79,7 @@ class CuotasYDescuentosInstitucionalesTest extends TestCase
 
     private function crearAspiranteEstudianteAutenticado(): array
     {
-        $rolAspirante = Rol::firstOrCreate(['rol_id' => 4], ['nombre' => 'aspirante']);
+        $rolAspirante = Rol::firstOrCreate(['nombre' => 'aspirante']);
         $tipoDoc = TipoDocumentoIdentidad::firstOrCreate(['tipo_documento_id' => 1], ['nombre' => 'Cédula de Ciudadanía']);
         $tipoEstudiante = TipoAspirante::firstOrCreate(['tipo_aspirante_id' => 1], ['nombre' => 'Estudiante Activo Univalle']);
 

@@ -121,8 +121,12 @@
               <span class="badge-role">{{ authStore.user?.rol?.nombre || 'Usuario' }}</span>
 
               <div class="session-actions">
-                <button type="button" class="btn-primary-action" @click="router.push('/')">
-                  Ir al Catálogo de Cursos
+                <button
+                  type="button"
+                  class="btn-primary-action"
+                  @click="(authStore.isAdmin || authStore.isMonitor) ? router.push('/admin') : router.push('/')"
+                >
+                  {{ (authStore.isAdmin || authStore.isMonitor) ? 'Ir al Panel de Gestión' : 'Ir al Catálogo de Cursos' }}
                 </button>
                 <button type="button" class="btn-logout-action" @click="authStore.logout()">
                   Cerrar Sesión
@@ -383,8 +387,10 @@ async function ejecutarLogin() {
 
   if (resultado?.success) {
     // Redirigir según el rol del usuario autenticado
-    if (authStore.isAdmin || rolSeleccionado.value === 'administrador') {
-      router.push('/admin')
+    if (authStore.isAdmin || authStore.isMonitor || rolSeleccionado.value === 'administrador' || rolSeleccionado.value === 'monitor') {
+      const perms = authStore.user?.monitor?.permisos || ['resumen']
+      const primera = authStore.isMonitor ? (perms[0] || 'resumen') : 'resumen'
+      router.push(`/admin/${primera}`)
     } else {
       router.push('/')
     }

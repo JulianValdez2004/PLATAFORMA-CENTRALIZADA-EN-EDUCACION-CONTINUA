@@ -89,6 +89,7 @@ class UsuarioSeeder extends Seeder
                     'carrera' => $carrera?->nombre ?? 'Tecnología en Sistemas de Información',
                     'numero_telefono' => '3186660002',
                     'semestre_actual' => 6,
+                    'permisos' => ['resumen', 'programas', 'inscripciones', 'aspirantes', 'docentes'],
                 ]
             );
         }

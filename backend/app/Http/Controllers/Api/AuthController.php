@@ -121,6 +121,74 @@ class AuthController extends Controller
     }
 
     /**
+     * Permite al usuario autenticado actualizar su teléfono y contraseña personal.
+     */
+    public function actualizarPerfil(Request $request): JsonResponse
+    {
+        $usuario = $request->user()->load(['rol', 'aspirante', 'administrador', 'monitor']);
+
+        $request->validate([
+            'telefono' => 'nullable|string|regex:/^[0-9]+$/|max:20',
+            'password_actual' => 'nullable|string|min:8',
+            'password_nuevo' => 'nullable|string|min:8|different:password_actual',
+        ]);
+
+        // Cambio de contraseña si se proporciona
+        if ($request->filled('password_nuevo')) {
+            if (!$request->filled('password_actual')) {
+                return response()->json([
+                    'error' => 'Debe ingresar su contraseña actual para establecer una nueva contraseña.',
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+
+            if (!Hash::check($request->password_actual, $usuario->password_hash)) {
+                return response()->json([
+                    'error' => 'La contraseña actual ingresada es incorrecta.',
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+
+            $usuario->password_hash = Hash::make($request->password_nuevo);
+            $usuario->save();
+        }
+
+        // Actualizar teléfono según perfil
+        if ($request->filled('telefono')) {
+            $telefonoLimpio = trim($request->telefono);
+            if ($usuario->monitor) {
+                $usuario->monitor->numero_telefono = $telefonoLimpio;
+                $usuario->monitor->save();
+            } elseif ($usuario->administrador) {
+                $usuario->administrador->telefono = $telefonoLimpio;
+                $usuario->administrador->save();
+            }
+        }
+
+        $usuario->refresh()->load(['rol', 'aspirante', 'administrador', 'monitor']);
+        $nombresApellidos = $usuario->nombre_usuario;
+        if ($usuario->aspirante) {
+            $nombresApellidos = "{$usuario->aspirante->nombres} {$usuario->aspirante->apellidos}";
+        } elseif ($usuario->administrador) {
+            $nombresApellidos = "{$usuario->administrador->nombres} {$usuario->administrador->apellidos}";
+        } elseif ($usuario->monitor) {
+            $nombresApellidos = "{$usuario->monitor->nombres} {$usuario->monitor->apellidos}";
+        }
+
+        return response()->json([
+            'mensaje' => 'Perfil actualizado exitosamente.',
+            'usuario' => [
+                'usuario_id' => $usuario->usuario_id,
+                'nombre_usuario' => $usuario->nombre_usuario,
+                'nombres_apellidos' => $nombresApellidos,
+                'correo' => $usuario->correo,
+                'rol' => $usuario->rol ? $usuario->rol->nombre : null,
+                'perfil_activo' => $usuario->perfil_activo ?? ($usuario->rol ? $usuario->rol->nombre : null),
+                'administrador' => $usuario->administrador,
+                'monitor' => $usuario->monitor,
+            ],
+        ]);
+    }
+
+    /**
      * Cierra la sesión revocando los tokens del usuario.
      */
     public function logout(Request $request): JsonResponse

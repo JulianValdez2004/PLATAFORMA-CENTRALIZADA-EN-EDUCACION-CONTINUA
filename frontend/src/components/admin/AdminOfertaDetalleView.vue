@@ -93,13 +93,22 @@ async function cargarDetalle(silencioso = false) {
     }
   } catch (err) {
     console.error('Error cargando detalle de oferta:', err)
+    try {
+      const resPub = await apiClient.get(`/ofertas/${id}`)
+      if (resPub.data) {
+        detalle.value = resPub.data
+        return
+      }
+    } catch (errPub) {
+      // Continuar con manejo de error estándar
+    }
     if (props.oferta) {
       detalle.value = {
         data: props.oferta,
         estadisticas: generarEstadisticasFallback(props.oferta),
       }
     } else {
-      errorCarga.value = 'No fue posible conectar con el servidor para obtener los datos del programa.'
+      errorCarga.value = err.response?.data?.message || err.response?.data?.error || 'No fue posible conectar con el servidor para obtener los datos del programa.'
     }
   } finally {
     cargando.value = false

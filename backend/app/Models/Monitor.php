@@ -21,12 +21,14 @@ class Monitor extends Model
         'carrera',
         'numero_telefono',
         'semestre_actual',
+        'permisos',
         'creado_en',
     ];
 
     protected $casts = [
         'es_estudiante' => 'boolean',
         'semestre_actual' => 'integer',
+        'permisos' => 'array',
     ];
 
     public function usuario(): BelongsTo

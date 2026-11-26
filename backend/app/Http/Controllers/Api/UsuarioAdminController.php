@@ -75,6 +75,7 @@ class UsuarioAdminController extends Controller
             $codigoEstudiante = null;
             $carrera = null;
             $semestreActual = null;
+            $permisos = null;
 
             if ($esAdmin && $u->administrador) {
                 $nombres = $u->administrador->nombres;
@@ -89,6 +90,7 @@ class UsuarioAdminController extends Controller
                 $codigoEstudiante = $u->monitor->codigo_estudiante;
                 $carrera = $u->monitor->carrera;
                 $semestreActual = $u->monitor->semestre_actual;
+                $permisos = $u->monitor->permisos ?? ['resumen', 'inscripciones', 'aspirantes'];
             }
 
             return [
@@ -107,6 +109,7 @@ class UsuarioAdminController extends Controller
                 'codigo_estudiante' => $codigoEstudiante,
                 'carrera' => $carrera,
                 'semestre_actual' => $semestreActual,
+                'permisos' => $permisos,
                 'creado_en' => $u->creado_en,
             ];
         });
@@ -157,6 +160,8 @@ class UsuarioAdminController extends Controller
                 'max:30',
             ],
             'semestre_actual' => 'nullable|required_if:es_estudiante,true|integer|min:1|max:10',
+            'permisos' => 'nullable|array',
+            'permisos.*' => 'string|in:resumen,programas,inscripciones,aspirantes,docentes',
         ]);
 
         $tipoRol = strtolower($validated['rol']);
@@ -229,6 +234,8 @@ class UsuarioAdminController extends Controller
                     $nombreCarrera = $carreraObj?->nombre;
                 }
 
+                $permisos = $this->sanitizarPermisosMonitor($validated['permisos'] ?? null);
+
                 $monitor = Monitor::create([
                     'usuario_id' => $usuario->usuario_id,
                     'nombres' => trim($validated['nombres']),
@@ -239,6 +246,7 @@ class UsuarioAdminController extends Controller
                     'carrera' => $esEstudiante ? $nombreCarrera : null,
                     'numero_telefono' => trim($validated['telefono']),
                     'semestre_actual' => $esEstudiante ? (int) ($validated['semestre_actual'] ?? 1) : null,
+                    'permisos' => $permisos,
                     'creado_en' => now(),
                 ]);
 
@@ -256,6 +264,7 @@ class UsuarioAdminController extends Controller
                     'codigo_estudiante' => $monitor->codigo_estudiante,
                     'carrera' => $monitor->carrera,
                     'semestre_actual' => $monitor->semestre_actual,
+                    'permisos' => $monitor->permisos,
                     'creado_en' => $monitor->creado_en,
                 ];
             }
@@ -309,6 +318,8 @@ class UsuarioAdminController extends Controller
             'semestre_actual' => !$esAdmin && $request->boolean('es_estudiante')
                 ? 'required|integer|min:1|max:10'
                 : 'nullable|integer',
+            'permisos' => 'nullable|array',
+            'permisos.*' => 'string|in:resumen,programas,inscripciones,aspirantes,docentes',
         ]);
 
         return DB::transaction(function () use ($usuario, $validated, $esAdmin) {
@@ -335,7 +346,7 @@ class UsuarioAdminController extends Controller
                     $nombreCarrera = $carreraObj?->nombre;
                 }
 
-                $usuario->monitor->update([
+                $datosMonitor = [
                     'nombres' => trim($validated['nombres']),
                     'apellidos' => trim($validated['apellidos']),
                     'es_estudiante' => $esEstudiante,
@@ -344,7 +355,13 @@ class UsuarioAdminController extends Controller
                     'carrera' => $esEstudiante ? $nombreCarrera : null,
                     'numero_telefono' => trim($validated['telefono']),
                     'semestre_actual' => $esEstudiante ? (int) ($validated['semestre_actual'] ?? 1) : null,
-                ]);
+                ];
+
+                if (isset($validated['permisos'])) {
+                    $datosMonitor['permisos'] = $this->sanitizarPermisosMonitor($validated['permisos']);
+                }
+
+                $usuario->monitor->update($datosMonitor);
             }
 
             return response()->json([
@@ -360,6 +377,7 @@ class UsuarioAdminController extends Controller
                     'telefono' => trim($validated['telefono']),
                     'cargo' => $esAdmin ? trim($validated['cargo']) : null,
                     'es_estudiante' => !$esAdmin ? filter_var($validated['es_estudiante'] ?? false, FILTER_VALIDATE_BOOLEAN) : false,
+                    'permisos' => !$esAdmin ? $usuario->monitor->permisos : null,
                 ],
             ]);
         });
@@ -407,5 +425,18 @@ class UsuarioAdminController extends Controller
             'usuario_id' => $usuario->usuario_id,
             'estado_cuenta' => $nuevoEstado,
         ]);
+    }
+
+    /**
+     * Sanitiza y asegura que un monitor solo reciba permisos válidos y no exclusivos de administrador.
+     */
+    private function sanitizarPermisosMonitor(?array $permisos): array
+    {
+        $permitidos = ['resumen', 'programas', 'inscripciones', 'aspirantes', 'docentes'];
+        if (empty($permisos)) {
+            return ['resumen', 'inscripciones', 'aspirantes'];
+        }
+        $filtrados = array_values(array_intersect($permitidos, $permisos));
+        return !empty($filtrados) ? $filtrados : ['resumen', 'inscripciones', 'aspirantes'];
     }
 }

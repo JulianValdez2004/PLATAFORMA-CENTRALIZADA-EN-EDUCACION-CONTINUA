@@ -6,9 +6,11 @@ use App\Models\CategoriaOferta;
 use App\Models\Docente;
 use App\Models\EstadoOferta;
 use App\Models\OfertaAcademica;
+use App\Models\OfertaGasto;
 use App\Models\PeriodoAcademico;
 use App\Models\TipoInscripcion;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
 class OfertaAcademicaSeeder extends Seeder
 {
@@ -73,140 +75,268 @@ class OfertaAcademicaSeeder extends Seeder
             'valor_hora_base' => 55000.00,
         ]);
 
-        $ofertas = [
+        $ofertasConfig = [
             [
-                'categoria_id' => $catCurso->categoria_id,
-                'tipo_inscripcion_id' => $tipoTecnologia->tipo_inscripcion_id,
-                'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
-                'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
-                'nombre' => 'Fundamentos de programación',
-                'descripcion' => 'Aprende las bases de la lógica computacional, estructuras de datos y resolución de problemas con Python.',
-                'modalidad' => 'Virtual',
-                'intensidad_horaria' => 40,
-                'precio_base' => 350000.00,
-                'recaudacion_minima' => 5250000.00, // 15 inscritos * 350.000
-                'fecha_apertura' => '2026-02-01',
-                'fecha_cierre_inscripciones' => '2026-04-30',
-                'fecha_inicio' => '2026-05-10',
-                'fecha_fin' => '2026-06-20',
-                'minimo_inscritos' => 15,
-                'cupo_maximo' => 35,
-                'docente_id' => $docente1->docente_id,
+                'oferta' => [
+                    'categoria_id' => $catCurso->categoria_id,
+                    'tipo_inscripcion_id' => $tipoTecnologia->tipo_inscripcion_id,
+                    'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
+                    'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
+                    'nombre' => 'Fundamentos de programación',
+                    'descripcion' => 'Aprende las bases de la lógica computacional, estructuras de datos y resolución de problemas con Python.',
+                    'modalidad' => 'Virtual',
+                    'intensidad_horaria' => 40,
+                    'precio_base' => 350000.00,
+                    'permite_cuotas' => true,
+                    'max_cuotas' => 2,
+                    'recaudacion_minima' => 5250000.00,
+                    'fecha_apertura' => '2026-02-01',
+                    'fecha_cierre_inscripciones' => '2026-04-30',
+                    'fecha_inicio' => '2026-05-10',
+                    'fecha_fin' => '2026-06-20',
+                    'minimo_inscritos' => 15,
+                    'cupo_maximo' => 35,
+                ],
+                'docentes' => [
+                    [
+                        'docente_id' => $docente1->docente_id,
+                        'area_materia' => 'Módulo 1: Lógica y Algoritmos Básicos en Python',
+                        'horas_asignadas' => 20,
+                        'valor_hora' => 65000.00,
+                        'valor_honorarios' => 1300000.00,
+                    ],
+                    [
+                        'docente_id' => $docente2->docente_id,
+                        'area_materia' => 'Módulo 2: Estructuras de Datos y Programación Orientada a Objetos',
+                        'horas_asignadas' => 20,
+                        'valor_hora' => 70000.00,
+                        'valor_honorarios' => 1400000.00,
+                    ],
+                ],
+                'gastos' => [
+                    ['concepto' => 'Licencias de plataformas educativas y laboratorios en la nube', 'valor' => 350000.00, 'observaciones' => 'Servicios GitHub Classroom y servidores virtuales'],
+                    ['concepto' => 'Soporte audiovisual institucional y conectividad', 'valor' => 180000.00, 'observaciones' => 'Licencias de streaming Zoom Pro'],
+                ],
             ],
             [
-                'categoria_id' => $catCurso->categoria_id,
-                'tipo_inscripcion_id' => $tipoNegocios->tipo_inscripcion_id,
-                'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
-                'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
-                'nombre' => 'Gestión de proyectos',
-                'descripcion' => 'Dirección y gestión de proyectos bajo estándares PMI y marcos de agilidad como Scrum aplicados a la región.',
-                'modalidad' => 'Presencial',
-                'intensidad_horaria' => 32,
-                'precio_base' => 420000.00,
-                'recaudacion_minima' => 5040000.00, // 12 inscritos * 420.000
-                'fecha_apertura' => '2026-02-01',
-                'fecha_cierre_inscripciones' => '2026-04-28',
-                'fecha_inicio' => '2026-05-08',
-                'fecha_fin' => '2026-06-15',
-                'minimo_inscritos' => 12,
-                'cupo_maximo' => 30,
-                'docente_id' => $docente2->docente_id,
+                'oferta' => [
+                    'categoria_id' => $catDiplomado->categoria_id,
+                    'tipo_inscripcion_id' => $tipoNegocios->tipo_inscripcion_id,
+                    'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
+                    'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
+                    'nombre' => 'Gestión de proyectos',
+                    'descripcion' => 'Dirección y gestión de proyectos bajo estándares PMI y marcos de agilidad como Scrum aplicados a la región.',
+                    'modalidad' => 'Presencial',
+                    'intensidad_horaria' => 48,
+                    'precio_base' => 420000.00,
+                    'permite_cuotas' => true,
+                    'max_cuotas' => 3,
+                    'recaudacion_minima' => 5040000.00,
+                    'fecha_apertura' => '2026-02-01',
+                    'fecha_cierre_inscripciones' => '2026-04-28',
+                    'fecha_inicio' => '2026-05-08',
+                    'fecha_fin' => '2026-06-15',
+                    'minimo_inscritos' => 12,
+                    'cupo_maximo' => 30,
+                ],
+                'docentes' => [
+                    [
+                        'docente_id' => $docente2->docente_id,
+                        'area_materia' => 'Módulo 1: Fundamentos PMI y Gestión de Alcance',
+                        'horas_asignadas' => 24,
+                        'valor_hora' => 70000.00,
+                        'valor_honorarios' => 1680000.00,
+                    ],
+                    [
+                        'docente_id' => $docente3->docente_id,
+                        'area_materia' => 'Módulo 2: Metodologías Ágiles (Scrum, Kanban) y Simulación',
+                        'horas_asignadas' => 24,
+                        'valor_hora' => 60000.00,
+                        'valor_honorarios' => 1440000.00,
+                    ],
+                ],
+                'gastos' => [
+                    ['concepto' => 'Material didáctico impreso y carpetas institucionales', 'valor' => 280000.00, 'observaciones' => 'Guías PMBOK 7ma edición adaptadas'],
+                    ['concepto' => 'Refrigerios para sesiones presenciales de fin de semana', 'valor' => 420000.00, 'observaciones' => '8 sesiones presenciales de 4 horas'],
+                ],
             ],
             [
-                'categoria_id' => $catCurso->categoria_id,
-                'tipo_inscripcion_id' => $tipoDiseno->tipo_inscripcion_id,
-                'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
-                'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
-                'nombre' => 'Diseño de experiencias UX',
-                'descripcion' => 'Diseño centrado en el usuario, investigación de audiencias, prototipado interactivo en Figma y pruebas de usabilidad.',
-                'modalidad' => 'Virtual',
-                'intensidad_horaria' => 36,
-                'precio_base' => 380000.00,
-                'recaudacion_minima' => 5700000.00, // 15 inscritos * 380.000
-                'fecha_apertura' => '2026-02-01',
-                'fecha_cierre_inscripciones' => '2026-05-02',
-                'fecha_inicio' => '2026-05-15',
-                'fecha_fin' => '2026-06-25',
-                'minimo_inscritos' => 15,
-                'cupo_maximo' => 40,
-                'docente_id' => $docente3->docente_id,
+                'oferta' => [
+                    'categoria_id' => $catCurso->categoria_id,
+                    'tipo_inscripcion_id' => $tipoDiseno->tipo_inscripcion_id,
+                    'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
+                    'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
+                    'nombre' => 'Diseño de experiencias UX',
+                    'descripcion' => 'Diseño centrado en el usuario, investigación de audiencias, prototipado interactivo en Figma y pruebas de usabilidad.',
+                    'modalidad' => 'Virtual',
+                    'intensidad_horaria' => 36,
+                    'precio_base' => 380000.00,
+                    'permite_cuotas' => true,
+                    'max_cuotas' => 2,
+                    'recaudacion_minima' => 5700000.00,
+                    'fecha_apertura' => '2026-02-01',
+                    'fecha_cierre_inscripciones' => '2026-05-02',
+                    'fecha_inicio' => '2026-05-15',
+                    'fecha_fin' => '2026-06-25',
+                    'minimo_inscritos' => 15,
+                    'cupo_maximo' => 40,
+                ],
+                'docentes' => [
+                    [
+                        'docente_id' => $docente3->docente_id,
+                        'area_materia' => 'Docencia Principal: UX Research y UI Design en Figma',
+                        'horas_asignadas' => 36,
+                        'valor_hora' => 60000.00,
+                        'valor_honorarios' => 2160000.00,
+                    ],
+                ],
+                'gastos' => [
+                    ['concepto' => 'Licencias educativas Figma Organization', 'valor' => 300000.00, 'observaciones' => 'Cuentas para estudiantes durante el curso'],
+                ],
             ],
             [
-                'categoria_id' => $catCurso->categoria_id,
-                'tipo_inscripcion_id' => $tipoNegocios->tipo_inscripcion_id,
-                'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
-                'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
-                'nombre' => 'Marketing digital',
-                'descripcion' => 'Estrategias de posicionamiento digital, SEO/SEM, gestión de campañas en Meta/Google y análisis de métricas ROI.',
-                'modalidad' => 'Presencial',
-                'intensidad_horaria' => 28,
-                'precio_base' => 310000.00,
-                'recaudacion_minima' => 3720000.00, // 12 inscritos * 310.000
-                'fecha_apertura' => '2026-02-01',
-                'fecha_cierre_inscripciones' => '2026-04-25',
-                'fecha_inicio' => '2026-05-05',
-                'fecha_fin' => '2026-06-10',
-                'minimo_inscritos' => 12,
-                'cupo_maximo' => 25,
-                'docente_id' => $docente4->docente_id,
+                'oferta' => [
+                    'categoria_id' => $catCurso->categoria_id,
+                    'tipo_inscripcion_id' => $tipoNegocios->tipo_inscripcion_id,
+                    'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
+                    'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
+                    'nombre' => 'Marketing digital',
+                    'descripcion' => 'Estrategias de posicionamiento digital, SEO/SEM, gestión de campañas en Meta/Google y análisis de métricas ROI.',
+                    'modalidad' => 'Presencial',
+                    'intensidad_horaria' => 28,
+                    'precio_base' => 310000.00,
+                    'permite_cuotas' => false,
+                    'max_cuotas' => 1,
+                    'recaudacion_minima' => 3720000.00,
+                    'fecha_apertura' => '2026-02-01',
+                    'fecha_cierre_inscripciones' => '2026-04-25',
+                    'fecha_inicio' => '2026-05-05',
+                    'fecha_fin' => '2026-06-10',
+                    'minimo_inscritos' => 12,
+                    'cupo_maximo' => 25,
+                ],
+                'docentes' => [
+                    [
+                        'docente_id' => $docente4->docente_id,
+                        'area_materia' => 'Docencia Principal: Estrategia y Pauta Digital',
+                        'horas_asignadas' => 28,
+                        'valor_hora' => 75000.00,
+                        'valor_honorarios' => 2100000.00,
+                    ],
+                ],
+                'gastos' => [
+                    ['concepto' => 'Presupuesto de pauta experimental de estudiantes', 'valor' => 250000.00, 'observaciones' => 'Fondos para pruebas reales en Meta Ads'],
+                    ['concepto' => 'Refrigerios institucionales de cierre', 'valor' => 150000.00, 'observaciones' => 'Sesión final de presentación'],
+                ],
             ],
             [
-                'categoria_id' => $catCurso->categoria_id,
-                'tipo_inscripcion_id' => $tipoTecnologia->tipo_inscripcion_id,
-                'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
-                'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
-                'nombre' => 'Análisis de datos',
-                'descripcion' => 'Transformación de datos, modelado relacional y construcción de tableros de control con SQL y Power BI.',
-                'modalidad' => 'Virtual',
-                'intensidad_horaria' => 48,
-                'precio_base' => 460000.00,
-                'recaudacion_minima' => 6900000.00, // 15 inscritos * 460.000
-                'fecha_apertura' => '2026-02-01',
-                'fecha_cierre_inscripciones' => '2026-05-05',
-                'fecha_inicio' => '2026-05-20',
-                'fecha_fin' => '2026-07-01',
-                'minimo_inscritos' => 15,
-                'cupo_maximo' => 35,
-                'docente_id' => $docente5->docente_id,
+                'oferta' => [
+                    'categoria_id' => $catDiplomado->categoria_id,
+                    'tipo_inscripcion_id' => $tipoTecnologia->tipo_inscripcion_id,
+                    'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
+                    'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
+                    'nombre' => 'Análisis de datos',
+                    'descripcion' => 'Transformación de datos, modelado relacional y construcción de tableros de control con SQL y Power BI.',
+                    'modalidad' => 'Virtual',
+                    'intensidad_horaria' => 48,
+                    'precio_base' => 460000.00,
+                    'permite_cuotas' => true,
+                    'max_cuotas' => 3,
+                    'recaudacion_minima' => 6900000.00,
+                    'fecha_apertura' => '2026-02-01',
+                    'fecha_cierre_inscripciones' => '2026-05-05',
+                    'fecha_inicio' => '2026-05-20',
+                    'fecha_fin' => '2026-07-01',
+                    'minimo_inscritos' => 15,
+                    'cupo_maximo' => 35,
+                ],
+                'docentes' => [
+                    [
+                        'docente_id' => $docente5->docente_id,
+                        'area_materia' => 'Módulo 1: Bases de Datos Relacionales y Consultas SQL Avanzadas',
+                        'horas_asignadas' => 24,
+                        'valor_hora' => 55000.00,
+                        'valor_honorarios' => 1320000.00,
+                    ],
+                    [
+                        'docente_id' => $docente1->docente_id,
+                        'area_materia' => 'Módulo 2: Modelado DAX y Dashboards en Power BI Service',
+                        'horas_asignadas' => 24,
+                        'valor_hora' => 65000.00,
+                        'valor_honorarios' => 1560000.00,
+                    ],
+                ],
+                'gastos' => [
+                    ['concepto' => 'Licenciamiento Microsoft Power BI Pro y bases de datos Azure', 'valor' => 480000.00, 'observaciones' => 'Ambientes de simulación'],
+                ],
             ],
             [
-                'categoria_id' => $catCurso->categoria_id,
-                'tipo_inscripcion_id' => $tipoSalud->tipo_inscripcion_id,
-                'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
-                'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
-                'nombre' => 'Comunicación efectiva',
-                'descripcion' => 'Desarrollo de habilidades de expresión oral, negociación, persuasión, redacción ejecutiva y oratoria moderna.',
-                'modalidad' => 'Presencial',
-                'intensidad_horaria' => 24,
-                'precio_base' => 250000.00,
-                'recaudacion_minima' => 2500000.00, // 10 inscritos * 250.000
-                'fecha_apertura' => '2026-02-01',
-                'fecha_cierre_inscripciones' => '2026-04-20',
-                'fecha_inicio' => '2026-05-02',
-                'fecha_fin' => '2026-05-30',
-                'minimo_inscritos' => 10,
-                'cupo_maximo' => 25,
-                'docente_id' => $docente1->docente_id,
+                'oferta' => [
+                    'categoria_id' => $catTaller->categoria_id,
+                    'tipo_inscripcion_id' => $tipoSalud->tipo_inscripcion_id,
+                    'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
+                    'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
+                    'nombre' => 'Comunicación efectiva',
+                    'descripcion' => 'Desarrollo de habilidades de expresión oral, negociación, persuasión, redacción ejecutiva y oratoria moderna.',
+                    'modalidad' => 'Presencial',
+                    'intensidad_horaria' => 24,
+                    'precio_base' => 250000.00,
+                    'permite_cuotas' => false,
+                    'max_cuotas' => 1,
+                    'recaudacion_minima' => 2500000.00,
+                    'fecha_apertura' => '2026-02-01',
+                    'fecha_cierre_inscripciones' => '2026-04-20',
+                    'fecha_inicio' => '2026-05-02',
+                    'fecha_fin' => '2026-05-30',
+                    'minimo_inscritos' => 10,
+                    'cupo_maximo' => 25,
+                ],
+                'docentes' => [
+                    [
+                        'docente_id' => $docente1->docente_id,
+                        'area_materia' => 'Docencia Principal: Oratoria, Media Training y Negociación',
+                        'horas_asignadas' => 24,
+                        'valor_hora' => 65000.00,
+                        'valor_honorarios' => 1560000.00,
+                    ],
+                ],
+                'gastos' => [
+                    ['concepto' => 'Material de práctica, micrófonos de solapa y grabaciones', 'valor' => 200000.00, 'observaciones' => 'Evaluaciones de desempeño grabadas en video'],
+                ],
             ],
         ];
 
-        foreach ($ofertas as $ofertaData) {
-            $docenteId = $ofertaData['docente_id'] ?? null;
-            unset($ofertaData['docente_id']);
-
+        foreach ($ofertasConfig as $cfg) {
+            $ofertaData = $cfg['oferta'];
             $oferta = OfertaAcademica::updateOrCreate(
                 [
                     'nombre' => $ofertaData['nombre'],
-                    'periodo_academico_id' => $ofertaData['periodo_academico_id']
+                    'periodo_academico_id' => $ofertaData['periodo_academico_id'],
                 ],
                 $ofertaData
             );
 
-            if ($docenteId) {
-                $docente = Docente::find($docenteId);
-                $honorarios = $docente ? ((float) $docente->valor_hora_base * (int) $oferta->intensidad_horaria) : 0;
-                $oferta->docentes()->syncWithoutDetaching([
-                    $docenteId => ['valor_honorarios' => $honorarios],
+            // Sincronizar docentes modulares
+            DB::table('tbl_oferta_docentes')->where('oferta_academica_id', $oferta->oferta_academica_id)->delete();
+            foreach ($cfg['docentes'] as $doc) {
+                DB::table('tbl_oferta_docentes')->insert([
+                    'oferta_academica_id' => $oferta->oferta_academica_id,
+                    'docente_id' => $doc['docente_id'],
+                    'area_materia' => $doc['area_materia'],
+                    'horas_asignadas' => $doc['horas_asignadas'],
+                    'valor_hora' => $doc['valor_hora'],
+                    'valor_honorarios' => $doc['valor_honorarios'],
+                ]);
+            }
+
+            // Sincronizar gastos operativos
+            OfertaGasto::where('oferta_academica_id', $oferta->oferta_academica_id)->delete();
+            foreach ($cfg['gastos'] as $gasto) {
+                OfertaGasto::create([
+                    'oferta_academica_id' => $oferta->oferta_academica_id,
+                    'concepto' => $gasto['concepto'],
+                    'valor' => $gasto['valor'],
+                    'observaciones' => $gasto['observaciones'],
                 ]);
             }
         }
