@@ -41,6 +41,8 @@ return new class extends Migration
             if (!Schema::hasColumn('tbl_tipos_inscripciones', 'activo')) {
                 $table->boolean('activo')->default(true);
             }
+        });
+
         // 3. Sincronizar secuencias serial en PostgreSQL para evitar colisión de claves primarias
         if (config('database.default') === 'pgsql') {
             \Illuminate\Support\Facades\DB::statement("SELECT setval(pg_get_serial_sequence('tbl_periodos_academicos', 'periodo_academico_id'), coalesce(max(periodo_academico_id), 1)) FROM tbl_periodos_academicos;");
@@ -59,6 +61,8 @@ return new class extends Migration
 
         Schema::table('tbl_tipos_inscripciones', function (Blueprint $table) {
             $table->dropColumn(['descripcion', 'icono', 'color', 'activo']);
+        });
+
         // 3. Sincronizar secuencias serial en PostgreSQL para evitar colisión de claves primarias
         if (config('database.default') === 'pgsql') {
             \Illuminate\Support\Facades\DB::statement("SELECT setval(pg_get_serial_sequence('tbl_periodos_academicos', 'periodo_academico_id'), coalesce(max(periodo_academico_id), 1)) FROM tbl_periodos_academicos;");

@@ -2,6 +2,7 @@
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import apiClient from '../../services/api'
+import { descargarReporteExcelOferta } from '../../services/reportes'
 import { suscribirTiempoReal, notificarCambio } from '../../services/realtime'
 import PaginacionInstitucional from '../common/PaginacionInstitucional.vue'
 
@@ -677,6 +678,22 @@ function cerrarModal() {
   erroresCampos.value = {}
 }
 
+const exportandoId = ref(null)
+
+async function exportarExcelOferta(oferta) {
+  if (!oferta?.oferta_academica_id || exportandoId.value) return
+  exportandoId.value = oferta.oferta_academica_id
+  try {
+    await descargarReporteExcelOferta(oferta.oferta_academica_id, oferta.nombre)
+    mostrarToast('Reporte Excel descargado exitosamente.', 'success')
+  } catch (err) {
+    console.error('Error al exportar reporte Excel:', err)
+    mostrarToast('No se pudo generar el reporte Excel del programa.', 'error')
+  } finally {
+    exportandoId.value = null
+  }
+}
+
 // Cierre seguro por doble clic exterior
 function onOverlayDblClick(e) {
   if (e.target.classList.contains('modal-overlay')) {
@@ -1236,6 +1253,22 @@ async function guardarOferta() {
               <!-- Acciones (con click.stop para no activar el detalle del curso al hacer clic en editar) -->
               <td class="text-right" @click.stop>
                 <div class="table-actions">
+                  <button
+                    type="button"
+                    class="action-btn action-btn-excel"
+                    title="Exportar reporte integral en Excel (.xlsx)"
+                    :disabled="exportandoId === oferta.oferta_academica_id"
+                    @click.stop="exportarExcelOferta(oferta)"
+                  >
+                    <span v-if="exportandoId === oferta.oferta_academica_id" class="spinner-micro"></span>
+                    <svg v-else class="icon-svg icon-sm text-excel" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                      <polyline points="14 2 14 8 20 8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                      <line x1="8" y1="13" x2="16" y2="13" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                      <line x1="8" y1="17" x2="16" y2="17" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+
                   <button
                     type="button"
                     class="action-btn"
@@ -3760,5 +3793,43 @@ async function guardarOferta() {
 
 .switch-toggle input:checked + .switch-slider:before {
   transform: translateX(20px);
+}
+
+/* Botón de Exportación Excel en Tabla */
+.action-btn-excel {
+  color: #166534;
+  background-color: #F0FDF4;
+  border-color: #BBF7D0;
+  transition: all 0.2s ease;
+}
+
+.action-btn-excel:hover:not(:disabled) {
+  background-color: #DCFCE7;
+  color: #14532D;
+  border-color: #86EFAC;
+  transform: translateY(-1px);
+}
+
+.action-btn-excel:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.text-excel {
+  stroke: #166534;
+}
+
+.spinner-micro {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(22, 101, 52, 0.25);
+  border-top-color: #166534;
+  border-radius: 50%;
+  animation: spin-ofertas 0.7s linear infinite;
+  display: inline-block;
+}
+
+@keyframes spin-ofertas {
+  to { transform: rotate(360deg); }
 }
 </style>

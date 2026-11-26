@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import apiClient from '../../services/api'
+import { descargarReporteExcelOferta } from '../../services/reportes'
 import { suscribirTiempoReal, notificarCambio } from '../../services/realtime'
 import AdminOfertaModal from './AdminOfertaModal.vue'
 import AdminAspiranteDetalleModal from './AdminAspiranteDetalleModal.vue'
@@ -121,6 +122,23 @@ function accionVolver() {
 
 function accionEditar() {
   modalEditarAbierto.value = true
+}
+
+const exportandoExcel = ref(false)
+
+async function exportarReporte() {
+  const id = courseId.value
+  if (!id || exportandoExcel.value) return
+  exportandoExcel.value = true
+  try {
+    const nombreProg = ofertaData.value?.nombre || 'Programa'
+    await descargarReporteExcelOferta(id, nombreProg)
+  } catch (err) {
+    console.error('Error al exportar reporte Excel:', err)
+    alert('No se pudo generar el reporte Excel. Verifique su conexión e intente nuevamente.')
+  } finally {
+    exportandoExcel.value = false
+  }
 }
 
 async function onOfertaGuardada() {
@@ -497,6 +515,24 @@ const porcentajeCostoCubierto = computed(() => {
       </button>
 
       <div class="topbar-right-actions">
+        <button
+          v-if="ofertaData"
+          type="button"
+          class="btn-exportar-excel"
+          :disabled="exportandoExcel"
+          @click="exportarReporte"
+          title="Descargar reporte integral en Excel (.xlsx) con viabilidad, aspirantes y cuotas"
+        >
+          <span v-if="exportandoExcel" class="spinner-sm"></span>
+          <svg v-else class="icon-svg icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <polyline points="14 2 14 8 20 8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <line x1="8" y1="13" x2="16" y2="13" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <line x1="8" y1="17" x2="16" y2="17" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span>{{ exportandoExcel ? 'Generando Excel...' : 'Exportar Excel (.xlsx)' }}</span>
+        </button>
+
         <button
           v-if="ofertaData"
           type="button"
@@ -1170,9 +1206,27 @@ const porcentajeCostoCubierto = computed(() => {
             Listado nominal de participantes con su ciudad de residencia y tipo de aspirante institucional.
           </p>
         </div>
-        <span class="badge-total-participantes">
-          {{ stats.aspirantes?.length || stats.total_inscritos || 0 }} participantes
-        </span>
+        <div class="participantes-header-actions">
+          <button
+            type="button"
+            class="btn-exportar-excel-alt"
+            :disabled="exportandoExcel"
+            @click="exportarReporte"
+            title="Descargar reporte integral en Excel (.xlsx)"
+          >
+            <span v-if="exportandoExcel" class="spinner-micro"></span>
+            <svg v-else class="icon-svg icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <polyline points="14 2 14 8 20 8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <line x1="8" y1="13" x2="16" y2="13" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <line x1="8" y1="17" x2="16" y2="17" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Descargar Padrón Excel</span>
+          </button>
+          <span class="badge-total-participantes">
+            {{ stats.aspirantes?.length || stats.total_inscritos || 0 }} participantes
+          </span>
+        </div>
       </div>
 
       <div class="table-responsive">
@@ -2222,5 +2276,87 @@ const porcentajeCostoCubierto = computed(() => {
   background: #E0F2FE;
   padding: 2px 8px;
   border-radius: 9999px;
+}
+
+/* Botones de Exportación a Excel */
+.btn-exportar-excel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: #166534;
+  color: #FFFFFF;
+  border: 1px solid #15803D;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+.btn-exportar-excel:hover:not(:disabled) {
+  background: #14532D;
+  border-color: #14532D;
+  box-shadow: 0 4px 6px -1px rgba(22, 101, 52, 0.25);
+  transform: translateY(-1px);
+}
+
+.btn-exportar-excel:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.btn-exportar-excel-alt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: #F0FDF4;
+  color: #166534;
+  border: 1px solid #BBF7D0;
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-exportar-excel-alt:hover:not(:disabled) {
+  background: #DCFCE7;
+  border-color: #86EFAC;
+}
+
+.btn-exportar-excel-alt:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.participantes-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.spinner-sm {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #FFFFFF;
+  border-radius: 50%;
+  animation: spin-excel 0.7s linear infinite;
+}
+
+.spinner-micro {
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(22, 101, 52, 0.3);
+  border-top-color: #166534;
+  border-radius: 50%;
+  animation: spin-excel 0.7s linear infinite;
+}
+
+@keyframes spin-excel {
+  to { transform: rotate(360deg); }
 }
 </style>

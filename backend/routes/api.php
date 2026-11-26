@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\DocenteAdminController;
 use App\Http\Controllers\Api\DocumentoInscripcionController;
 use App\Http\Controllers\Api\InscripcionController;
 use App\Http\Controllers\Api\OfertaAcademicaController;
+use App\Http\Controllers\Api\ReporteExcelOfertaController;
 use App\Http\Controllers\Api\ParametrosAcademicosController;
 use App\Http\Controllers\Api\PlantillaDocumentoController;
 use App\Http\Controllers\Api\RealtimeController;
@@ -146,6 +147,7 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
     // Gestión de Ofertas Académicas
     Route::get('/ofertas', [OfertaAcademicaController::class, 'index']);
     Route::get('/ofertas/{id}', [OfertaAcademicaController::class, 'show']);
+    Route::get('/ofertas/{id}/exportar-excel', [ReporteExcelOfertaController::class, 'exportarOferta']);
     Route::post('/ofertas', [OfertaAcademicaController::class, 'store']);
     Route::post('/ofertas/{id}', [OfertaAcademicaController::class, 'update']);
     Route::put('/ofertas/{id}', [OfertaAcademicaController::class, 'update']);
