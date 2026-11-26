@@ -26,7 +26,7 @@
         </button>
 
         <button
-          v-else
+          v-else-if="tabActiva === 'areas'"
           type="button"
           class="btn-primary-action"
           @click="abrirModalArea()"
@@ -62,42 +62,75 @@
       </div>
     </transition>
 
-    <!-- TARJETAS KPI DE RESUMEN -->
-    <section class="kpi-grid">
-      <div class="kpi-card" :class="{ 'kpi-selected': tabActiva === 'periodos' }" @click="tabActiva = 'periodos'">
-        <div class="kpi-icon-wrap bg-red-soft text-red">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <!-- TARJETAS KPI DE RESUMEN (ESTILO ESTANDARIZADO) -->
+    <div class="metricas-grid">
+      <!-- Card 1: Periodos Académicos -->
+      <div
+        class="metric-card"
+        :class="{ 'metric-selected': tabActiva === 'periodos' }"
+        @click="tabActiva = 'periodos'"
+        role="button"
+        tabindex="0"
+        title="Ver y gestionar Periodos Académicos"
+      >
+        <div class="metric-icon-box icon-red">
+          <svg class="icon-svg" viewBox="0 0 24 24">
             <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
             <line x1="16" y1="2" x2="16" y2="6" />
             <line x1="8" y1="2" x2="8" y2="6" />
             <line x1="3" y1="10" x2="21" y2="10" />
           </svg>
         </div>
-        <div class="kpi-info">
-          <span class="kpi-label">Periodos Académicos</span>
-          <strong class="kpi-value">{{ periodos.length }}</strong>
-          <span class="kpi-subtext text-green">
-            {{ metricasPeriodos.activos }} habilitados para oferta
-          </span>
+        <div class="metric-body">
+          <span class="metric-label">Periodos Académicos</span>
+          <strong class="metric-val">{{ periodos.length }}</strong>
+          <span class="metric-sub">{{ metricasPeriodos.activos }} habilitados para oferta</span>
         </div>
       </div>
 
-      <div class="kpi-card" :class="{ 'kpi-selected': tabActiva === 'areas' }" @click="tabActiva = 'areas'">
-        <div class="kpi-icon-wrap bg-blue-soft text-blue">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
-            <line x1="7" y1="7" x2="7.01" y2="7" />
+      <!-- Card 2: Categorías de Filtrado -->
+      <div
+        class="metric-card"
+        :class="{ 'metric-selected': tabActiva === 'areas' }"
+        @click="tabActiva = 'areas'"
+        role="button"
+        tabindex="0"
+        title="Ver y gestionar Categorías de Filtrado"
+      >
+        <div class="metric-icon-box icon-blue">
+          <svg class="icon-svg" viewBox="0 0 24 24">
+            <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
           </svg>
         </div>
-        <div class="kpi-info">
-          <span class="kpi-label">Categorías y Áreas de Cursos</span>
-          <strong class="kpi-value">{{ areas.length }}</strong>
-          <span class="kpi-subtext text-navy">
-            {{ metricasAreas.visibles }} visibles en catálogo público
-          </span>
+        <div class="metric-body">
+          <span class="metric-label">Categorías de Cursos</span>
+          <strong class="metric-val">{{ areas.length }}</strong>
+          <span class="metric-sub">{{ metricasAreas.visibles }} visibles en catálogo</span>
         </div>
       </div>
-    </section>
+
+      <!-- Card 3: Descuentos Institucionales -->
+      <div
+        class="metric-card"
+        :class="{ 'metric-selected': tabActiva === 'descuentos' }"
+        @click="tabActiva = 'descuentos'"
+        role="button"
+        tabindex="0"
+        title="Configurar Descuentos Institucionales por Rol"
+      >
+        <div class="metric-icon-box icon-emerald">
+          <svg class="icon-svg" viewBox="0 0 24 24">
+            <line x1="12" y1="1" x2="12" y2="23" />
+            <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+          </svg>
+        </div>
+        <div class="metric-body">
+          <span class="metric-label">Descuentos por Rol</span>
+          <strong class="metric-val">{{ descuentos.length }}</strong>
+          <span class="metric-sub">{{ metricasDescuentos.activos }} tarifas activas</span>
+        </div>
+      </div>
+    </div>
 
     <!-- BARRA DE PESTAÑAS (TABS PRINCIPALES) -->
     <div class="tabs-nav-bar" role="tablist">
@@ -300,7 +333,7 @@
     <!-- ============================================================== -->
     <!-- CONTENIDO TAB 2: CATEGORÍAS Y ÁREAS DE CURSOS                   -->
     <!-- ============================================================== -->
-    <div v-else class="tab-panel">
+    <div v-else-if="tabActiva === 'areas'" class="tab-panel">
       <!-- Barra de Filtros y Búsqueda -->
       <div class="panel-toolbar">
         <div class="search-input-wrap">
@@ -453,7 +486,7 @@
     <!-- ============================================================== -->
     <!-- CONTENIDO TAB 3: DESCUENTOS INSTITUCIONALES POR ROL             -->
     <!-- ============================================================== -->
-    <div v-if="tabActiva === 'descuentos'" class="tab-panel">
+    <div v-else-if="tabActiva === 'descuentos'" class="tab-panel">
       <div class="panel-toolbar">
         <div class="descuentos-header-info">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="info-svg">
@@ -463,74 +496,97 @@
           </svg>
           <div>
             <strong>Parámetros de Tarifas y Beneficios Institucionales:</strong>
-            <p>Define los porcentajes de descuento que se liquidan automáticamente a cada aspirante según su rol en la Universidad del Valle. Al inscribirse, el sistema guarda una copia congelada (snapshot) del beneficio para garantizar inmutabilidad histórica.</p>
+            <p>Define los porcentajes de descuento que se liquidan automáticamente a cada aspirante según su rol en la Universidad del Valle. Al inscribirse, el sistema guarda una copia congelada (snapshot inmutable) del beneficio para garantizar exactitud y trazabilidad contable.</p>
           </div>
         </div>
       </div>
 
-      <div class="table-responsive">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>ROL / CONDICIÓN INSTITUCIONAL</th>
-              <th>NOMBRE DEL BENEFICIO</th>
-              <th class="text-center">% DESCUENTO APLICADO</th>
-              <th class="text-center">ESTADO</th>
-              <th class="text-right">ACCIONES</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="d in descuentos" :key="d.descuento_id">
-              <td>
-                <strong class="text-main">{{ d.tipo_aspirante?.nombre || 'General' }}</strong>
-              </td>
-              <td>
-                <input
-                  v-model="d.nombre"
-                  type="text"
-                  class="edit-inline-input"
-                  placeholder="Nombre descriptivo del descuento"
-                />
-              </td>
-              <td class="text-center">
-                <div class="pct-input-wrap">
+      <div class="table-container">
+        <div v-if="cargando" class="loading-state">
+          <div class="spinner"></div>
+          <span>Cargando beneficios institucionales...</span>
+        </div>
+
+        <div v-else-if="descuentos.length === 0" class="empty-state">
+          <p>No se encontraron registros de descuentos institucionales.</p>
+        </div>
+
+        <div v-else class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Rol / Condición Institucional</th>
+                <th>Nombre del Beneficio</th>
+                <th class="text-center th-pct-col">% Descuento Aplicado</th>
+                <th class="text-center th-estado-col">Estado</th>
+                <th class="text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="d in descuentos" :key="d.descuento_id">
+                <td>
+                  <div class="role-cell">
+                    <strong class="role-title">{{ d.tipo_aspirante?.nombre || 'General' }}</strong>
+                    <span class="role-sub">ID Aspirante: {{ d.tipo_aspirante_id }}</span>
+                  </div>
+                </td>
+                <td>
                   <input
-                    v-model.number="d.porcentaje"
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.5"
-                    class="edit-inline-pct"
+                    v-model="d.nombre"
+                    type="text"
+                    class="edit-inline-input"
+                    placeholder="Nombre descriptivo del beneficio"
                   />
-                  <span>%</span>
-                </div>
-              </td>
-              <td class="text-center">
-                <button
-                  type="button"
-                  class="status-toggle-btn"
-                  :class="d.activo ? 'status-active' : 'status-inactive'"
-                  @click="d.activo = !d.activo; guardarDescuento(d)"
-                >
-                  {{ d.activo ? 'ACTIVO' : 'INACTIVO' }}
-                </button>
-              </td>
-              <td class="text-right">
-                <button
-                  type="button"
-                  class="btn-save-inline"
-                  @click="guardarDescuento(d)"
-                  :disabled="d.guardando"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-svg-sm">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  <span>{{ d.guardando ? 'Guardando...' : 'Guardar' }}</span>
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                </td>
+                <td class="text-center td-pct-col">
+                  <div class="pct-input-wrap">
+                    <input
+                      v-model.number="d.porcentaje"
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.5"
+                      class="edit-inline-pct"
+                      placeholder="0"
+                    />
+                    <span class="pct-symbol">%</span>
+                  </div>
+                </td>
+                <td class="text-center td-estado-col">
+                  <span :class="['status-badge', d.activo ? 'status-active' : 'status-inactive']">
+                    {{ d.activo ? 'Activo' : 'Inactivo' }}
+                  </span>
+                </td>
+                <td class="text-right">
+                  <div class="action-buttons-wrap">
+                    <button
+                      type="button"
+                      class="btn-toggle"
+                      :class="{ 'btn-toggle-on': d.activo }"
+                      @click="alternarEstadoDescuento(d)"
+                      :title="d.activo ? 'Inhabilitar beneficio para nuevas inscripciones' : 'Habilitar beneficio para este rol'"
+                    >
+                      <span>{{ d.activo ? 'Desactivar' : 'Activar' }}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="btn-save-inline"
+                      @click="guardarDescuento(d)"
+                      :disabled="d.guardando"
+                      title="Guardar cambios de tarifa"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-svg-sm">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                      <span>{{ d.guardando ? 'Guardando...' : 'Guardar' }}</span>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
@@ -807,6 +863,16 @@ const filtroEstadoArea = ref('todas')
 
 const descuentos = ref([])
 
+const metricasDescuentos = computed(() => {
+  const total = descuentos.value.length
+  const activos = descuentos.value.filter(d => d.activo).length
+  return {
+    total,
+    activos,
+    inactivos: total - activos,
+  }
+})
+
 const coloresPresets = [
   '#C20E1A', // Rojo Univalle
   '#0B1C30', // Azul Marino
@@ -932,6 +998,11 @@ async function guardarDescuento(d) {
   } finally {
     d.guardando = false
   }
+}
+
+async function alternarEstadoDescuento(d) {
+  d.activo = !d.activo
+  await guardarDescuento(d)
 }
 
 // Filtros Reactivos Periodos
@@ -1312,82 +1383,100 @@ onMounted(() => {
   flex-shrink: 0;
 }
 
-/* KPIS */
-.kpi-grid {
+/* 2. KPIS GRID (ESTILO ESTANDARIZADO DE LA APLICACIÓN) */
+.metricas-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
 }
 
-.kpi-card {
+.metric-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 1.1rem 1.25rem;
   display: flex;
   align-items: center;
-  gap: 1.25rem;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  padding: 1.2rem 1.4rem;
+  gap: 1rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
   cursor: pointer;
-  transition: all 0.2s ease;
 }
 
-.kpi-card:hover {
-  border-color: #cbd5e1;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+.metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  border-color: #CBD5E1;
 }
 
-.kpi-card.kpi-selected {
-  border-color: #c20e1a;
-  background: #fffafa;
-  box-shadow: 0 0 0 1px #c20e1a;
+.metric-card.metric-selected {
+  border-color: #C20E1A;
+  box-shadow: 0 0 0 1.5px #C20E1A, 0 4px 12px rgba(194, 14, 26, 0.08);
+  background: #FFFBFB;
 }
 
-.kpi-icon-wrap {
-  width: 50px;
-  height: 50px;
-  border-radius: 12px;
+.metric-icon-box {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 
-.kpi-icon-wrap svg {
-  width: 24px;
-  height: 24px;
+.icon-red {
+  background: #FFF1F2;
+  color: #C20E1A;
+  border: 1px solid #FECDD3;
 }
 
-.bg-red-soft { background: #fee2e2; }
-.text-red { color: #c20e1a; }
-.bg-blue-soft { background: #e0f2fe; }
-.text-blue { color: #0284c7; }
-.text-navy { color: #0b1c30; }
-.text-green { color: #166534; }
+.icon-blue {
+  background: #F0F9FF;
+  color: #0284C7;
+  border: 1px solid #BAE6FD;
+}
 
-.kpi-info {
+.icon-emerald {
+  background: #ECFDF5;
+  color: #059669;
+  border: 1px solid #A7F3D0;
+}
+
+.icon-svg {
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.metric-body {
   display: flex;
   flex-direction: column;
 }
 
-.kpi-label {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: #64748b;
+.metric-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #64748B;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
 }
 
-.kpi-value {
-  font-size: 1.75rem;
+.metric-val {
+  font-size: 1.6rem;
   font-weight: 800;
-  color: #0f172a;
+  color: #0F172A;
   line-height: 1.2;
 }
 
-.kpi-subtext {
+.metric-sub {
   font-size: 0.78rem;
-  font-weight: 600;
-  margin-top: 0.2rem;
+  color: #64748B;
+  margin-top: 2px;
 }
 
 /* PESTAÑAS (TABS) */
@@ -2132,45 +2221,95 @@ onMounted(() => {
   line-height: 1.4;
 }
 
+.role-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.role-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+.role-sub {
+  font-size: 11px;
+  color: #64748B;
+}
+
 .edit-inline-input {
   width: 100%;
+  max-width: 320px;
+  height: 36px;
   padding: 6px 10px;
   border: 1px solid #CBD5E1;
   border-radius: 6px;
-  font-size: 0.85rem;
-  color: #1E293B;
+  font-size: 13px;
+  color: #0F172A;
+  font-family: inherit;
   box-sizing: border-box;
+  background: #FFFFFF;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .edit-inline-input:focus {
-  border-color: #B91C1C;
+  border-color: #C20E1A;
+  box-shadow: 0 0 0 3px rgba(194, 14, 26, 0.12);
   outline: none;
+}
+
+.th-pct-col {
+  min-width: 140px;
+  width: 140px;
+  text-align: center;
+}
+
+.td-pct-col {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.th-estado-col,
+.td-estado-col {
+  min-width: 110px;
+  width: 110px;
+  text-align: center;
 }
 
 .pct-input-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 auto;
 }
 
 .edit-inline-pct {
-  width: 65px;
-  padding: 6px 8px;
+  width: 76px;
+  height: 36px;
+  padding: 4px 8px;
   border: 1px solid #CBD5E1;
   border-radius: 6px;
-  text-align: right;
-  font-size: 0.95rem;
-  font-weight: 800;
+  text-align: center;
+  font-size: 13.5px;
+  font-weight: 700;
   color: #15803D;
+  background: #FFFFFF;
+  font-family: inherit;
+  box-sizing: border-box;
+  transition: all 0.15s ease;
 }
 
 .edit-inline-pct:focus {
   border-color: #15803D;
+  box-shadow: 0 0 0 3px rgba(21, 128, 61, 0.14);
   outline: none;
 }
 
-.pct-input-wrap span {
-  font-weight: 800;
+.pct-symbol {
+  font-size: 13.5px;
+  font-weight: 700;
   color: #15803D;
 }
 
@@ -2178,19 +2317,19 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: #B91C1C;
+  background: #C20E1A;
   color: #FFFFFF;
   border: none;
   padding: 6px 14px;
   border-radius: 6px;
-  font-size: 0.82rem;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all 0.15s ease;
 }
 
 .btn-save-inline:hover:not(:disabled) {
-  background: #991B1B;
+  background: #9B1D1C;
 }
 
 .btn-save-inline:disabled {
