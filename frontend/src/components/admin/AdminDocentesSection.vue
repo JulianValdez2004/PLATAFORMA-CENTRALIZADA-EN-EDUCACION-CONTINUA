@@ -226,6 +226,15 @@ const docentesPaginados = computed(() => {
   return docentes.value.slice(inicio, inicio + porPagina.value)
 })
 
+function filtrarPorCardDocente(estado) {
+  if (estado !== 'todos' && filtroEstado.value === estado) {
+    filtroEstado.value = 'todos'
+  } else {
+    filtroEstado.value = estado
+  }
+  cargarDocentes(false)
+}
+
 function limpiarFiltros() {
   busqueda.value = ''
   filtroEstado.value = 'todos'
@@ -296,7 +305,12 @@ onUnmounted(() => {
     <!-- TARJETAS DE MÉTRICAS GLOBALES (5 KPI CARDS ESTANDARIZADAS) -->
     <div class="metricas-grid">
       <!-- 1. Total Docentes -->
-      <div class="metric-card card-total">
+      <div
+        class="metric-card card-total metric-clickable"
+        :class="{ 'metric-active': filtroEstado === 'todos' }"
+        @click="filtrarPorCardDocente('todos')"
+        title="Mostrar todos los docentes"
+      >
         <div class="metric-icon-box icon-red">
           <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
@@ -313,7 +327,12 @@ onUnmounted(() => {
       </div>
 
       <!-- 2. Docentes Activos -->
-      <div class="metric-card card-activos">
+      <div
+        class="metric-card card-activos metric-clickable"
+        :class="{ 'metric-active': filtroEstado === 'activo' }"
+        @click="filtrarPorCardDocente('activo')"
+        title="Filtrar docentes activos"
+      >
         <div class="metric-icon-box icon-emerald">
           <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
@@ -328,7 +347,12 @@ onUnmounted(() => {
       </div>
 
       <!-- 3. Inhabilitados -->
-      <div class="metric-card card-inhabilitados">
+      <div
+        class="metric-card card-inhabilitados metric-clickable"
+        :class="{ 'metric-active': filtroEstado === 'inhabilitado' }"
+        @click="filtrarPorCardDocente('inhabilitado')"
+        title="Filtrar docentes inhabilitados"
+      >
         <div class="metric-icon-box icon-rose">
           <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10" />
@@ -946,6 +970,16 @@ onUnmounted(() => {
 .metric-card:hover {
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.metric-clickable {
+  cursor: pointer;
+}
+
+.metric-active {
+  border-color: #c20e1a;
+  box-shadow: 0 0 0 2px rgba(194, 14, 26, 0.14);
+  background: #fffafa;
 }
 
 .metric-icon-box {

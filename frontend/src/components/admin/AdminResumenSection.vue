@@ -1,10 +1,12 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useAuthStore } from '../../stores/auth'
 import apiClient from '../../services/api'
 import { suscribirTiempoReal } from '../../services/realtime'
 
 const router = useRouter()
+const authStore = useAuthStore()
 
 // Filtros de Cabecera
 const filtroPeriodo = ref('2026-1')
@@ -251,7 +253,7 @@ onUnmounted(() => {
     <!-- 2. INDICADORES RESUMEN (ESTILO ESTANDARIZADO ASPIRANTES) -->
     <div class="metricas-grid">
       <!-- Card 1: Cursos Activos -->
-      <div class="metric-card">
+      <div v-if="authStore.tienePermiso('programas')" class="metric-card">
         <div class="metric-icon-box icon-red">
           <svg class="icon-svg" viewBox="0 0 24 24">
             <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
@@ -266,7 +268,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Card 2: Aspirantes Inscritos -->
-      <div class="metric-card">
+      <div v-if="authStore.tienePermiso('aspirantes') || authStore.tienePermiso('inscripciones')" class="metric-card">
         <div class="metric-icon-box icon-blue">
           <svg class="icon-svg" viewBox="0 0 24 24">
             <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
@@ -283,7 +285,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Card 3: Recaudo por Periodo -->
-      <div class="metric-card">
+      <div v-if="!authStore.isMonitor" class="metric-card">
         <div class="metric-icon-box icon-emerald">
           <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="12" y1="1" x2="12" y2="23" />
@@ -298,7 +300,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Card 4: Pago a Docentes -->
-      <div class="metric-card">
+      <div v-if="authStore.tienePermiso('docentes')" class="metric-card">
         <div class="metric-icon-box icon-amber">
           <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
@@ -314,7 +316,7 @@ onUnmounted(() => {
     </div>
 
     <!-- 3. TABLA DE OPERACIÓN POR CURSO CON NAVEGACIÓN DIRECTA -->
-    <section class="courses-table-card" aria-label="Operación consolidada por curso">
+    <section v-if="authStore.tienePermiso('programas')" class="courses-table-card" aria-label="Operación consolidada por curso">
       <div class="table-card-header">
         <div class="table-titles">
           <h3 class="table-main-title">Operación por curso</h3>

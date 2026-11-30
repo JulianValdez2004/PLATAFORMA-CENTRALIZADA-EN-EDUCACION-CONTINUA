@@ -180,6 +180,15 @@
                 </button>
               </div>
 
+              <!-- Alerta de Sesión Expirada / Inactividad -->
+              <div v-if="mensajeExpiracion" class="alert-box-error" role="alert">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="alert-icon">
+                  <circle cx="12" cy="12" r="10" />
+                  <polyline points="12 6 12 12 16 14" />
+                </svg>
+                <span>{{ mensajeExpiracion }}</span>
+              </div>
+
               <!-- Alerta de Error -->
               <div v-if="authStore.error || errorLocal" class="alert-box-error" role="alert">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="alert-icon">
@@ -322,18 +331,104 @@
 
     <!-- Footer Institucional Unificado Oficial -->
     <AppPublicFooter />
+
+    <!-- Modal Recuperar Contraseña (Flujo sin SMTP vía Canales Oficiales) -->
+    <div v-if="modalRecuperarVisible" class="recovery-modal-backdrop" @dblclick.self="modalRecuperarVisible = false">
+      <div class="recovery-modal-card" role="dialog" aria-modal="true" aria-labelledby="recovery-modal-title">
+        <header class="recovery-modal-header">
+          <div class="recovery-title-wrap">
+            <span class="recovery-badge">Soporte Institucional</span>
+            <h3 id="recovery-modal-title" class="recovery-modal-title">Recuperación de Contraseña</h3>
+          </div>
+          <button type="button" class="recovery-close-btn" @click="modalRecuperarVisible = false" aria-label="Cerrar">
+            &times;
+          </button>
+        </header>
+
+        <div class="recovery-modal-body">
+          <p class="recovery-intro">
+            Para restablecer tu contraseña de acceso, comunícate a través de nuestros canales oficiales de Educación Continua siguiendo estos pasos:
+          </p>
+
+          <ol class="recovery-steps">
+            <li>
+              <strong>Asunto obligatorio:</strong>
+              <span class="recovery-subject-chip">RECUPERAR MI CONTRASEÑA EDUCACION CONTINUA</span>
+            </li>
+            <li>
+              <strong>Documento de identidad:</strong> Adjunta una copia o foto legible de tu documento de identidad, el cual debe coincidir exactamente con el documento asociado a tu cuenta.
+            </li>
+            <li>
+              <strong>Nueva contraseña:</strong> Indica en el mensaje la nueva contraseña que deseas asignar a tu cuenta (mínimo 8 caracteres).
+            </li>
+            <li>
+              <strong>Confirmación:</strong> Una vez validada tu identidad, el equipo de Coordinación realizará el cambio y te notificará por el mismo canal cuando tu contraseña haya sido actualizada.
+            </li>
+          </ol>
+
+          <div class="recovery-channels-box">
+            <span class="recovery-channels-title">Canales oficiales de atención:</span>
+            <div class="recovery-channel-item">
+              <strong>Correo:</strong> {{ soporteStore.correoContacto || 'educacioncontinua.palmira@correounivalle.edu.co' }}
+            </div>
+            <div v-if="soporteStore.telefonoContacto" class="recovery-channel-item">
+              <strong>Teléfono:</strong> {{ soporteStore.telefonoContacto }}
+            </div>
+            <div v-if="soporteStore.whatsappContacto" class="recovery-channel-item">
+              <strong>WhatsApp:</strong> {{ soporteStore.whatsappContacto }}
+            </div>
+          </div>
+        </div>
+
+        <footer class="recovery-modal-footer">
+          <button type="button" class="recovery-btn-close" @click="modalRecuperarVisible = false">
+            Entendido
+          </button>
+        </footer>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, reactive, computed, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { useSoporteStore } from '../stores/soporte'
 import AppPublicHeader from '../components/layout/AppPublicHeader.vue'
 import AppPublicFooter from '../components/layout/AppPublicFooter.vue'
 
 const router = useRouter()
+const route = useRoute()
 const authStore = useAuthStore()
+const soporteStore = useSoporteStore()
+const modalRecuperarVisible = ref(false)
+
+onMounted(() => {
+  authStore.sincronizarDesdeStorage()
+  if (authStore.isAuthenticated) {
+    const redirectTarget = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
+      ? route.query.redirect
+      : null
+    if (redirectTarget && !authStore.isAdmin && !authStore.isMonitor) {
+      router.replace(redirectTarget)
+    } else if (authStore.isAdmin || authStore.isMonitor) {
+      router.replace('/admin')
+    } else {
+      router.replace('/')
+    }
+  }
+})
+
+const mensajeExpiracion = computed(() => {
+  if (route.query.expired === 'inactivity') {
+    return 'Tu sesión se cerró automáticamente por inactividad para proteger tu cuenta.'
+  }
+  if (route.query.expired === '1') {
+    return 'Tu sesión ha expirado. Por favor, inicia sesión nuevamente.'
+  }
+  return null
+})
 
 const rolSeleccionado = ref('aspirante')
 const mostrarPassword = ref(false)
@@ -386,19 +481,29 @@ async function ejecutarLogin() {
   const resultado = await authStore.login(formulario.login, formulario.password, rolSeleccionado.value)
 
   if (resultado?.success) {
+    const redirectTarget = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
+      ? route.query.redirect
+      : null
+
+    if (redirectTarget && !authStore.isAdmin && !authStore.isMonitor) {
+      router.replace(redirectTarget)
+      return
+    }
+
     // Redirigir según el rol del usuario autenticado
     if (authStore.isAdmin || authStore.isMonitor || rolSeleccionado.value === 'administrador' || rolSeleccionado.value === 'monitor') {
       const perms = authStore.user?.monitor?.permisos || ['resumen']
       const primera = authStore.isMonitor ? (perms[0] || 'resumen') : 'resumen'
-      router.push(`/admin/${primera}`)
+      router.replace(`/admin/${primera}`)
     } else {
-      router.push('/')
+      router.replace('/')
     }
   }
 }
 
 function olvideContrasena() {
-  alert('Para restablecer tu contraseña institucional, comunícate con la coordinación de Educación Continua de la Seccional Palmira: educacioncontinua.palmira@correounivalle.edu.co')
+  soporteStore.cargarConfiguracion?.()
+  modalRecuperarVisible.value = true
 }
 
 function registrarNuevoAspirante() {
@@ -1009,5 +1114,144 @@ function registrarNuevoAspirante() {
   .login-console-column {
     padding: 2.25rem 1.5rem;
   }
+}
+/* Modal Recuperar Contraseña */
+.recovery-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 28, 48, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1200;
+  padding: 16px;
+}
+
+.recovery-modal-card {
+  background: #ffffff;
+  border-radius: 14px;
+  width: 100%;
+  max-width: 540px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+
+.recovery-modal-header {
+  padding: 18px 22px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.recovery-badge {
+  display: inline-block;
+  background: #fff2f4;
+  color: #c20e1a;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  text-transform: uppercase;
+}
+
+.recovery-modal-title {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: #0b1c30;
+}
+
+.recovery-close-btn {
+  background: none;
+  border: none;
+  font-size: 24px;
+  color: #64748b;
+  cursor: pointer;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.recovery-close-btn:hover {
+  background: #f1f5f9;
+  color: #0b1c30;
+}
+
+.recovery-modal-body {
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 13.5px;
+  color: #334155;
+  line-height: 1.5;
+}
+
+.recovery-intro {
+  margin: 0;
+}
+
+.recovery-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.recovery-subject-chip {
+  display: inline-block;
+  margin-top: 4px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #0b1c30;
+  font-family: monospace;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.recovery-channels-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.recovery-channels-title {
+  font-weight: 700;
+  color: #0b1c30;
+  margin-bottom: 2px;
+}
+
+.recovery-modal-footer {
+  padding: 14px 22px;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.recovery-btn-close {
+  background: #c20e1a;
+  color: #ffffff;
+  border: none;
+  padding: 9px 20px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.recovery-btn-close:hover {
+  background: #9b1d1c;
 }
 </style>

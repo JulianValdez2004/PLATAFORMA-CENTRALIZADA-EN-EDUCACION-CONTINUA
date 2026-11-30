@@ -109,12 +109,15 @@
                     </div>
 
                     <div class="notif-popover-list">
+                      <div v-if="listaNotificaciones.length === 0" style="padding:1.25rem 1rem;text-align:center;font-size:0.82rem;color:#64748b;">
+                        No tienes notificaciones recientes.
+                      </div>
                       <div
                         v-for="notif in listaNotificaciones"
                         :key="notif.id"
                         class="notif-popover-item"
                         :class="{ 'item-unread': !notif.leida }"
-                        @click="notif.leida = true"
+                        @click="abrirNotificacionCatalogo(notif)"
                       >
                         <div class="notif-bullet" :class="{ active: !notif.leida }"></div>
                         <div class="notif-text-wrap">
@@ -282,6 +285,14 @@
             @click="categoriaActiva = 'Talleres'"
           >
             Talleres
+          </button>
+          <button
+            type="button"
+            class="cat-tab"
+            :class="{ active: categoriaActiva === 'Preicfes' }"
+            @click="categoriaActiva = 'Preicfes'"
+          >
+            Preicfes
           </button>
         </div>
       </div>
@@ -460,7 +471,7 @@
                 </span>
                 <span class="area-pill">{{ curso.area }}</span>
                 <span v-if="estaInscrito(curso.oferta_academica_id)" class="enrolled-badge-cover">
-                  ✔ Ya Inscrito
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;vertical-align:-2px;margin-right:3px;"><polyline points="20 6 9 17 4 12" /></svg>Ya Inscrito
                 </span>
               </div>
 
@@ -499,7 +510,7 @@
                     @click="irAMisInscripciones"
                     title="Ya estás inscrito en este programa. Haz clic para consultar tu estado."
                   >
-                    ✔ Ya Inscrito
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:14px;height:14px;vertical-align:-2px;margin-right:4px;"><polyline points="20 6 9 17 4 12" /></svg>Ya Inscrito
                   </button>
                   <button
                     v-else
@@ -576,7 +587,9 @@
 
           <!-- Aviso de Ya Inscrito en el Modal -->
           <div v-if="estaInscrito(cursoSeleccionado.oferta_academica_id)" class="already-enrolled-modal-banner">
-            <div class="aemb-icon">✔</div>
+            <div class="aemb-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:18px;height:18px;"><polyline points="20 6 9 17 4 12" /></svg>
+            </div>
             <div class="aemb-content">
               <strong>Ya te encuentras postulado a este programa académico</strong>
               <p>
@@ -739,7 +752,7 @@
             class="btn-primary btn-inscribir-modal btn-modal-already-enrolled"
             @click="irAMisInscripciones"
           >
-            <span>✔ Ya Inscrito · Consultar Estado</span>
+            <span>Ya Inscrito · Consultar Estado</span>
             <svg class="btn-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="5" y1="12" x2="19" y2="12" />
               <polyline points="12 5 19 12 12 19" />
@@ -849,9 +862,9 @@
         <div class="footer-col">
           <h4>Seccional Palmira</h4>
           <address>
-            Carrera 31 # 44-53<br />
-            Palmira, Valle del Cauca, Colombia<br />
-            PBX: +57 (602) 271 8000
+            {{ soporteStore.infoSoporte.direccion }}<br />
+            PBX: {{ soporteStore.infoSoporte.telefono_pbx }}<br />
+            {{ soporteStore.infoSoporte.correo_soporte }}
           </address>
         </div>
 
@@ -883,6 +896,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useOfertasStore } from '../stores/ofertas'
 import { useSoporteStore } from '../stores/soporte'
+import { useNotificacionesStore } from '../stores/notificaciones'
 import apiClient from '../services/api'
 import PaginacionInstitucional from '../components/common/PaginacionInstitucional.vue'
 
@@ -890,6 +904,7 @@ const router = useRouter()
 const authStore = useAuthStore()
 const ofertasStore = useOfertasStore()
 const soporteStore = useSoporteStore()
+const notificacionesStore = useNotificacionesStore()
 
 const misInscripcionesMap = ref(new Map())
 
@@ -939,26 +954,9 @@ const mostrarModalConfiguracion = ref(false)
 const menuRef = ref(null)
 const notifRef = ref(null)
 
-const listaNotificaciones = ref([
-  {
-    id: 1,
-    titulo: 'Periodo 2026-1 Habilitado',
-    mensaje: 'Las inscripciones a los cursos y diplomados de Educación Continua están abiertas.',
-    tiempo: 'Hace 10 min',
-    leida: false,
-  },
-  {
-    id: 2,
-    titulo: 'Cuenta de Aspirante Verificada',
-    mensaje: 'Tu cuenta institucional está lista para formalizar inscripciones académicas.',
-    tiempo: 'Hace 1 hora',
-    leida: false,
-  },
-])
+const listaNotificaciones = computed(() => notificacionesStore.notificaciones)
 
-const notificacionesNoLeidas = computed(() => {
-  return listaNotificaciones.value.filter((n) => !n.leida).length
-})
+const notificacionesNoLeidas = computed(() => notificacionesStore.noLeidas)
 
 const inicialesUsuario = computed(() => {
   const nombre = authStore.user?.nombres_apellidos || authStore.user?.nombre_usuario || 'Aspirante'
@@ -999,13 +997,20 @@ function toggleNotificaciones() {
   mostrarNotificaciones.value = !mostrarNotificaciones.value
   if (mostrarNotificaciones.value) {
     mostrarMenuUsuario.value = false
+    notificacionesStore.cargarNotificaciones()
   }
 }
 
 function marcarTodasLeidas() {
-  listaNotificaciones.value.forEach((n) => {
-    n.leida = true
-  })
+  notificacionesStore.marcarTodasLeidas()
+}
+
+function abrirNotificacionCatalogo(notif) {
+  notificacionesStore.marcarLeida(notif)
+  mostrarNotificaciones.value = false
+  if (notif?.ruta_destino) {
+    router.push(notif.ruta_destino)
+  }
 }
 
 function abrirInscripcionesModal() {
@@ -1015,7 +1020,7 @@ function abrirInscripcionesModal() {
 
 function abrirConfiguracionModal() {
   mostrarMenuUsuario.value = false
-  mostrarModalConfiguracion.value = true
+  authStore.abrirConfigAspirante()
 }
 
 async function cerrarSesionSegura() {
@@ -1049,6 +1054,8 @@ onMounted(async () => {
   await Promise.all([
     ofertasStore.cargarOfertas(),
     cargarMisInscripciones(),
+    !soporteStore.infoSoporte.actualizado_en ? soporteStore.cargarConfiguracionSoporte() : Promise.resolve(),
+    authStore.isAuthenticated ? notificacionesStore.cargarNotificaciones() : Promise.resolve(),
   ])
   document.addEventListener('click', handleClickOutside)
   window.addEventListener('pageshow', handlePageShow)
@@ -1145,6 +1152,7 @@ function abrirRegistroModal() {
 
 function iniciarInscripcion(curso) {
   cerrarModal()
+  authStore.sincronizarDesdeStorage()
   if (estaInscrito(curso.oferta_academica_id)) {
     router.push('/mis-inscripciones')
     return
@@ -1838,15 +1846,22 @@ function iniciarInscripcion(curso) {
 .sub-header-bar {
   background: #ffffff;
   border-bottom: 1px solid #f1f5f9;
-  padding: 0.75rem 2rem;
+  padding: 0.75rem 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .sub-header-content {
   max-width: 1440px;
+  width: 100%;
   margin: 0 auto;
+  padding: 0 2rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  box-sizing: border-box;
 }
 
 .sub-header-quote {
@@ -1857,7 +1872,10 @@ function iniciarInscripcion(curso) {
 
 .category-tabs {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
+  max-width: 100%;
 }
 
 .cat-tab {
@@ -1865,6 +1883,10 @@ function iniciarInscripcion(curso) {
   font-size: 0.88rem;
   font-weight: 600;
   color: #72696d;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
   border-radius: 9999px;
   transition: all 0.2s ease;
 }
@@ -1888,6 +1910,7 @@ function iniciarInscripcion(curso) {
   width: 100%;
   margin: 0 auto;
   padding: 2.5rem 2rem 4rem;
+  box-sizing: border-box;
   display: flex;
   gap: 2.5rem;
   flex: 1;

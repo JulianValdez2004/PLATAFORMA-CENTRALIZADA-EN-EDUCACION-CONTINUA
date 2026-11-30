@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\ConfiguracionSoporteController;
 use App\Http\Controllers\Api\DocenteAdminController;
 use App\Http\Controllers\Api\DocumentoInscripcionController;
 use App\Http\Controllers\Api\InscripcionController;
+use App\Http\Controllers\Api\NotificacionController;
 use App\Http\Controllers\Api\OfertaAcademicaController;
 use App\Http\Controllers\Api\ReporteExcelOfertaController;
 use App\Http\Controllers\Api\ParametrosAcademicosController;
@@ -105,8 +106,12 @@ Route::post('/documentos-inscripcion', [DocumentoInscripcionController::class, '
 Route::get('/documentos-inscripcion/{id}', [DocumentoInscripcionController::class, 'show']);
 Route::get('/inscripciones/{inscripcionId}/documentos', [DocumentoInscripcionController::class, 'index']);
 
-// Inscripciones de Aspirantes
+// Inscripciones de Aspirantes y Notificaciones del Sistema
 Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/notificaciones', [NotificacionController::class, 'index']);
+    Route::patch('/notificaciones/{id}/leer', [NotificacionController::class, 'marcarLeida']);
+    Route::post('/notificaciones/leer-todas', [NotificacionController::class, 'marcarTodasLeidas']);
+
     Route::post('/inscripciones', [InscripcionController::class, 'store']);
     Route::get('/mis-inscripciones', [InscripcionController::class, 'misInscripciones']);
     Route::post('/mis-inscripciones/{id}/corregir-documentos', [InscripcionController::class, 'corregirDocumentos']);
@@ -123,6 +128,8 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
     Route::get('/inscripciones/{id}', [InscripcionController::class, 'show']);
     Route::patch('/inscripciones/{id}/cambiar-estado', [InscripcionController::class, 'cambiarEstado']);
     Route::post('/inscripciones/{id}/cuotas/{cuotaId}/confirmar-pago', [InscripcionController::class, 'confirmarPagoCuota']);
+    Route::get('/devoluciones', [InscripcionController::class, 'listarDevoluciones']);
+    Route::post('/devoluciones/{id}/completar', [InscripcionController::class, 'completarDevolucion']);
 
     // Gestión de Plantillas Documentales de Inscripción
     Route::get('/plantillas-documentos', [PlantillaDocumentoController::class, 'index']);
@@ -147,6 +154,7 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
     // Gestión de Aspirantes
     Route::get('/aspirantes', [AspiranteAdminController::class, 'index']);
     Route::get('/aspirantes/{id}', [AspiranteAdminController::class, 'show']);
+    Route::put('/aspirantes/{id}', [AspiranteAdminController::class, 'update']);
     Route::patch('/aspirantes/{id}/toggle-estado', [AspiranteAdminController::class, 'toggleEstado']);
 
     // Gestión de Ofertas Académicas

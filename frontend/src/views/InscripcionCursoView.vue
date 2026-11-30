@@ -2,6 +2,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { useSoporteStore } from '../stores/soporte'
 import apiClient from '../services/api'
 import AppPublicHeader from '../components/layout/AppPublicHeader.vue'
 import AppPublicFooter from '../components/layout/AppPublicFooter.vue'
@@ -9,6 +10,19 @@ import AppPublicFooter from '../components/layout/AppPublicFooter.vue'
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const soporteStore = useSoporteStore()
+
+const documentoUsuario = computed(() => {
+  const u = authStore.user || {}
+  const doc =
+    u.aspirante?.numero_documento ||
+    u.monitor?.numero_documento ||
+    u.administrador?.numero_documento ||
+    u.numero_documento
+  const tipo = u.aspirante?.tipo_documento?.codigo || u.aspirante?.tipo_documento?.nombre || ''
+  if (!doc) return 'No registrado'
+  return tipo ? `${tipo} ${doc}` : doc
+})
 
 const ofertaId = route.params.ofertaId
 const oferta = ref(null)
@@ -152,7 +166,15 @@ async function cargarDatos() {
   try {
     // 1. Cargar detalle de la oferta
     const resOferta = await apiClient.get(`/ofertas/${ofertaId}`)
-    oferta.value = resOferta.data.oferta || resOferta.data
+    oferta.value = resOferta.data?.data || resOferta.data?.oferta || resOferta.data
+
+    // Cargar información de contacto y soporte dinámica + refrescar usuario
+    if (!soporteStore.infoSoporte.actualizado_en) {
+      soporteStore.cargarConfiguracionSoporte()
+    }
+    if (authStore.isAuthenticated) {
+      authStore.refrescarUsuario()
+    }
 
     // 2. Cargar catálogos y plantillas de documentos activas
     try {
@@ -404,13 +426,13 @@ onMounted(() => {
               <span class="box-tag">Aspirante Postulado</span>
               <strong class="aspirante-name">{{ authStore.user?.nombres_apellidos || 'Aspirante Registrado' }}</strong>
               <span class="aspirante-detail">{{ authStore.user?.correo || 'Usuario autenticado' }}</span>
-              <span class="aspirante-detail">Doc: {{ authStore.user?.numero_documento || 'Registrado' }}</span>
+              <span class="aspirante-detail">Doc: {{ documentoUsuario }}</span>
             </div>
 
             <!-- Ayuda -->
             <div class="support-hint-box">
               <strong>¿Tienes dudas con el proceso?</strong>
-              <p>Comunícate con la Coordinación de Educación Continua al correo: <code>educacioncontinua.palmira@correounivalle.edu.co</code></p>
+              <p>Comunícate con la Coordinación de Educación Continua al correo: <code>{{ soporteStore.infoSoporte.correo_soporte }}</code></p>
             </div>
           </div>
         </aside>
@@ -717,8 +739,8 @@ onMounted(() => {
                       <span class="file-size">{{ formatearTamanio(archivos.documento_identidad.size) }}</span>
                     </div>
                   </div>
-                  <button type="button" class="btn-remove-file" @click="eliminarArchivo('documento_identidad')" title="Quitar archivo">
-                    &times;
+                  <button type="button" class="btn-remove-file" @click="eliminarArchivo('documento_identidad')" title="Quitar archivo" aria-label="Quitar archivo">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                   </button>
                 </div>
 
@@ -765,8 +787,8 @@ onMounted(() => {
                       <span class="file-size">{{ formatearTamanio(archivos.ficha_inscripcion.size) }}</span>
                     </div>
                   </div>
-                  <button type="button" class="btn-remove-file" @click="eliminarArchivo('ficha_inscripcion')" title="Quitar archivo">
-                    &times;
+                  <button type="button" class="btn-remove-file" @click="eliminarArchivo('ficha_inscripcion')" title="Quitar archivo" aria-label="Quitar archivo">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                   </button>
                 </div>
 
@@ -818,8 +840,8 @@ onMounted(() => {
                       <span class="file-size">{{ formatearTamanio(archivos.comprobante_pago.size) }}</span>
                     </div>
                   </div>
-                  <button type="button" class="btn-remove-file" @click="eliminarArchivo('comprobante_pago')" title="Quitar archivo">
-                    &times;
+                  <button type="button" class="btn-remove-file" @click="eliminarArchivo('comprobante_pago')" title="Quitar archivo" aria-label="Quitar archivo">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                   </button>
                 </div>
 
@@ -870,8 +892,8 @@ onMounted(() => {
                       <span class="file-size">{{ formatearTamanio(archivos.consentimiento_informado.size) }}</span>
                     </div>
                   </div>
-                  <button type="button" class="btn-remove-file" @click="eliminarArchivo('consentimiento_informado')" title="Quitar archivo">
-                    &times;
+                  <button type="button" class="btn-remove-file" @click="eliminarArchivo('consentimiento_informado')" title="Quitar archivo" aria-label="Quitar archivo">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                   </button>
                 </div>
 
@@ -1678,15 +1700,23 @@ input:checked + .slider:before {
   background: #fee2e2;
   color: #ef4444;
   border: none;
-  font-size: 1.25rem;
   width: 28px;
   height: 28px;
+  padding: 0;
+  line-height: 1;
+  flex-shrink: 0;
   border-radius: 50%;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   transition: all 0.2s ease;
+}
+
+.btn-remove-file svg {
+  width: 14px;
+  height: 14px;
+  display: block;
 }
 
 .btn-remove-file:hover {

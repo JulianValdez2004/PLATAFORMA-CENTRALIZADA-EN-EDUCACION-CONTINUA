@@ -22,6 +22,8 @@ class Aspirante extends Model
         'apellidos',
         'fecha_nacimiento',
         'ciudad',
+        'telefono',
+        'direccion',
         'genero'
     ];
 

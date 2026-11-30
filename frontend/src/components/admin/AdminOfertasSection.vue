@@ -18,6 +18,21 @@ const filtroCategoria = ref('Todas')
 const filtroTipoInscripcion = ref('Todas')
 const filtroModalidad = ref('Todas')
 const filtroEstado = ref('Todas')
+const filtroKpiEspecial = ref('') // '' | 'vigentes' | 'cupo_completado' | 'cupo_pendiente' | 'por_vencer'
+
+function toggleFiltroKpi(kpiKey) {
+  if (filtroKpiEspecial.value === kpiKey) {
+    filtroKpiEspecial.value = ''
+    if (kpiKey === 'vigentes') filtroEstado.value = 'Todas'
+    return
+  }
+  filtroKpiEspecial.value = kpiKey
+  if (kpiKey === 'vigentes') {
+    filtroEstado.value = '1'
+  } else if (filtroEstado.value === '1') {
+    filtroEstado.value = 'Todas'
+  }
+}
 
 // Navegación directa por ruta hacia el detalle del curso
 function verDetalleCurso(oferta) {
@@ -200,7 +215,23 @@ const ofertasFiltradas = computed(() => {
       String(o.estado_oferta_id) === String(filtroEstado.value) ||
       o.estado === filtroEstado.value
 
-    return matchBusqueda && matchCategoria && matchTipoInscripcion && matchModalidad && matchEstado
+    let matchKpi = true
+    if (filtroKpiEspecial.value === 'vigentes') {
+      matchKpi = o.estado_oferta_id === 1 || o.estado === 'Inscripción Abierta'
+    } else if (filtroKpiEspecial.value === 'cupo_completado') {
+      const confirmados = Number(o.inscritos_confirmados || 0)
+      const minimo = Number(o.minimo_inscritos || 0)
+      matchKpi = minimo > 0 && confirmados >= minimo
+    } else if (filtroKpiEspecial.value === 'cupo_pendiente') {
+      const confirmados = Number(o.inscritos_confirmados || 0)
+      const minimo = Number(o.minimo_inscritos || 0)
+      matchKpi = confirmados < minimo
+    } else if (filtroKpiEspecial.value === 'por_vencer') {
+      const dias = diasParaCierre(o.fecha_cierre_inscripciones)
+      matchKpi = dias >= 0 && dias <= 5 && (o.estado_oferta_id === 1 || o.estado === 'Inscripción Abierta')
+    }
+
+    return matchBusqueda && matchCategoria && matchTipoInscripcion && matchModalidad && matchEstado && matchKpi
   })
 })
 
@@ -208,7 +239,7 @@ const ofertasFiltradas = computed(() => {
 const paginaActual = ref(1)
 const porPagina = ref(8)
 
-watch([busqueda, filtroCategoria, filtroTipoInscripcion, filtroModalidad, filtroEstado], () => {
+watch([busqueda, filtroCategoria, filtroTipoInscripcion, filtroModalidad, filtroEstado, filtroKpiEspecial], () => {
   paginaActual.value = 1
 })
 
@@ -966,7 +997,12 @@ async function guardarOferta() {
     <!-- TARJETAS DE ESTADÍSTICAS GENERALES (KPIS ESTILO ASPIRANTES) -->
     <div class="metricas-grid">
       <!-- 1. Ofertas Vigentes -->
-      <div class="metric-card">
+      <div
+        class="metric-card metric-clickable"
+        :class="{ 'metric-active': filtroKpiEspecial === 'vigentes' }"
+        @click="toggleFiltroKpi('vigentes')"
+        title="Filtrar ofertas vigentes"
+      >
         <div class="metric-icon-box icon-blue">
           <svg class="icon-svg" viewBox="0 0 24 24">
             <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
@@ -982,7 +1018,12 @@ async function guardarOferta() {
       </div>
 
       <!-- 2. Cupo Mínimo Completado -->
-      <div class="metric-card">
+      <div
+        class="metric-card metric-clickable"
+        :class="{ 'metric-active': filtroKpiEspecial === 'cupo_completado' }"
+        @click="toggleFiltroKpi('cupo_completado')"
+        title="Filtrar ofertas con cupo mínimo completado"
+      >
         <div class="metric-icon-box icon-emerald">
           <svg class="icon-svg" viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="10" />
@@ -997,7 +1038,12 @@ async function guardarOferta() {
       </div>
 
       <!-- 3. Cupo Mínimo Pendiente -->
-      <div class="metric-card">
+      <div
+        class="metric-card metric-clickable"
+        :class="{ 'metric-active': filtroKpiEspecial === 'cupo_pendiente' }"
+        @click="toggleFiltroKpi('cupo_pendiente')"
+        title="Filtrar ofertas con cupo mínimo pendiente"
+      >
         <div class="metric-icon-box icon-amber">
           <svg class="icon-svg" viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="10" />
@@ -1013,7 +1059,12 @@ async function guardarOferta() {
       </div>
 
       <!-- 4. Por Vencer Inscripciones (<= 5 días) -->
-      <div class="metric-card">
+      <div
+        class="metric-card metric-clickable"
+        :class="{ 'metric-active': filtroKpiEspecial === 'por_vencer' }"
+        @click="toggleFiltroKpi('por_vencer')"
+        title="Filtrar ofertas por vencer en 5 días o menos"
+      >
         <div class="metric-icon-box icon-rose">
           <svg class="icon-svg" viewBox="0 0 24 24">
             <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
@@ -2185,6 +2236,16 @@ async function guardarOferta() {
 .metric-card:hover {
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.metric-clickable {
+  cursor: pointer;
+}
+
+.metric-active {
+  border-color: #c20e1a;
+  box-shadow: 0 0 0 2px rgba(194, 14, 26, 0.14);
+  background: #fffafa;
 }
 
 .metric-icon-box {

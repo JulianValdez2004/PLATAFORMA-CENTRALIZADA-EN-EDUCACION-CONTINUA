@@ -17,12 +17,19 @@ class Inscripcion extends Model
         'aspirante_id',
         'oferta_academica_id',
         'estado_inscripcion',
+        'monto_devolucion',
+        'estado_devolucion',
+        'devolucion_observacion',
+        'devolucion_completada_en',
+        'devolucion_completada_por',
         'fecha_inscripcion',
         'aceptado_por',
         'aceptado_en'
     ];
 
     protected $casts = [
+        'monto_devolucion' => 'decimal:2',
+        'devolucion_completada_en' => 'datetime',
         'fecha_inscripcion' => 'datetime',
         'aceptado_en' => 'datetime',
     ];
@@ -45,6 +52,11 @@ class Inscripcion extends Model
     public function aceptadoPorUsuario(): BelongsTo
     {
         return $this->belongsTo(Usuario::class, 'aceptado_por', 'usuario_id');
+    }
+
+    public function devolucionCompletadaPor(): BelongsTo
+    {
+        return $this->belongsTo(Usuario::class, 'devolucion_completada_por', 'usuario_id');
     }
 
     public function documentos(): HasMany

@@ -185,6 +185,8 @@ class CuotasYDescuentosInstitucionalesTest extends TestCase
     public function test_inscripcion_con_descuento_institucional_crea_snapshot_y_plan_de_cuotas(): void
     {
         $aspiranteData = $this->crearAspiranteEstudianteAutenticado();
+        Descuento::where('tipo_aspirante_id', $aspiranteData['aspirante']->tipo_aspirante_id)
+            ->update(['porcentaje' => 20.00, 'activo' => true]);
 
         $periodo = PeriodoAcademico::firstOrCreate(['anio' => 2026, 'periodo' => 1], ['activo' => true]);
         $tipoIns = TipoInscripcion::firstOrCreate(['nombre' => 'Tecnología']);

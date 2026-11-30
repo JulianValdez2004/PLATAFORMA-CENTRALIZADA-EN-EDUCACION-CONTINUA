@@ -8,6 +8,7 @@ use App\Models\OfertaAcademica;
 use App\Models\OfertaGasto;
 use App\Models\PeriodoAcademico;
 use App\Services\GoogleDriveService;
+use App\Services\NotificacionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -103,8 +104,11 @@ class OfertaAcademicaController extends Controller
             return response()->json(['error' => 'Oferta académica no encontrada'], 404);
         }
 
-        // Métricas de Inscritos
-        $totalInscritos = $oferta->inscripciones->count();
+        // Métricas de Inscritos (excluyendo inscripciones rechazadas/canceladas)
+        $inscripcionesActivas = $oferta->inscripciones->reject(
+            fn($ins) => in_array($ins->estado_inscripcion, ['rechazada', 'cancelada'])
+        );
+        $totalInscritos = $inscripcionesActivas->count();
         $cupoMaximo = (int) $oferta->cupo_maximo;
         $minimoInscritos = (int) $oferta->minimo_inscritos;
 
@@ -116,7 +120,7 @@ class OfertaAcademicaController extends Controller
         $totalDescuentosOtorgados = 0.0;
         $totalRecaudadoNeto = 0.0;
 
-        foreach ($oferta->inscripciones as $inscripcion) {
+        foreach ($inscripcionesActivas as $inscripcion) {
             $liq = $inscripcion->liquidacion;
             if ($liq) {
                 $totalRecaudadoBruto += (float) $liq->valor_base;
@@ -134,7 +138,7 @@ class OfertaAcademicaController extends Controller
         $distribucionCiudades = [];
         $totalCiudadesRegistradas = 0;
 
-        foreach ($oferta->inscripciones as $inscripcion) {
+        foreach ($inscripcionesActivas as $inscripcion) {
             $ciudad = $inscripcion->aspirante?->ciudad_residencia ?: 'No especificada';
             if (!isset($distribucionCiudades[$ciudad])) {
                 $distribucionCiudades[$ciudad] = 0;
@@ -158,7 +162,7 @@ class OfertaAcademicaController extends Controller
         $distribucionTipos = [];
         $totalAspirantesRegistrados = 0;
 
-        foreach ($oferta->inscripciones as $inscripcion) {
+        foreach ($inscripcionesActivas as $inscripcion) {
             $tipoNombre = $inscripcion->aspirante?->tipoAspirante?->nombre ?: 'Sin clasificar';
             if (!isset($distribucionTipos[$tipoNombre])) {
                 $distribucionTipos[$tipoNombre] = 0;
@@ -190,8 +194,11 @@ class OfertaAcademicaController extends Controller
                 $aspirantesListado[] = [
                     'inscripcion_id' => $ins->inscripcion_id,
                     'fecha_inscripcion' => $ins->fecha_inscripcion,
-                    'estado' => $ins->estado,
+                    'estado' => $ins->estado_inscripcion,
+                    'estado_inscripcion' => $ins->estado_inscripcion,
                     'aspirante_id' => $asp->aspirante_id,
+                    'nombres' => $asp->nombres,
+                    'apellidos' => $asp->apellidos,
                     'nombres_apellidos' => trim($asp->nombres . ' ' . $asp->apellidos),
                     'tipo_documento' => $asp->tipoDocumento?->codigo ?: 'CC',
                     'numero_documento' => $asp->numero_documento,
@@ -605,6 +612,18 @@ class OfertaAcademicaController extends Controller
 
         $oferta->load(['categoria', 'tipoInscripcion', 'periodoAcademico', 'estadoOferta', 'docentes', 'gastos']);
 
+        try {
+            app(NotificacionService::class)->notificarStaff(
+                'programas',
+                'programa_creado',
+                'Nuevo programa académico creado',
+                "Se ha creado el programa \"{$oferta->nombre}\" ({$oferta->modalidad}).",
+                "/admin/programas/{$oferta->oferta_academica_id}"
+            );
+        } catch (\Throwable $e) {
+            Log::warning('Error notificando creación de oferta: ' . $e->getMessage());
+        }
+
         return response()->json([
             'status' => 'success',
             'message' => 'Oferta académica creada exitosamente.',
@@ -762,6 +781,22 @@ class OfertaAcademicaController extends Controller
         $this->procesarImagenOferta($request, $oferta);
 
         $oferta->load(['categoria', 'tipoInscripcion', 'periodoAcademico', 'estadoOferta', 'docentes', 'gastos']);
+
+        try {
+            $estadoNuevo = strtolower((string) ($oferta->estadoOferta?->nombre ?? ''));
+            if (str_contains($estadoNuevo, 'cancel')) {
+                app(NotificacionService::class)->notificarStaff(
+                    'programas',
+                    'programa_cancelado',
+                    'Programa académico cancelado',
+                    "El programa \"{$oferta->nombre}\" ha sido cancelado.",
+                    "/admin/programas/{$oferta->oferta_academica_id}",
+                    "oferta_cancelada_{$oferta->oferta_academica_id}"
+                );
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Error notificando actualización de oferta: ' . $e->getMessage());
+        }
 
         return response()->json([
             'status' => 'success',

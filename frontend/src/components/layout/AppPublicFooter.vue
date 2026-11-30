@@ -17,9 +17,9 @@
       <div class="footer-col">
         <h4>Seccional Palmira</h4>
         <address>
-          Carrera 31 # 44-53<br />
-          Palmira, Valle del Cauca, Colombia<br />
-          PBX: +57 (602) 271 8000
+          {{ soporteStore.infoSoporte.direccion }}<br />
+          PBX: {{ soporteStore.infoSoporte.telefono_pbx }}<br />
+          {{ soporteStore.infoSoporte.correo_soporte }}
         </address>
       </div>
 
@@ -46,9 +46,18 @@
 </template>
 
 <script setup>
+import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { useSoporteStore } from '../../stores/soporte'
 
 const router = useRouter()
+const soporteStore = useSoporteStore()
+
+onMounted(() => {
+  if (!soporteStore.infoSoporte.actualizado_en) {
+    soporteStore.cargarConfiguracionSoporte()
+  }
+})
 
 function irAlCatalogo() {
   router.push('/')

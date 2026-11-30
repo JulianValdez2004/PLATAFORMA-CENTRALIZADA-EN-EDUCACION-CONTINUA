@@ -5,10 +5,12 @@ namespace Tests\Feature;
 use App\Models\CarreraUnivalle;
 use App\Models\TipoAspirante;
 use App\Models\TipoDocumentoIdentidad;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class RegistroAspiranteTest extends TestCase
 {
+    use DatabaseTransactions;
     protected function setUp(): void
     {
         parent::setUp();
@@ -24,7 +26,7 @@ class RegistroAspiranteTest extends TestCase
             'correo' => "externo.test.{$numeroDoc}@gmail.com",
             'password' => 'PasswordSegura2026*',
             'password_confirmation' => 'PasswordSegura2026*',
-            'telefono' => '3157778899',
+            'telefono' => '315' . rand(1000000, 9999999),
             'tipo_documento_id' => $tipoDoc->tipo_documento_id,
             'numero_documento' => $numeroDoc,
             'nombres' => 'Juan Carlos',
@@ -68,7 +70,7 @@ class RegistroAspiranteTest extends TestCase
             'correo' => "estudiante.sin.carrera.{$numeroDoc}@gmail.com",
             'password' => 'PasswordSegura2026*',
             'password_confirmation' => 'PasswordSegura2026*',
-            'telefono' => '3157778899',
+            'telefono' => '316' . rand(1000000, 9999999),
             'tipo_documento_id' => $tipoDoc->tipo_documento_id,
             'numero_documento' => $numeroDoc,
             'nombres' => 'Laura',
@@ -97,7 +99,7 @@ class RegistroAspiranteTest extends TestCase
             'correo' => "estudiante.carrera.{$numeroDoc}@gmail.com",
             'password' => 'PasswordSegura2026*',
             'password_confirmation' => 'PasswordSegura2026*',
-            'telefono' => '3123456789',
+            'telefono' => '312' . rand(1000000, 9999999),
             'tipo_documento_id' => $tipoDoc->tipo_documento_id,
             'numero_documento' => $numeroDoc,
             'nombres' => 'Andres',
@@ -132,7 +134,7 @@ class RegistroAspiranteTest extends TestCase
             'correo' => "menor.sin.acudiente.{$numeroDoc}@gmail.com",
             'password' => 'PasswordSegura2026*',
             'password_confirmation' => 'PasswordSegura2026*',
-            'telefono' => '3109988776',
+            'telefono' => '310' . rand(1000000, 9999999),
             'tipo_documento_id' => $tipoDoc->tipo_documento_id,
             'numero_documento' => $numeroDoc,
             'nombres' => 'Camilo',
@@ -162,7 +164,7 @@ class RegistroAspiranteTest extends TestCase
             'correo' => "menor.valido.{$numeroDoc}@gmail.com",
             'password' => 'PasswordSegura2026*',
             'password_confirmation' => 'PasswordSegura2026*',
-            'telefono' => '3109988776',
+            'telefono' => '314' . rand(1000000, 9999999),
             'tipo_documento_id' => $tipoDoc->tipo_documento_id,
             'numero_documento' => $numeroDoc,
             'nombres' => 'Valentina',

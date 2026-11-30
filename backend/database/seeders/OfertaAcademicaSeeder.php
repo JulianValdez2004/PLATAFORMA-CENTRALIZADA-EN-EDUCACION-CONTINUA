@@ -31,6 +31,11 @@ class OfertaAcademicaSeeder extends Seeder
             ['nombre' => 'Talleres', 'descripcion' => 'Talleres prácticos aplicados']
         );
 
+        $catPreicfes = CategoriaOferta::firstOrCreate(
+            ['nombre' => 'Preicfes'],
+            ['descripcion' => 'Programas de preparación para pruebas Saber 11 (ICFES)']
+        );
+
         // Tipos de inscripción (áreas de conocimiento)
         $tipoTecnologia = TipoInscripcion::firstOrCreate(['nombre' => 'Tecnología']);
         $tipoNegocios   = TipoInscripcion::firstOrCreate(['nombre' => 'Negocios']);

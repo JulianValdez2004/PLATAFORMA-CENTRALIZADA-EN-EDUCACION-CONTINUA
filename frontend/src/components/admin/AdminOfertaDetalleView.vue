@@ -241,6 +241,40 @@ onUnmounted(() => {
 const ofertaData = computed(() => detalle.value?.data || props.oferta)
 const stats = computed(() => detalle.value?.estadisticas || generarEstadisticasFallback(ofertaData.value))
 
+function obtenerIniciales(asp) {
+  if (!asp) return '?'
+  const nombre = (asp.nombres || '').trim().split(/\s+/)[0] || ''
+  const apellido = (asp.apellidos || '').trim().split(/\s+/)[0] || ''
+  if (nombre && apellido) {
+    return (nombre.charAt(0) + apellido.charAt(0)).toUpperCase()
+  }
+  const partes = (asp.nombres_apellidos || '').trim().split(/\s+/).filter(Boolean)
+  if (partes.length >= 2) {
+    return (partes[0].charAt(0) + partes[1].charAt(0)).toUpperCase()
+  }
+  return (partes[0]?.charAt(0) || '?').toUpperCase()
+}
+
+function formatearEstadoInscripcion(estado) {
+  const e = String(estado || '').toLowerCase().trim()
+  if (e === 'aprobada' || e === 'aceptada' || e === 'inscrito') return 'Inscrito'
+  if (e === 'en_revision') return 'En Revisión'
+  if (e === 'pendiente') return 'Pendiente'
+  if (e === 'devuelta' || e === 'en_devolucion') return 'En Devolución'
+  if (e === 'rechazada') return 'Rechazada'
+  if (e === 'cancelada') return 'Cancelada'
+  return e ? e.charAt(0).toUpperCase() + e.slice(1) : 'Pendiente'
+}
+
+function claseEstadoInscripcion(estado) {
+  const e = String(estado || '').toLowerCase().trim()
+  if (e === 'aprobada' || e === 'aceptada' || e === 'inscrito') return 'estado-inscrito'
+  if (e === 'pendiente' || e === 'en_revision') return 'estado-pendiente'
+  if (e === 'devuelta' || e === 'en_devolucion') return 'estado-devuelta'
+  if (e === 'rechazada' || e === 'cancelada') return 'estado-rechazada'
+  return 'estado-pendiente'
+}
+
 // Control de paginación de participantes inscritos
 const paginaParticipantes = ref(1)
 const porPaginaParticipantes = ref(10)
@@ -1266,7 +1300,7 @@ const porcentajeCostoCubierto = computed(() => {
               <td>
                 <div class="user-cell">
                   <div class="user-avatar-mini">
-                    {{ asp.nombres_apellidos.charAt(0) }}
+                    {{ obtenerIniciales(asp) }}
                   </div>
                   <div>
                     <strong class="user-name">{{ asp.nombres_apellidos }}</strong>
@@ -1299,8 +1333,11 @@ const porcentajeCostoCubierto = computed(() => {
                 <span class="fecha-texto">{{ formatFecha(asp.fecha_inscripcion) }}</span>
               </td>
               <td>
-                <span class="chip-estado-inscripcion">
-                  {{ asp.estado_inscripcion }}
+                <span
+                  class="chip-estado-inscripcion"
+                  :class="claseEstadoInscripcion(asp.estado_inscripcion || asp.estado)"
+                >
+                  {{ formatearEstadoInscripcion(asp.estado_inscripcion || asp.estado) }}
                 </span>
               </td>
             </tr>
@@ -2200,9 +2237,28 @@ const porcentajeCostoCubierto = computed(() => {
   color: #166534;
   font-size: 11px;
   font-weight: 700;
-  text-transform: capitalize;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: 6px;
+}
+
+.chip-estado-inscripcion.estado-inscrito {
+  background: #DCFCE7;
+  color: #166534;
+}
+
+.chip-estado-inscripcion.estado-pendiente {
+  background: #FEF3C7;
+  color: #B45309;
+}
+
+.chip-estado-inscripcion.estado-devuelta {
+  background: #FFEDD5;
+  color: #C2410C;
+}
+
+.chip-estado-inscripcion.estado-rechazada {
+  background: #FEE2E2;
+  color: #B91C1C;
 }
 
 .fecha-texto {

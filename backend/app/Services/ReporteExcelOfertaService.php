@@ -300,7 +300,11 @@ class ReporteExcelOfertaService
         $recaudoNetoLiquidado = 0.0;
         $totalPagadoConfirmado = 0.0;
 
-        foreach ($oferta->inscripciones as $ins) {
+        $inscripcionesActivas = $oferta->inscripciones->reject(
+            fn($ins) => in_array($ins->estado_inscripcion, ['rechazada', 'cancelada'])
+        );
+
+        foreach ($inscripcionesActivas as $ins) {
             $liq = $ins->liquidacion;
             if ($liq) {
                 $recaudoBrutoPleno += (float) $liq->valor_base;
@@ -327,7 +331,7 @@ class ReporteExcelOfertaService
         $viabilidadAlcanzada = ($totalPagadoConfirmado >= (float) $oferta->recaudacion_minima) && ($totalPagadoConfirmado >= $costoOperativoTotal);
 
         $itemsBalance = [
-            ['Total Participantes Registrados:', $oferta->inscripciones->count() . ' inscritos', 'Recaudo Bruto Pleno:', $recaudoBrutoPleno],
+            ['Total Participantes Registrados:', $inscripcionesActivas->count() . ' inscritos', 'Recaudo Bruto Pleno:', $recaudoBrutoPleno],
             ['Meta de Inscritos Mínimos:', ($oferta->minimo_inscritos ?: 0) . ' participantes', '(-) Total Descuentos Institucionales:', $totalDescuentos],
             ['Total Recaudado Efectivo (Caja):', $totalPagadoConfirmado, '(=) Recaudo Neto Facturado (Total):', $recaudoNetoLiquidado],
             ['Meta de Recaudación Mínima:', (float) $oferta->recaudacion_minima, '(-) Costo Operativo Total (Docentes + Gastos):', $costoOperativoTotal],
@@ -605,6 +609,9 @@ class ReporteExcelOfertaService
         $idxCuota = 1;
 
         foreach ($oferta->inscripciones as $ins) {
+            if (in_array($ins->estado_inscripcion, ['rechazada', 'cancelada'])) {
+                continue;
+            }
             $asp = $ins->aspirante;
             $liq = $ins->liquidacion;
 

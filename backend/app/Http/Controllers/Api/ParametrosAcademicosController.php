@@ -8,6 +8,7 @@ use App\Models\TipoInscripcion;
 use App\Models\CategoriaOferta;
 use App\Models\Descuento;
 use App\Services\GoogleDriveService;
+use App\Services\NotificacionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -95,6 +96,18 @@ class ParametrosAcademicosController extends Controller
             $driveMensaje = "Subcarpeta jerárquica '{$periodo->codigo}' creada exitosamente en Google Drive.";
         } catch (Throwable $e) {
             $driveMensaje = "Periodo registrado, pero no se pudo sincronizar de inmediato en Drive: " . $e->getMessage();
+        }
+
+        try {
+            app(NotificacionService::class)->notificarStaff(
+                'parametros',
+                'periodo_creado',
+                'Nuevo periodo académico creado',
+                "Se ha registrado y habilitado el periodo académico {$periodo->codigo}.",
+                '/admin/parametros'
+            );
+        } catch (Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Error notificando creación de periodo: ' . $e->getMessage());
         }
 
         return response()->json([

@@ -6,6 +6,7 @@ use App\Models\Administrador;
 use App\Models\Monitor;
 use App\Models\Rol;
 use App\Models\Usuario;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\Sanctum;
@@ -13,6 +14,7 @@ use Tests\TestCase;
 
 class AdminUsuariosTest extends TestCase
 {
+    use DatabaseTransactions;
     private function crearAdminAutenticado(): Usuario
     {
         $rolAdmin = Rol::where('nombre', 'superadmin')->first();

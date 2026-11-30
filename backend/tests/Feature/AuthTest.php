@@ -2,11 +2,12 @@
 
 namespace Tests\Feature;
 
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
 class AuthTest extends TestCase
 {
+    use DatabaseTransactions;
     public function test_login_exitoso_administrador(): void
     {
         $response = $this->postJson('/api/auth/login', [
@@ -106,5 +107,134 @@ class AuthTest extends TestCase
         $retryRes = $this->withHeader('Authorization', "Bearer {$token}")
             ->getJson('/api/auth/me');
         $retryRes->assertStatus(401);
+    }
+
+    public function test_expiracion_inactividad_aspirante_30_minutos(): void
+    {
+        $loginRes = $this->postJson('/api/auth/login', [
+            'login' => 'aspirante.demo',
+            'password' => 'Aspirante2026*',
+            'rol' => 'aspirante',
+        ]);
+
+        $loginRes->assertStatus(200);
+        $this->assertEquals(30, $loginRes->json('inactividad_minutos'));
+        $token = $loginRes->json('access_token');
+        $pat = \Laravel\Sanctum\PersonalAccessToken::findToken($token);
+
+        // Con 29 minutos de inactividad, la sesión sigue activa
+        $pat->forceFill(['last_used_at' => now()->subMinutes(29), 'created_at' => now()->subMinutes(29)])->save();
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Authorization', "Bearer {$token}")->getJson('/api/auth/me')->assertStatus(200);
+
+        // Con 31 minutos de inactividad, la sesión expira y devuelve 401
+        $pat->refresh();
+        $pat->forceFill(['last_used_at' => now()->subMinutes(31)])->save();
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Authorization', "Bearer {$token}")->getJson('/api/auth/me')->assertStatus(401);
+    }
+
+    public function test_expiracion_inactividad_admin_y_monitor_4_horas(): void
+    {
+        // Administrador: 240 minutos (4 horas)
+        $adminLogin = $this->postJson('/api/auth/login', [
+            'login' => 'admin.palmira',
+            'password' => 'AdminUnivalle2026*',
+            'rol' => 'administrador',
+        ]);
+        $adminLogin->assertStatus(200);
+        $this->assertEquals(240, $adminLogin->json('inactividad_minutos'));
+        $adminToken = $adminLogin->json('access_token');
+        $adminPat = \Laravel\Sanctum\PersonalAccessToken::findToken($adminToken);
+
+        // Con 230 minutos (< 4h), sigue activa
+        $adminPat->forceFill(['last_used_at' => now()->subMinutes(230), 'created_at' => now()->subMinutes(230)])->save();
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Authorization', "Bearer {$adminToken}")->getJson('/api/auth/me')->assertStatus(200);
+
+        // Con 241 minutos (>= 4h), expira
+        $adminPat->refresh();
+        $adminPat->forceFill(['last_used_at' => now()->subMinutes(241)])->save();
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Authorization', "Bearer {$adminToken}")->getJson('/api/auth/me')->assertStatus(401);
+
+        // Monitor: también 240 minutos (4 horas)
+        $monLogin = $this->postJson('/api/auth/login', [
+            'login' => 'monitor.palmira',
+            'password' => 'MonitorUnivalle2026*',
+            'rol' => 'monitor',
+        ]);
+        $monLogin->assertStatus(200);
+        $this->assertEquals(240, $monLogin->json('inactividad_minutos'));
+        $monToken = $monLogin->json('access_token');
+        $monPat = \Laravel\Sanctum\PersonalAccessToken::findToken($monToken);
+
+        $monPat->forceFill(['last_used_at' => now()->subMinutes(230), 'created_at' => now()->subMinutes(230)])->save();
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Authorization', "Bearer {$monToken}")->getJson('/api/auth/me')->assertStatus(200);
+
+        $monPat->refresh();
+        $monPat->forceFill(['last_used_at' => now()->subMinutes(241)])->save();
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Authorization', "Bearer {$monToken}")->getJson('/api/auth/me')->assertStatus(401);
+    }
+
+    public function test_aspirante_actualiza_contacto_correo_y_password_sin_modificar_identidad(): void
+    {
+        $loginRes = $this->postJson('/api/auth/login', [
+            'login' => 'aspirante.demo',
+            'password' => 'Aspirante2026*',
+            'rol' => 'aspirante',
+        ]);
+        $loginRes->assertStatus(200);
+        $token = $loginRes->json('access_token');
+        $aspiranteOriginal = $loginRes->json('usuario.aspirante');
+        $this->assertNotNull($aspiranteOriginal);
+
+        // Intentar actualizar contacto + correo + enviar campos sustanciales prohibidos (nombres, numero_documento)
+        $updateRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->putJson('/api/auth/perfil', [
+                'correo' => 'aspirante.nuevo@univalle.edu.co',
+                'telefono' => '3159998877',
+                'ciudad' => 'Cali',
+                'direccion' => 'Calle 5 # 10-20',
+                'nombres' => 'Nombre Alterado',
+                'apellidos' => 'Apellido Alterado',
+                'numero_documento' => '999999999',
+            ]);
+
+        $updateRes->assertStatus(200);
+        $this->assertEquals('aspirante.nuevo@univalle.edu.co', $updateRes->json('usuario.correo'));
+        $this->assertEquals('3159998877', $updateRes->json('usuario.aspirante.telefono'));
+        $this->assertEquals('Cali', $updateRes->json('usuario.aspirante.ciudad'));
+        $this->assertEquals('Calle 5 # 10-20', $updateRes->json('usuario.aspirante.direccion'));
+
+        // Verificar que nombre y número de documento NO se modificaron
+        $this->assertEquals($aspiranteOriginal['nombres'], $updateRes->json('usuario.aspirante.nombres'));
+        $this->assertEquals($aspiranteOriginal['apellidos'], $updateRes->json('usuario.aspirante.apellidos'));
+        $this->assertEquals($aspiranteOriginal['numero_documento'], $updateRes->json('usuario.aspirante.numero_documento'));
+
+        // Probar cambio de contraseña con contraseña actual incorrecta
+        $badPassRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->putJson('/api/auth/perfil', [
+                'password_actual' => 'Incorrecta123*',
+                'password_nuevo' => 'NuevaClave2026*',
+            ]);
+        $badPassRes->assertStatus(422);
+
+        // Probar cambio de contraseña válido
+        $okPassRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->putJson('/api/auth/perfil', [
+                'password_actual' => 'Aspirante2026*',
+                'password_nuevo' => 'NuevaClave2026*',
+            ]);
+        $okPassRes->assertStatus(200);
+
+        // Confirmar que puede iniciar sesión con la nueva contraseña
+        $this->postJson('/api/auth/login', [
+            'login' => 'aspirante.nuevo@univalle.edu.co',
+            'password' => 'NuevaClave2026*',
+            'rol' => 'aspirante',
+        ])->assertStatus(200);
     }
 }

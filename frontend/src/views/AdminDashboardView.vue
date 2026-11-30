@@ -103,6 +103,29 @@
             <path d="m9 14 2 2 4-4" />
           </svg>
           <span class="nav-label">Inscripciones</span>
+          <span
+            v-if="notificacionesStore.inscripcionesPendientes > 0"
+            class="nav-pending-badge"
+            :title="`${notificacionesStore.inscripcionesPendientes} inscripciones pendientes por revisar`"
+          >
+            {{ notificacionesStore.inscripcionesPendientes }}
+          </span>
+        </button>
+
+        <button
+          v-if="!authStore.isMonitor || authStore.tienePermiso('devoluciones')"
+          type="button"
+          class="nav-item"
+          :class="{ active: seccionActiva === 'devoluciones' }"
+          @click="navegar('devoluciones')"
+        >
+          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+            <line x1="12" y1="8" x2="12" y2="16" />
+            <path d="M14.5 10a2.5 2.5 0 0 0-5 0c0 2 5 1 5 3a2.5 2.5 0 0 1-5 0" />
+          </svg>
+          <span class="nav-label">Devolución de Dinero</span>
         </button>
       </nav>
 
@@ -254,12 +277,15 @@
                 </div>
 
                 <div class="notif-popover-list">
+                  <div v-if="listaNotificacionesAdmin.length === 0" class="notif-empty-state">
+                    No hay notificaciones recientes.
+                  </div>
                   <div
                     v-for="notif in listaNotificacionesAdmin"
                     :key="notif.id"
                     class="notif-popover-item"
                     :class="{ 'item-unread': !notif.leida }"
-                    @click="notif.leida = true"
+                    @click="abrirNotificacionAdmin(notif)"
                   >
                     <div class="notif-bullet" :class="{ active: !notif.leida }"></div>
                     <div class="notif-text-wrap">
@@ -374,6 +400,9 @@
       <main class="admin-content-body">
         <router-view />
       </main>
+
+      <!-- PIE DE PÁGINA INSTITUCIONAL VISIBLE EN TODOS LOS ROLES -->
+      <AppPublicFooter />
     </div>
   </div>
 </template>
@@ -383,12 +412,15 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useSoporteStore } from '../stores/soporte'
-import realtimeService from '../services/realtime'
+import { useNotificacionesStore } from '../stores/notificaciones'
+import { suscribirTiempoReal } from '../services/realtime'
+import AppPublicFooter from '../components/layout/AppPublicFooter.vue'
 
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
 const soporteStore = useSoporteStore()
+const notificacionesStore = useNotificacionesStore()
 
 // Sección activa basada en la URL del navegador para persistencia 100% en recargas
 const seccionActiva = computed(() => {
@@ -405,33 +437,9 @@ const mostrarMenuPerfil = ref(false)
 const notifRef = ref(null)
 const profileRef = ref(null)
 
-const listaNotificacionesAdmin = ref([
-  {
-    id: 1,
-    titulo: 'Nueva inscripción confirmada',
-    mensaje: 'Aspirante completó el pago en Fundamentos de programación.',
-    tiempo: 'Hace 5 min',
-    leida: false,
-  },
-  {
-    id: 2,
-    titulo: 'Cupo mínimo alcanzado',
-    mensaje: 'El diplomado en Gestión de proyectos alcanzó el umbral de viabilidad.',
-    tiempo: 'Hace 25 min',
-    leida: false,
-  },
-  {
-    id: 3,
-    titulo: 'Alerta de cierre',
-    mensaje: 'Inscripciones para Marketing digital cierran en 5 días.',
-    tiempo: 'Hace 1 hora',
-    leida: false,
-  },
-])
+const listaNotificacionesAdmin = computed(() => notificacionesStore.notificaciones)
 
-const notificacionesNoLeidas = computed(() => {
-  return listaNotificacionesAdmin.value.filter((n) => !n.leida).length
-})
+const notificacionesNoLeidas = computed(() => notificacionesStore.noLeidas)
 
 function toggleMenuPerfil() {
   mostrarMenuPerfil.value = !mostrarMenuPerfil.value
@@ -444,13 +452,20 @@ function toggleNotif() {
   mostrarNotif.value = !mostrarNotif.value
   if (mostrarNotif.value) {
     mostrarMenuPerfil.value = false
+    notificacionesStore.cargarNotificaciones()
   }
 }
 
 function marcarTodasLeidas() {
-  listaNotificacionesAdmin.value.forEach((n) => {
-    n.leida = true
-  })
+  notificacionesStore.marcarTodasLeidas()
+}
+
+function abrirNotificacionAdmin(notif) {
+  notificacionesStore.marcarLeida(notif)
+  mostrarNotif.value = false
+  if (notif?.ruta_destino) {
+    router.push(notif.ruta_destino)
+  }
 }
 
 // Perfil del administrador
@@ -532,14 +547,21 @@ function handlePageShow(event) {
   }
 }
 
+let desuscribirRealtime = null
+
 onMounted(() => {
   document.addEventListener('click', handleClickOutside)
   window.addEventListener('pageshow', handlePageShow)
+  notificacionesStore.cargarNotificaciones()
+  desuscribirRealtime = suscribirTiempoReal(() => {
+    notificacionesStore.cargarNotificaciones()
+  })
 })
 
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside)
   window.removeEventListener('pageshow', handlePageShow)
+  if (desuscribirRealtime) desuscribirRealtime()
 })
 </script>
 
@@ -557,6 +579,30 @@ onUnmounted(() => {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
 
+.nav-pending-badge {
+  margin-left: auto;
+  background-color: #e20613;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 2px rgba(226, 6, 19, 0.35);
+}
+
+.notif-empty-state {
+  padding: 1.5rem 1rem;
+  text-align: center;
+  font-size: 0.82rem;
+  color: #64748b;
+}
+
 /* ==========================================================================
    BARRA LATERAL (SIDEBAR)
    ========================================================================== */
@@ -567,13 +613,15 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  min-height: 100vh;
+  height: 100vh;
   position: sticky;
   top: 0;
+  overflow-y: auto;
+  align-self: flex-start;
 }
 
 .sidebar-identity {
-  padding: 24px 20px 16px;
+  padding: 20px 18px 14px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -582,33 +630,49 @@ onUnmounted(() => {
 .brand-header {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   cursor: pointer;
+  min-width: 0;
+  width: 100%;
 }
 
 .brand-shield {
-  height: 48px;
+  height: 40px;
   width: auto;
+  flex-shrink: 0;
   object-fit: contain;
 }
 
 .brand-titles {
   display: flex;
   flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
 }
 
 .univ-title {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   color: #111827;
   letter-spacing: -0.2px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .campus-sub {
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: 8.8px;
+  font-weight: 700;
   color: #c20e1a;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.35px;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .product-badge {

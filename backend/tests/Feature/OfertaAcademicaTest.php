@@ -11,6 +11,7 @@ use App\Models\PeriodoAcademico;
 use App\Models\Rol;
 use App\Models\TipoInscripcion;
 use App\Models\Usuario;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
@@ -21,6 +22,7 @@ use Tests\TestCase;
 
 class OfertaAcademicaTest extends TestCase
 {
+    use DatabaseTransactions;
     protected function setUp(): void
     {
         parent::setUp();

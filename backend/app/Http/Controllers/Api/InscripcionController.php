@@ -12,6 +12,7 @@ use App\Models\LiquidacionInscripcion;
 use App\Models\OfertaAcademica;
 use App\Models\RevisionInscripcion;
 use App\Services\GoogleDriveService;
+use App\Services\NotificacionService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -287,13 +288,8 @@ class InscripcionController extends Controller
                     );
 
                     // Subir a Google Drive directamente dentro de la carpeta del aspirante
-                    try {
-                        $uploaded = $this->driveService->uploadFile($file, $remoteName, $carpetaAspiranteId);
-                        $driveId = $uploaded['id'];
-                    } catch (Throwable $e) {
-                        \Illuminate\Support\Facades\Log::error("Error subiendo soporte {$remoteName} a Drive: " . $e->getMessage());
-                        $driveId = 'TEMP_DRIVE_' . uniqid();
-                    }
+                    $uploaded = $this->driveService->uploadFile($file, $remoteName, $carpetaAspiranteId);
+                    $driveId = $uploaded['id'];
 
                     $doc = DocumentoInscripcion::create([
                         'inscripcion_id' => $inscripcion->inscripcion_id,
@@ -387,6 +383,26 @@ class InscripcionController extends Controller
                 ]);
             }
 
+            try {
+                $notifService = app(NotificacionService::class);
+                $notifService->notificarAspirante(
+                    $usuario->usuario_id,
+                    'inscripcion_enviada',
+                    'Inscripción enviada con éxito',
+                    "Tu inscripción al programa \"{$oferta->nombre}\" ha sido enviada con éxito y se encuentra en espera de revisión.",
+                    '/mis-inscripciones'
+                );
+                $notifService->notificarStaff(
+                    'inscripciones',
+                    'nueva_inscripcion',
+                    'Nueva inscripción recibida',
+                    "{$aspirante->nombres} {$aspirante->apellidos} envió su inscripción al programa \"{$oferta->nombre}\".",
+                    '/admin/inscripciones'
+                );
+            } catch (Throwable $e) {
+                \Illuminate\Support\Facades\Log::warning('Error registrando notificación de inscripción: ' . $e->getMessage());
+            }
+
             return response()->json([
                 'status' => 'success',
                 'mensaje' => '¡Tu inscripción ha sido enviada exitosamente! Se encuentra en estado Pendiente de Revisión.',
@@ -441,6 +457,7 @@ class InscripcionController extends Controller
         $validated = $request->validate([
             'nuevo_estado' => 'required|string|in:aprobada,aceptada,devuelta,en_devolucion,rechazada,pendiente',
             'observacion' => 'nullable|string|max:1000',
+            'monto_devolucion' => 'nullable|numeric|min:0',
             'documentos' => 'nullable|array',
             'documentos.*.documento_inscripcion_id' => 'required_with:documentos|integer|exists:tbl_documentos_inscripcion,documento_inscripcion_id',
             'documentos.*.estado' => 'required_with:documentos|string|in:cargado,valido,rechazado',
@@ -485,6 +502,8 @@ class InscripcionController extends Controller
         if (in_array($estadoNormalizado, ['aprobada', 'aceptada'])) {
             $inscripcion->aceptado_por = $usuario ? $usuario->usuario_id : null;
             $inscripcion->aceptado_en = now();
+            $inscripcion->monto_devolucion = 0;
+            $inscripcion->estado_devolucion = null;
 
             // Si la inscripción tiene liquidación y Cuota 1, registrar el valor consignado y marcar pagada
             $liq = $inscripcion->liquidacion()->first();
@@ -505,6 +524,20 @@ class InscripcionController extends Controller
         } else {
             $inscripcion->aceptado_por = null;
             $inscripcion->aceptado_en = null;
+
+            if ($estadoNormalizado === 'rechazada') {
+                $montoDevolucion = (float) ($validated['monto_devolucion'] ?? 0);
+                $inscripcion->monto_devolucion = $montoDevolucion;
+                $inscripcion->estado_devolucion = $montoDevolucion > 0 ? 'pendiente' : null;
+                if ($montoDevolucion <= 0) {
+                    $inscripcion->devolucion_observacion = null;
+                    $inscripcion->devolucion_completada_en = null;
+                    $inscripcion->devolucion_completada_por = null;
+                }
+            } else {
+                $inscripcion->monto_devolucion = 0;
+                $inscripcion->estado_devolucion = null;
+            }
         }
         $inscripcion->save();
 
@@ -517,7 +550,40 @@ class InscripcionController extends Controller
             'fecha_revision' => now(),
         ]);
 
-        $inscripcion->load(['documentos', 'revisiones', 'liquidacion.cuotas.comprobanteDocumento', 'liquidacion.descuento']);
+        $inscripcion->load(['documentos', 'revisiones', 'liquidacion.cuotas.comprobanteDocumento', 'liquidacion.descuento', 'aspirante', 'ofertaAcademica']);
+
+        try {
+            $aspUsuarioId = $inscripcion->aspirante?->usuario_id;
+            $progNombre = $inscripcion->ofertaAcademica?->nombre ?? 'el programa académico';
+            if ($aspUsuarioId) {
+                $notifService = app(NotificacionService::class);
+                [$tipoNotif, $tituloNotif, $msgNotif] = match ($estadoNormalizado) {
+                    'aceptada' => [
+                        'inscripcion_aprobada',
+                        'Inscripción aprobada',
+                        "Tu inscripción al programa \"{$progNombre}\" ha sido aprobada con éxito.",
+                    ],
+                    'devuelta' => [
+                        'inscripcion_devuelta',
+                        'Inscripción devuelta para corrección',
+                        "Tu inscripción al programa \"{$progNombre}\" fue devuelta para corrección de documentos.",
+                    ],
+                    'rechazada' => [
+                        'inscripcion_rechazada',
+                        'Solicitud de inscripción rechazada',
+                        "Tu solicitud de inscripción al programa \"{$progNombre}\" ha sido rechazada.",
+                    ],
+                    default => [
+                        'inscripcion_actualizada',
+                        'Estado de inscripción actualizado',
+                        "Tu inscripción al programa \"{$progNombre}\" cambió a estado: {$estadoNormalizado}.",
+                    ],
+                };
+                $notifService->notificarAspirante($aspUsuarioId, $tipoNotif, $tituloNotif, $msgNotif, '/mis-inscripciones');
+            }
+        } catch (Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Error notificando cambio de estado: ' . $e->getMessage());
+        }
 
         return response()->json([
             'status' => 'success',
@@ -614,7 +680,9 @@ class InscripcionController extends Controller
                 $newDriveId = $uploaded['id'];
             } catch (Throwable $e) {
                 \Illuminate\Support\Facades\Log::error("Error subiendo soporte corregido a Drive: " . $e->getMessage());
-                $newDriveId = 'TEMP_DRIVE_' . uniqid();
+                return response()->json([
+                    'error' => 'No fue posible guardar el documento en Google Drive: ' . $e->getMessage(),
+                ], Response::HTTP_INTERNAL_SERVER_ERROR);
             }
 
             // 3. Actualizar registro: nuevo Drive ID, estado 'cargado' y limpiar observación
@@ -713,7 +781,34 @@ class InscripcionController extends Controller
             $mensaje = "Comprobante de la Cuota #{$cuota->numero_cuota} rechazado.";
         }
 
-        $inscripcion->load(['liquidacion.cuotas.comprobanteDocumento', 'revisiones']);
+        $inscripcion->load(['liquidacion.cuotas.comprobanteDocumento', 'revisiones', 'aspirante', 'ofertaAcademica']);
+
+        try {
+            $aspUsuarioId = $inscripcion->aspirante?->usuario_id;
+            $progNombre = $inscripcion->ofertaAcademica?->nombre ?? 'tu programa';
+            if ($aspUsuarioId) {
+                $notifService = app(NotificacionService::class);
+                if ($validated['accion'] === 'aprobar') {
+                    $notifService->notificarAspirante(
+                        $aspUsuarioId,
+                        'cuota_aprobada',
+                        "Pago de Cuota #{$cuota->numero_cuota} confirmado",
+                        "Tu pago de la Cuota #{$cuota->numero_cuota} para \"{$progNombre}\" ha sido confirmado.",
+                        '/mis-inscripciones'
+                    );
+                } else {
+                    $notifService->notificarAspirante(
+                        $aspUsuarioId,
+                        'cuota_rechazada',
+                        "Comprobante de Cuota #{$cuota->numero_cuota} devuelto",
+                        "El comprobante de la Cuota #{$cuota->numero_cuota} para \"{$progNombre}\" fue rechazado y requiere corrección.",
+                        '/mis-inscripciones'
+                    );
+                }
+            }
+        } catch (Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Error notificando pago de cuota: ' . $e->getMessage());
+        }
 
         return response()->json([
             'status' => 'success',
@@ -741,6 +836,12 @@ class InscripcionController extends Controller
 
         if ($inscripcion->aspirante_id !== $aspirante->aspirante_id) {
             return response()->json(['error' => 'No estás autorizado para modificar esta inscripción.'], Response::HTTP_FORBIDDEN);
+        }
+
+        if (in_array($inscripcion->estado_inscripcion, ['rechazada', 'cancelada'])) {
+            return response()->json([
+                'error' => 'No es posible subir comprobantes de cuotas para una inscripción rechazada o cancelada.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
         $cuota = CuotaInscripcion::where('cuota_id', $cuotaId)
@@ -772,19 +873,21 @@ class InscripcionController extends Controller
         $nombreAspirante = trim("{$aspirante->nombres} {$aspirante->apellidos}");
         $documentoAspirante = $aspirante->numero_documento;
 
-        $carpetaAspiranteId = $this->driveService->obtenerOCrearCarpetaAspirante(
-            $periodoCodigo,
-            $nombrePrograma,
-            $nombreAspirante,
-            $documentoAspirante
-        );
-
         try {
+            $carpetaAspiranteId = $this->driveService->obtenerOCrearCarpetaAspirante(
+                $periodoCodigo,
+                $nombrePrograma,
+                $nombreAspirante,
+                $documentoAspirante
+            );
+
             $uploaded = $this->driveService->uploadFile($file, $remoteName, $carpetaAspiranteId);
             $driveId = $uploaded['id'];
         } catch (Throwable $e) {
             \Illuminate\Support\Facades\Log::error("Error subiendo comprobante de cuota a Drive: " . $e->getMessage());
-            $driveId = 'TEMP_DRIVE_' . uniqid();
+            return response()->json([
+                'error' => 'No fue posible guardar el comprobante en Google Drive: ' . $e->getMessage(),
+            ], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
 
         $doc = DocumentoInscripcion::create([
@@ -812,6 +915,116 @@ class InscripcionController extends Controller
         return response()->json([
             'status' => 'success',
             'mensaje' => "Comprobante para la Cuota #{$cuota->numero_cuota} subido exitosamente. Se encuentra en revisión institucional.",
+            'data' => $inscripcion,
+        ]);
+    }
+
+    /**
+     * Listar inscripciones rechazadas/canceladas con monto de devolución > 0.
+     */
+    public function listarDevoluciones(Request $request): JsonResponse
+    {
+        $query = Inscripcion::with([
+            'aspirante.usuario:usuario_id,correo',
+            'aspirante.tipoDocumento',
+            'ofertaAcademica:oferta_academica_id,nombre,periodo_academico_id',
+            'ofertaAcademica.periodoAcademico:periodo_academico_id,anio,periodo',
+            'revisiones',
+            'devolucionCompletadaPor:usuario_id,correo',
+        ])->where('monto_devolucion', '>', 0);
+
+        $all = (clone $query)->get();
+
+        $pendientesCount = $all->where('estado_devolucion', 'pendiente')->count();
+        $completadasCount = $all->where('estado_devolucion', 'completada')->count();
+        $montoPendiente = (float) $all->where('estado_devolucion', 'pendiente')->sum('monto_devolucion');
+        $montoCompletado = (float) $all->where('estado_devolucion', 'completada')->sum('monto_devolucion');
+
+        if ($request->filled('estado_devolucion') && $request->estado_devolucion !== 'todos') {
+            $query->where('estado_devolucion', $request->estado_devolucion);
+        }
+
+        if ($request->filled('q')) {
+            $q = mb_strtolower(trim($request->q));
+            $query->where(function ($sub) use ($q) {
+                $sub->whereHas('aspirante', function ($qa) use ($q) {
+                    $qa->whereRaw('LOWER(nombres) LIKE ?', ["%{$q}%"])
+                        ->orWhereRaw('LOWER(apellidos) LIKE ?', ["%{$q}%"])
+                        ->orWhere('numero_documento', 'LIKE', "%{$q}%")
+                        ->orWhereHas('usuario', fn($qu) => $qu->whereRaw('LOWER(correo) LIKE ?', ["%{$q}%"]));
+                })->orWhereHas('ofertaAcademica', function ($qo) use ($q) {
+                    $qo->whereRaw('LOWER(nombre) LIKE ?', ["%{$q}%"]);
+                });
+            });
+        }
+
+        $items = $query->orderByRaw("CASE WHEN estado_devolucion = 'pendiente' THEN 0 ELSE 1 END")
+            ->orderByDesc('fecha_inscripcion')
+            ->get();
+
+        return response()->json([
+            'data' => $items,
+            'metricas' => [
+                'total' => $all->count(),
+                'pendientes' => $pendientesCount,
+                'completadas' => $completadasCount,
+                'monto_pendiente' => $montoPendiente,
+                'monto_completado' => $montoCompletado,
+            ],
+        ]);
+    }
+
+    /**
+     * Marcar una devolución de dinero como completada.
+     */
+    public function completarDevolucion(Request $request, int $id): JsonResponse
+    {
+        $validated = $request->validate([
+            'observacion' => 'nullable|string|max:1000',
+        ]);
+
+        $inscripcion = Inscripcion::with(['aspirante', 'ofertaAcademica'])->findOrFail($id);
+
+        if ((float) $inscripcion->monto_devolucion <= 0) {
+            return response()->json([
+                'error' => 'Esta inscripción no tiene un monto de devolución registrado.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        $usuario = $request->user();
+        $inscripcion->estado_devolucion = 'completada';
+        $inscripcion->devolucion_observacion = $validated['observacion'] ?? null;
+        $inscripcion->devolucion_completada_en = now();
+        $inscripcion->devolucion_completada_por = $usuario ? $usuario->usuario_id : null;
+        $inscripcion->save();
+
+        try {
+            $aspUsuarioId = $inscripcion->aspirante?->usuario_id;
+            $progNombre = $inscripcion->ofertaAcademica?->nombre ?? 'el programa académico';
+            $montoFormateado = '$ ' . number_format((float) $inscripcion->monto_devolucion, 0, ',', '.');
+            if ($aspUsuarioId) {
+                app(NotificacionService::class)->crearParaUsuario(
+                    $aspUsuarioId,
+                    'aspirante',
+                    'devolucion_completada',
+                    'Devolución de dinero completada',
+                    "Se ha completado la devolución de dinero por {$montoFormateado} correspondiente a tu inscripción en \"{$progNombre}\".",
+                    '/mis-inscripciones'
+                );
+            }
+        } catch (Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Error notificando devolución completada: ' . $e->getMessage());
+        }
+
+        $inscripcion->load([
+            'aspirante.usuario:usuario_id,correo',
+            'aspirante.tipoDocumento',
+            'ofertaAcademica:oferta_academica_id,nombre,periodo_academico_id',
+            'devolucionCompletadaPor:usuario_id,correo',
+        ]);
+
+        return response()->json([
+            'mensaje' => 'Devolución marcada como completada exitosamente.',
             'data' => $inscripcion,
         ]);
     }

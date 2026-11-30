@@ -17,6 +17,7 @@ const metricas = ref({
 
 const catalogos = ref({
   tipos: [],
+  tipos_documento: [],
   ciudades: [],
   carreras: [],
 })
@@ -30,6 +31,20 @@ const filtroTipo = ref('todos')
 const filtroCiudad = ref('todos')
 const filtroCarrera = ref('todos')
 const filtroEstado = ref('todos')
+
+function filtrarPorCardAspirante(modo) {
+  if (modo === 'todos') {
+    filtroTipo.value = 'todos'
+    filtroEstado.value = 'todos'
+  } else if (modo === 'inhabilitado') {
+    filtroTipo.value = 'todos'
+    filtroEstado.value = filtroEstado.value === 'inhabilitado' ? 'todos' : 'inhabilitado'
+  } else {
+    filtroEstado.value = 'todos'
+    filtroTipo.value = filtroTipo.value === modo ? 'todos' : modo
+  }
+  cargarAspirantes(false)
+}
 
 // Toast de notificación
 const toast = reactive({
@@ -56,6 +71,92 @@ const aspiranteSeleccionado = ref(null)
 function abrirDetalleAspirante(asp) {
   aspiranteSeleccionado.value = asp
   modalDetalleAbierto.value = true
+}
+
+// Modal de edición de aspirante (datos sustanciales + contraseña)
+const modalEdicion = reactive({
+  visible: false,
+  aspiranteId: null,
+  procesando: false,
+  error: '',
+  nombres: '',
+  apellidos: '',
+  tipo_documento_id: 1,
+  numero_documento: '',
+  correo: '',
+  tipo_aspirante_id: 1,
+  ciudad: '',
+  telefono: '',
+  direccion: '',
+  fecha_nacimiento: '',
+  nueva_contrasena: '',
+})
+
+function abrirModalEditarAspirante(asp) {
+  modalEdicion.aspiranteId = asp.aspirante_id
+  modalEdicion.nombres = asp.nombres || ''
+  modalEdicion.apellidos = asp.apellidos || ''
+  modalEdicion.tipo_documento_id = asp.tipo_documento_id || 1
+  modalEdicion.numero_documento = asp.numero_documento || ''
+  modalEdicion.correo = asp.correo || ''
+  modalEdicion.tipo_aspirante_id = asp.tipo_aspirante_id || (catalogos.value.tipos?.[0]?.tipo_aspirante_id || 1)
+  modalEdicion.ciudad = asp.ciudad || ''
+  modalEdicion.telefono = asp.telefono || ''
+  modalEdicion.direccion = asp.direccion || ''
+  modalEdicion.fecha_nacimiento = asp.fecha_nacimiento ? String(asp.fecha_nacimiento).slice(0, 10) : ''
+  modalEdicion.nueva_contrasena = ''
+  modalEdicion.error = ''
+  modalEdicion.procesando = false
+  modalEdicion.visible = true
+}
+
+function cerrarModalEditarAspirante() {
+  if (modalEdicion.procesando) return
+  modalEdicion.visible = false
+}
+
+async function guardarEdicionAspirante() {
+  if (!modalEdicion.aspiranteId) return
+  modalEdicion.error = ''
+
+  if (modalEdicion.nueva_contrasena && modalEdicion.nueva_contrasena.trim().length < 8) {
+    modalEdicion.error = 'La nueva contraseña debe tener al menos 8 caracteres.'
+    return
+  }
+
+  modalEdicion.procesando = true
+  try {
+    const payload = {
+      nombres: modalEdicion.nombres.trim(),
+      apellidos: modalEdicion.apellidos.trim(),
+      tipo_documento_id: Number(modalEdicion.tipo_documento_id),
+      numero_documento: modalEdicion.numero_documento.trim(),
+      correo: modalEdicion.correo.trim().toLowerCase(),
+      tipo_aspirante_id: Number(modalEdicion.tipo_aspirante_id),
+      ciudad: modalEdicion.ciudad.trim(),
+      telefono: modalEdicion.telefono.trim(),
+      direccion: modalEdicion.direccion.trim(),
+      fecha_nacimiento: modalEdicion.fecha_nacimiento || null,
+    }
+    if (modalEdicion.nueva_contrasena.trim()) {
+      payload.nueva_contrasena = modalEdicion.nueva_contrasena.trim()
+    }
+
+    const res = await apiClient.put(`/admin/aspirantes/${modalEdicion.aspiranteId}`, payload)
+    modalEdicion.visible = false
+    mostrarNotificacion(res.data?.message || 'Aspirante actualizado correctamente.', 'success')
+    await cargarAspirantes(true)
+    notificarCambio('aspirante_actualizado')
+  } catch (err) {
+    const errs = err.response?.data?.errors
+    if (errs) {
+      modalEdicion.error = Object.values(errs).flat().join(' ')
+    } else {
+      modalEdicion.error = err.response?.data?.message || err.response?.data?.error || 'Error al actualizar los datos del aspirante.'
+    }
+  } finally {
+    modalEdicion.procesando = false
+  }
 }
 
 // Modal de confirmación para Bloqueo / Desbloqueo (Inhabilitación)
@@ -221,7 +322,12 @@ onUnmounted(() => {
     <!-- TARJETAS DE MÉTRICAS GLOBALES (5 KPI CARDS) -->
     <div class="metricas-grid">
       <!-- 1. Total Aspirantes -->
-      <div class="metric-card card-total">
+      <div
+        class="metric-card card-total metric-clickable"
+        :class="{ 'metric-active': filtroTipo === 'todos' && filtroEstado === 'todos' }"
+        @click="filtrarPorCardAspirante('todos')"
+        title="Mostrar todos los aspirantes"
+      >
         <div class="metric-icon-box icon-red">
           <svg class="icon-svg" viewBox="0 0 24 24">
             <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
@@ -238,7 +344,12 @@ onUnmounted(() => {
       </div>
 
       <!-- 2. Estudiantes Univalle -->
-      <div class="metric-card card-estudiantes">
+      <div
+        class="metric-card card-estudiantes metric-clickable"
+        :class="{ 'metric-active': filtroTipo === 'estudiantes' && filtroEstado === 'todos' }"
+        @click="filtrarPorCardAspirante('estudiantes')"
+        title="Filtrar estudiantes Univalle"
+      >
         <div class="metric-icon-box icon-indigo">
           <svg class="icon-svg" viewBox="0 0 24 24">
             <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
@@ -253,7 +364,12 @@ onUnmounted(() => {
       </div>
 
       <!-- 3. Egresados Univalle -->
-      <div class="metric-card card-egresados">
+      <div
+        class="metric-card card-egresados metric-clickable"
+        :class="{ 'metric-active': filtroTipo === 'egresados' && filtroEstado === 'todos' }"
+        @click="filtrarPorCardAspirante('egresados')"
+        title="Filtrar egresados Univalle"
+      >
         <div class="metric-icon-box icon-blue">
           <svg class="icon-svg" viewBox="0 0 24 24">
             <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
@@ -267,7 +383,12 @@ onUnmounted(() => {
       </div>
 
       <!-- 4. Comunidad Externa -->
-      <div class="metric-card card-externos">
+      <div
+        class="metric-card card-externos metric-clickable"
+        :class="{ 'metric-active': filtroTipo === 'externos' && filtroEstado === 'todos' }"
+        @click="filtrarPorCardAspirante('externos')"
+        title="Filtrar comunidad externa"
+      >
         <div class="metric-icon-box icon-emerald">
           <svg class="icon-svg" viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="10" />
@@ -283,7 +404,12 @@ onUnmounted(() => {
       </div>
 
       <!-- 5. Inhabilitados -->
-      <div class="metric-card card-inhabilitados">
+      <div
+        class="metric-card card-inhabilitados metric-clickable"
+        :class="{ 'metric-active': filtroEstado === 'inhabilitado' }"
+        @click="filtrarPorCardAspirante('inhabilitado')"
+        title="Filtrar aspirantes inhabilitados"
+      >
         <div class="metric-icon-box icon-rose">
           <svg class="icon-svg" viewBox="0 0 24 24">
             <circle cx="12" cy="12" r="10" />
@@ -571,6 +697,19 @@ onUnmounted(() => {
                     </svg>
                   </button>
 
+                  <!-- Botón Editar Aspirante y Contraseña -->
+                  <button
+                    type="button"
+                    class="btn-icon-action btn-edit-asp"
+                    title="Editar datos y restablecer contraseña"
+                    @click="abrirModalEditarAspirante(asp)"
+                  >
+                    <svg class="icon-svg icon-sm" viewBox="0 0 24 24">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                    </svg>
+                  </button>
+
                   <!-- Botón Inhabilitar / Habilitar -->
                   <button
                     type="button"
@@ -667,6 +806,125 @@ onUnmounted(() => {
       </div>
     </div>
 
+    <!-- MODAL DE EDICIÓN DE ASPIRANTE (DATOS SUSTANCIALES Y CONTRASEÑA) -->
+    <div
+      v-if="modalEdicion.visible"
+      class="confirm-modal-overlay"
+      @dblclick.self="cerrarModalEditarAspirante"
+    >
+      <div class="edit-asp-dialog" role="dialog" aria-modal="true">
+        <header class="edit-asp-header">
+          <div>
+            <span class="edit-asp-badge">Gestión de Cuenta y Datos</span>
+            <h3 class="edit-asp-title">Editar Aspirante</h3>
+          </div>
+          <button
+            type="button"
+            class="edit-asp-close"
+            @click="cerrarModalEditarAspirante"
+            :disabled="modalEdicion.procesando"
+          >
+            &times;
+          </button>
+        </header>
+
+        <form class="edit-asp-body" @submit.prevent="guardarEdicionAspirante">
+          <div class="edit-grid-2">
+            <div class="edit-field">
+              <label>Nombres <span class="req">*</span></label>
+              <input v-model="modalEdicion.nombres" type="text" required class="edit-input" />
+            </div>
+            <div class="edit-field">
+              <label>Apellidos <span class="req">*</span></label>
+              <input v-model="modalEdicion.apellidos" type="text" required class="edit-input" />
+            </div>
+          </div>
+
+          <div class="edit-grid-2">
+            <div class="edit-field">
+              <label>Tipo de Documento <span class="req">*</span></label>
+              <select v-model="modalEdicion.tipo_documento_id" class="edit-input" required>
+                <option
+                  v-for="td in (catalogos.tipos_documento?.length ? catalogos.tipos_documento : [{ tipo_documento_id: 1, nombre: 'Cédula de Ciudadanía (CC)' }])"
+                  :key="td.tipo_documento_id"
+                  :value="td.tipo_documento_id"
+                >
+                  {{ td.nombre }}
+                </option>
+              </select>
+            </div>
+            <div class="edit-field">
+              <label>Número de Documento <span class="req">*</span></label>
+              <input v-model="modalEdicion.numero_documento" type="text" required class="edit-input" />
+            </div>
+          </div>
+
+          <div class="edit-grid-2">
+            <div class="edit-field">
+              <label>Correo Electrónico <span class="req">*</span></label>
+              <input v-model="modalEdicion.correo" type="email" required class="edit-input" />
+            </div>
+            <div class="edit-field">
+              <label>Tipo de Aspirante <span class="req">*</span></label>
+              <select v-model="modalEdicion.tipo_aspirante_id" class="edit-input" required>
+                <option
+                  v-for="t in catalogos.tipos"
+                  :key="t.tipo_aspirante_id"
+                  :value="t.tipo_aspirante_id"
+                >
+                  {{ t.nombre }}
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <div class="edit-grid-3">
+            <div class="edit-field">
+              <label>Teléfono</label>
+              <input v-model="modalEdicion.telefono" type="text" class="edit-input" />
+            </div>
+            <div class="edit-field">
+              <label>Ciudad</label>
+              <input v-model="modalEdicion.ciudad" type="text" class="edit-input" />
+            </div>
+            <div class="edit-field">
+              <label>Fecha Nacimiento</label>
+              <input v-model="modalEdicion.fecha_nacimiento" type="date" class="edit-input" />
+            </div>
+          </div>
+
+          <div class="edit-field">
+            <label>Dirección de Residencia</label>
+            <input v-model="modalEdicion.direccion" type="text" class="edit-input" />
+          </div>
+
+          <div class="edit-password-box">
+            <label>Nueva Contraseña (opcional — dejar vacío para mantener la actual)</label>
+            <input
+              v-model="modalEdicion.nueva_contrasena"
+              type="password"
+              autocomplete="new-password"
+              class="edit-input"
+              placeholder="Mínimo 8 caracteres si deseas restablecerla"
+            />
+          </div>
+
+          <div v-if="modalEdicion.error" class="edit-error-box">
+            {{ modalEdicion.error }}
+          </div>
+
+          <footer class="edit-asp-footer">
+            <button type="button" class="btn-cancel" @click="cerrarModalEditarAspirante" :disabled="modalEdicion.procesando">
+              Cancelar
+            </button>
+            <button type="submit" class="btn-save-asp" :disabled="modalEdicion.procesando">
+              {{ modalEdicion.procesando ? 'Guardando...' : 'Guardar Cambios' }}
+            </button>
+          </footer>
+        </form>
+      </div>
+    </div>
+
     <!-- TOAST NOTIFICATION -->
     <transition name="toast-fade">
       <div
@@ -748,6 +1006,16 @@ onUnmounted(() => {
 .metric-card:hover {
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.metric-clickable {
+  cursor: pointer;
+}
+
+.metric-active {
+  border-color: #c20e1a;
+  box-shadow: 0 0 0 2px rgba(194, 14, 26, 0.14);
+  background: #fffafa;
 }
 
 .metric-icon-box {
@@ -1307,6 +1575,154 @@ onUnmounted(() => {
   align-items: center;
   text-align: center;
   gap: 0.85rem;
+}
+
+.btn-edit-asp {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.btn-edit-asp:hover {
+  background: #dbeafe;
+}
+
+.edit-asp-dialog {
+  background: #ffffff;
+  border-radius: 14px;
+  width: 100%;
+  max-width: 660px;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+}
+
+.edit-asp-header {
+  padding: 18px 22px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.edit-asp-badge {
+  display: inline-block;
+  background: #fff2f4;
+  color: #c20e1a;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  text-transform: uppercase;
+}
+
+.edit-asp-title {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: #0b1c30;
+}
+
+.edit-asp-close {
+  background: none;
+  border: none;
+  font-size: 24px;
+  color: #64748b;
+  cursor: pointer;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+}
+
+.edit-asp-close:hover {
+  background: #f1f5f9;
+  color: #0b1c30;
+}
+
+.edit-asp-body {
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.edit-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.edit-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px;
+}
+
+.edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.edit-field label,
+.edit-password-box label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.req {
+  color: #c20e1a;
+}
+
+.edit-input {
+  padding: 8px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.edit-password-box {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.edit-error-box {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+}
+
+.edit-asp-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.btn-save-asp {
+  background: #c20e1a;
+  color: #ffffff;
+  border: none;
+  padding: 9px 18px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-save-asp:hover {
+  background: #9b1d1c;
 }
 
 .confirm-icon-box {

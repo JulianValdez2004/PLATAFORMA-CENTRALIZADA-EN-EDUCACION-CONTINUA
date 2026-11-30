@@ -122,6 +122,29 @@ function abrirModalCorreccion(ins) {
   modalCorreccion.visible = true
 }
 
+function resumenCuotas(ins) {
+  const liq = ins?.liquidacion
+  const cuotas = Array.isArray(liq?.cuotas) ? liq.cuotas : []
+  if (liq?.modalidad_pago !== 'cuotas' || cuotas.length <= 1) {
+    return { esCuotas: false, total: 1, pagadas: 0, enRevision: 0, pendientes: 0, saldoPendiente: 0 }
+  }
+  const pagadas = cuotas.filter((c) => c.estado_pago === 'pagada').length
+  const enRevision = cuotas.filter((c) => c.estado_pago === 'en_revision').length
+  const pendientes = cuotas.filter((c) => c.estado_pago !== 'pagada').length
+  const saldoPendiente = cuotas
+    .filter((c) => c.estado_pago !== 'pagada')
+    .reduce((acc, c) => acc + Number(c.valor_esperado || 0), 0)
+
+  return {
+    esCuotas: true,
+    total: cuotas.length,
+    pagadas,
+    enRevision,
+    pendientes,
+    saldoPendiente,
+  }
+}
+
 function cerrarModalCorreccion() {
   if (modalCorreccion.procesando) return
   modalCorreccion.visible = false
@@ -344,24 +367,70 @@ onMounted(() => {
         <!-- KPI SUMMARY BAR -->
         <section class="kpi-strip">
           <div class="kpi-card" :class="{ active: filtroActivo === 'todas' }" @click="filtroActivo = 'todas'">
-            <span class="kpi-label">Total Solicitudes</span>
-            <strong class="kpi-value text-navy">{{ conteos.todas }}</strong>
+            <div class="kpi-icon-wrap kpi-icon-navy">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+                <path d="M15 2H9a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1Z" />
+              </svg>
+            </div>
+            <div class="kpi-text-col">
+              <span class="kpi-label">Total Solicitudes</span>
+              <strong class="kpi-value">{{ conteos.todas }}</strong>
+            </div>
           </div>
+
           <div class="kpi-card" :class="{ active: filtroActivo === 'espera' }" @click="filtroActivo = 'espera'">
-            <span class="kpi-label">En Espera de Revisión</span>
-            <strong class="kpi-value text-amber">{{ conteos.espera }}</strong>
+            <div class="kpi-icon-wrap kpi-icon-amber">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+            </div>
+            <div class="kpi-text-col">
+              <span class="kpi-label">En Espera de Revisión</span>
+              <strong class="kpi-value">{{ conteos.espera }}</strong>
+            </div>
           </div>
+
           <div class="kpi-card" :class="{ active: filtroActivo === 'aprobadas' }" @click="filtroActivo = 'aprobadas'">
-            <span class="kpi-label">Inscripciones Aprobadas</span>
-            <strong class="kpi-value text-green">{{ conteos.aprobadas }}</strong>
+            <div class="kpi-icon-wrap kpi-icon-green">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                <polyline points="22 4 12 14.01 9 11.01" />
+              </svg>
+            </div>
+            <div class="kpi-text-col">
+              <span class="kpi-label">Inscripciones Aprobadas</span>
+              <strong class="kpi-value">{{ conteos.aprobadas }}</strong>
+            </div>
           </div>
+
           <div class="kpi-card" :class="{ active: filtroActivo === 'devueltas' }" @click="filtroActivo = 'devueltas'">
-            <span class="kpi-label">Devueltas / Corrección</span>
-            <strong class="kpi-value text-orange">{{ conteos.devueltas }}</strong>
+            <div class="kpi-icon-wrap kpi-icon-orange">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                <line x1="12" y1="9" x2="12" y2="13" />
+                <line x1="12" y1="17" x2="12.01" y2="17" />
+              </svg>
+            </div>
+            <div class="kpi-text-col">
+              <span class="kpi-label">Devueltas / Corrección</span>
+              <strong class="kpi-value">{{ conteos.devueltas }}</strong>
+            </div>
           </div>
+
           <div class="kpi-card" :class="{ active: filtroActivo === 'rechazadas' }" @click="filtroActivo = 'rechazadas'">
-            <span class="kpi-label">No Admitidas / Rechazadas</span>
-            <strong class="kpi-value text-red">{{ conteos.rechazadas }}</strong>
+            <div class="kpi-icon-wrap kpi-icon-red">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="15" y1="9" x2="9" y2="15" />
+                <line x1="9" y1="9" x2="15" y2="15" />
+              </svg>
+            </div>
+            <div class="kpi-text-col">
+              <span class="kpi-label">No Admitidas / Rechazadas</span>
+              <strong class="kpi-value">{{ conteos.rechazadas }}</strong>
+            </div>
           </div>
         </section>
 
@@ -470,16 +539,31 @@ onMounted(() => {
               </div>
 
               <!-- CHIP DE ESTADO -->
-              <div class="card-header-right">
+              <div class="card-header-right" style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;">
                 <span
                   class="status-pill"
                   :class="'pill-' + clasificarEstado(ins.estado_inscripcion)"
                 >
-                  <span v-if="clasificarEstado(ins.estado_inscripcion) === 'espera'">⏳ En Espera de Revisión</span>
-                  <span v-else-if="clasificarEstado(ins.estado_inscripcion) === 'aprobadas'">✔ Inscripción Aprobada</span>
-                  <span v-else-if="clasificarEstado(ins.estado_inscripcion) === 'devueltas'">⚠️ Devuelta (Requiere Corrección)</span>
-                  <span v-else-if="clasificarEstado(ins.estado_inscripcion) === 'rechazadas'">✖ Solicitud Rechazada</span>
+                  <span v-if="clasificarEstado(ins.estado_inscripcion) === 'espera'">En Espera de Revisión</span>
+                  <span v-else-if="clasificarEstado(ins.estado_inscripcion) === 'aprobadas'">Inscrito (Aprobada)</span>
+                  <span v-else-if="clasificarEstado(ins.estado_inscripcion) === 'devueltas'">Devuelta (Requiere Corrección)</span>
+                  <span v-else-if="clasificarEstado(ins.estado_inscripcion) === 'rechazadas'">Solicitud Rechazada</span>
                 </span>
+
+                <template v-if="clasificarEstado(ins.estado_inscripcion) === 'aprobadas' && resumenCuotas(ins).esCuotas">
+                  <span
+                    v-if="resumenCuotas(ins).pendientes > 0"
+                    style="font-size:0.75rem;font-weight:700;padding:3px 9px;border-radius:9999px;background:#FFF7ED;color:#C2410C;border:1px solid #FED7AA;"
+                  >
+                    Debe {{ resumenCuotas(ins).pendientes }} cuota(s) &bull; Saldo: {{ formatearPrecio(resumenCuotas(ins).saldoPendiente) }}
+                  </span>
+                  <span
+                    v-else
+                    style="font-size:0.75rem;font-weight:700;padding:3px 9px;border-radius:9999px;background:#ECFDF5;color:#047857;border:1px solid #A7F3D0;"
+                  >
+                    Al día ({{ resumenCuotas(ins).total }}/{{ resumenCuotas(ins).total }} cuotas)
+                  </span>
+                </template>
               </div>
             </header>
 
@@ -602,7 +686,7 @@ onMounted(() => {
                   <div class="cuota-top">
                     <strong>Cuota #{{ c.numero_cuota }}</strong>
                     <span class="cuota-pill" :class="'pill-' + c.estado_pago">
-                      {{ c.estado_pago === 'pagada' ? 'Pagada ✅' : (c.estado_pago === 'en_revision' ? 'En Revisión ⏳' : (c.estado_pago === 'rechazada' ? 'Devuelta ⚠️' : 'Pendiente')) }}
+                      {{ c.estado_pago === 'pagada' ? 'Pagada' : (c.estado_pago === 'en_revision' ? 'En Revisión' : (c.estado_pago === 'rechazada' ? 'Devuelta' : 'Pendiente')) }}
                     </span>
                   </div>
 
@@ -614,7 +698,10 @@ onMounted(() => {
                   </div>
 
                   <!-- BOTÓN PARA SUBIR COMPROBANTE CUOTA SUBSECUENTE -->
-                  <div v-if="c.numero_cuota > 1 && ['pendiente', 'rechazada'].includes(c.estado_pago)" class="cuota-bot-action">
+                  <div
+                    v-if="c.numero_cuota > 1 && ['pendiente', 'rechazada'].includes(c.estado_pago) && !['rechazada', 'cancelada'].includes(ins.estado_inscripcion)"
+                    class="cuota-bot-action"
+                  >
                     <button
                       type="button"
                       class="btn-subir-cuota-action"
@@ -658,7 +745,7 @@ onMounted(() => {
                     <polyline points="13 2 13 9 20 9"/>
                   </svg>
                   <span class="doc-chip-name">{{ doc.tipo_soporte }}</span>
-                  <span v-if="doc.estado === 'rechazado'" class="chip-state-sub">❌ Rechazado</span>
+                  <span v-if="doc.estado === 'rechazado'" class="chip-state-sub">Rechazado</span>
                   <svg class="external-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
                     <polyline points="15 3 21 3 21 9" />
@@ -791,7 +878,7 @@ onMounted(() => {
                   v-if="modalCorreccion.nombresArchivos[doc.documento_inscripcion_id]"
                   class="selected-file-chip"
                 >
-                  ✔ {{ modalCorreccion.nombresArchivos[doc.documento_inscripcion_id] }}
+                  {{ modalCorreccion.nombresArchivos[doc.documento_inscripcion_id] }}
                 </span>
                 <span v-else class="no-file-label">Formatos admitidos: PDF, JPG, PNG (Máx 10 MB)</span>
               </div>
@@ -833,7 +920,7 @@ onMounted(() => {
     <!-- MODAL DE SUBIDA DE COMPROBANTE PARA CUOTAS (DOBLE CLIC PARA CERRAR, SIN BLUR) -->
     <div
       v-if="modalCuota.visible"
-      class="modal-overlay"
+      class="modal-backdrop"
       @dblclick.self="cerrarModalCuota"
     >
       <div class="modal-card modal-correccion-dialog" role="dialog" aria-modal="true">
@@ -844,9 +931,10 @@ onMounted(() => {
           </div>
           <button
             type="button"
-            class="btn-close"
+            class="btn-close-modal"
             @click="cerrarModalCuota"
             :disabled="modalCuota.procesando"
+            aria-label="Cerrar modal"
           >
             &times;
           </button>
@@ -860,7 +948,7 @@ onMounted(() => {
               <line x1="12" y1="8" x2="12.01" y2="8" />
             </svg>
             <p>
-              Estás registrando el soporte para la <strong>Cuota #{{ modalCuota.cuota?.numero_cuota }}</strong> por valor esperado de <strong>{{ formatearPrecio(modalCuota.cuota?.valor_esperado) }}</strong>. Tu comprobante se guardará en tu carpeta de Google Drive y pasará a revisión de Coordinación.
+              Estás registrando el soporte para la <strong>Cuota #{{ modalCuota.cuota?.numero_cuota }}</strong> por valor esperado de <strong>{{ formatearPrecio(modalCuota.cuota?.valor_esperado) }}</strong>. Tu comprobante se guardará de forma segura en la plataforma y pasará a revisión de Coordinación.
             </p>
           </div>
 
@@ -907,7 +995,7 @@ onMounted(() => {
             :disabled="modalCuota.procesando || !modalCuota.archivo"
           >
             <span v-if="!modalCuota.procesando">Enviar Comprobante</span>
-            <span v-else>Enviando a Google Drive...</span>
+            <span v-else>Enviando comprobante...</span>
           </button>
         </footer>
       </div>
@@ -1153,12 +1241,60 @@ onMounted(() => {
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 8px;
-  padding: 1rem 1.15rem;
+  padding: 1rem 1.1rem;
   display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.85rem;
   cursor: pointer;
   transition: all 0.2s ease;
+}
+
+.kpi-icon-wrap {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.kpi-icon-wrap svg {
+  width: 20px;
+  height: 20px;
+}
+
+.kpi-icon-navy {
+  background: #eff6ff;
+  color: #1e40af;
+}
+
+.kpi-icon-amber {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.kpi-icon-green {
+  background: #dcfce7;
+  color: #16a34a;
+}
+
+.kpi-icon-orange {
+  background: #ffedd5;
+  color: #ea580c;
+}
+
+.kpi-icon-red {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.kpi-text-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
 }
 
 .kpi-card:hover {
@@ -1184,6 +1320,7 @@ onMounted(() => {
   font-size: 1.65rem;
   font-weight: 800;
   line-height: 1;
+  color: #0b1c30;
 }
 
 .text-navy { color: #0b1c30; }
@@ -1843,11 +1980,11 @@ onMounted(() => {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.65);
+  background: rgba(15, 23, 42, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+  z-index: 2000;
   padding: 1.5rem;
 }
 
@@ -1898,13 +2035,22 @@ onMounted(() => {
 .btn-close-modal {
   background: none;
   border: none;
-  font-size: 1.5rem;
-  color: #94a3b8;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.65rem;
+  color: #64748b;
   cursor: pointer;
   line-height: 1;
+  padding: 0;
+  transition: background-color 0.15s, color 0.15s;
 }
 
 .btn-close-modal:hover {
+  background-color: #f1f5f9;
   color: #0f172a;
 }
 
@@ -2276,6 +2422,34 @@ onMounted(() => {
 }
 
 /* Modal Subir Cuota Dropzone */
+.alert-info-drive {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e40af;
+  padding: 0.85rem 1rem;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.alert-info-drive svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.alert-info-drive p {
+  margin: 0;
+}
+
+.file-input-hidden {
+  display: none;
+}
+
 .upload-cuota-dropzone {
   margin: 1.25rem 0;
 }

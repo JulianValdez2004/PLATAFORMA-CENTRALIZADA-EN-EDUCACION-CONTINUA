@@ -31,9 +31,9 @@ class RegistroAspiranteController extends Controller
         $validated = $request->validate([
             'correo' => 'required|email|max:150|unique:usuarios,correo',
             'password' => 'required|string|min:8|confirmed',
-            'telefono' => 'required|regex:/^[0-9]+$/|max:30',
+            'telefono' => 'required|regex:/^[0-9]+$/|max:30|unique:tbl_aspirantes,telefono',
             'tipo_documento_id' => 'required|integer|exists:tbl_tipos_documento_identidad,tipo_documento_id',
-            'numero_documento' => 'required|regex:/^[0-9]+$/|max:50',
+            'numero_documento' => 'required|regex:/^[0-9]+$/|max:50|unique:tbl_aspirantes,numero_documento',
             'nombres' => 'required|string|max:100',
             'apellidos' => 'required|string|max:100',
             'fecha_nacimiento' => 'required|date|before:today',
@@ -44,7 +44,7 @@ class RegistroAspiranteController extends Controller
             // Campos condicionales carrera
             'carrera_id' => 'nullable|integer|exists:tbl_carreras_univalle,carrera_id',
 
-            // Campos condicionales acudiente (si es menor de edad)
+            // Campos condicionales acudiente (si es menor de edad - se permiten datos repetidos entre acudientes)
             'acudiente_numero_documento' => 'nullable|regex:/^[0-9]+$/|max:50',
             'acudiente_nombres' => 'nullable|string|max:100',
             'acudiente_apellidos' => 'nullable|string|max:100',
@@ -54,12 +54,14 @@ class RegistroAspiranteController extends Controller
             // Campos condicionales laborales (si es mayor de edad y egresado/externo)
             'empresa' => 'nullable|string|max:150',
             'profesion' => 'nullable|string|max:150',
+        ], [
+            'correo.unique' => 'Ya existe una cuenta registrada con este correo electrónico.',
+            'telefono.unique' => 'Ya existe un aspirante registrado con este número de teléfono.',
+            'numero_documento.unique' => 'Ya existe un aspirante registrado con este número de documento.',
         ]);
 
-        // 2. Validación de unicidad de documento en aspirantes
-        $existeDocumento = Aspirante::where('tipo_documento_id', $validated['tipo_documento_id'])
-            ->where('numero_documento', trim($validated['numero_documento']))
-            ->exists();
+        // 2. Validación adicional de unicidad de documento en aspirantes
+        $existeDocumento = Aspirante::where('numero_documento', trim($validated['numero_documento']))->exists();
 
         if ($existeDocumento) {
             return response()->json([
@@ -154,6 +156,7 @@ class RegistroAspiranteController extends Controller
                     'apellidos' => trim($validated['apellidos']),
                     'fecha_nacimiento' => $validated['fecha_nacimiento'],
                     'ciudad' => trim($validated['ciudad']),
+                    'telefono' => trim($validated['telefono']),
                     'genero' => trim($validated['genero']),
                 ]);
 
@@ -210,6 +213,7 @@ class RegistroAspiranteController extends Controller
                 'mensaje' => 'Registro de aspirante completado exitosamente.',
                 'access_token' => $resultado['access_token'],
                 'token_type' => 'Bearer',
+                'inactividad_minutos' => 30,
                 'usuario' => $resultado['usuario'],
             ], Response::HTTP_CREATED);
 

@@ -6,9 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Aspirante;
 use App\Models\CarreraUnivalle;
 use App\Models\TipoAspirante;
+use App\Models\TipoDocumento;
 use App\Models\Usuario;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Symfony\Component\HttpFoundation\Response;
 
 class AspiranteAdminController extends Controller
@@ -220,12 +223,15 @@ class AspiranteAdminController extends Controller
             ->orderBy('nombre')
             ->get();
 
+        $tiposDocumento = TipoDocumento::select('tipo_documento_id', 'nombre')->orderBy('tipo_documento_id')->get();
+
         return response()->json([
             'status' => 'success',
             'metricas' => $metricas,
             'total_filtrados' => $data->count(),
             'catalogos_filtros' => [
                 'tipos' => $tiposAspirantes,
+                'tipos_documento' => $tiposDocumento,
                 'ciudades' => $ciudadesExistentes,
                 'carreras' => $carrerasUnivalle,
             ],
@@ -374,6 +380,63 @@ class AspiranteAdminController extends Controller
                 ? "Cuenta del aspirante {$asp->nombres} {$asp->apellidos} habilitada correctamente."
                 : "Cuenta del aspirante {$asp->nombres} {$asp->apellidos} inhabilitada correctamente.",
             'nuevo_estado' => $nuevoEstado,
+            'aspirante_id' => $asp->aspirante_id,
+        ]);
+    }
+
+    /**
+     * Actualiza los datos sustanciales del aspirante y opcionalmente su contraseña desde Administración.
+     */
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $asp = Aspirante::with('usuario')->find($id);
+        if (!$asp || !$asp->usuario) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Aspirante o usuario asociado no encontrado.',
+            ], Response::HTTP_NOT_FOUND);
+        }
+
+        $usuario = $asp->usuario;
+
+        $validated = $request->validate([
+            'nombres' => 'required|string|max:120',
+            'apellidos' => 'required|string|max:120',
+            'tipo_documento_id' => 'required|integer|exists:tbl_tipos_documento,tipo_documento_id',
+            'numero_documento' => "required|string|max:30|unique:tbl_aspirantes,numero_documento,{$asp->aspirante_id},aspirante_id",
+            'correo' => "required|email|max:150|unique:usuarios,correo,{$usuario->usuario_id},usuario_id",
+            'tipo_aspirante_id' => 'required|integer|exists:tbl_tipos_aspirante,tipo_aspirante_id',
+            'ciudad' => 'nullable|string|max:100',
+            'telefono' => 'nullable|string|max:30',
+            'direccion' => 'nullable|string|max:200',
+            'fecha_nacimiento' => 'nullable|date',
+            'nueva_contrasena' => 'nullable|string|min:8',
+        ]);
+
+        DB::transaction(function () use ($asp, $usuario, $validated) {
+            $asp->nombres = trim($validated['nombres']);
+            $asp->apellidos = trim($validated['apellidos']);
+            $asp->tipo_documento_id = (int) $validated['tipo_documento_id'];
+            $asp->numero_documento = trim($validated['numero_documento']);
+            $asp->tipo_aspirante_id = (int) $validated['tipo_aspirante_id'];
+            $asp->ciudad = isset($validated['ciudad']) ? trim($validated['ciudad']) : $asp->ciudad;
+            $asp->telefono = isset($validated['telefono']) ? trim($validated['telefono']) : $asp->telefono;
+            $asp->direccion = isset($validated['direccion']) ? trim($validated['direccion']) : $asp->direccion;
+            if (!empty($validated['fecha_nacimiento'])) {
+                $asp->fecha_nacimiento = $validated['fecha_nacimiento'];
+            }
+            $asp->save();
+
+            $usuario->correo = strtolower(trim($validated['correo']));
+            if (!empty($validated['nueva_contrasena'])) {
+                $usuario->password_hash = Hash::make($validated['nueva_contrasena']);
+            }
+            $usuario->save();
+        });
+
+        return response()->json([
+            'status' => 'success',
+            'message' => "Datos del aspirante {$asp->nombres} {$asp->apellidos} actualizados correctamente.",
             'aspirante_id' => $asp->aspirante_id,
         ]);
     }

@@ -174,11 +174,10 @@
           </div>
         </div>
 
-        <!-- FILA DE 3 COLUMNAS: TIPO DOC, NÚMERO DOC, FECHA NACIMIENTO -->
-        <!-- NOTA: Las 3 etiquetas tienen altura idéntica para alineación perfecta -->
-        <div class="grid-3 aligned-row">
+        <!-- FILA 1 DE 2 COLUMNAS: TIPO DOC Y NÚMERO DOC -->
+        <div class="grid-2">
           <div class="form-group">
-            <label class="label aligned-label">Tipo de Documento <span class="req">*</span></label>
+            <label class="label">Tipo de Documento <span class="req">*</span></label>
             <select v-model="formulario.tipo_documento_id" class="select" required>
               <option :value="null">Seleccionar tipo...</option>
               <option
@@ -189,11 +188,10 @@
                 {{ tipo.nombre }}
               </option>
             </select>
-            <div class="field-feedback-spacer"></div>
           </div>
 
           <div class="form-group">
-            <label class="label aligned-label">Número de Documento <span class="req">*</span></label>
+            <label class="label">Número de Documento <span class="req">*</span></label>
             <input
               type="text"
               inputmode="numeric"
@@ -203,11 +201,22 @@
               placeholder="Ej. 1114885230"
               required
             />
-            <div class="field-feedback-spacer"></div>
+          </div>
+        </div>
+
+        <!-- FILA 2 DE 2 COLUMNAS: GÉNERO Y FECHA DE NACIMIENTO -->
+        <div class="grid-2">
+          <div class="form-group">
+            <label class="label">Género <span class="req">*</span></label>
+            <select v-model="formulario.genero" class="select" required>
+              <option value="Femenino">Femenino</option>
+              <option value="Masculino">Masculino</option>
+              <option value="Otro">Otro / Prefiero no decir</option>
+            </select>
           </div>
 
           <div class="form-group">
-            <label class="label aligned-label">Fecha de Nacimiento <span class="req">*</span></label>
+            <label class="label">Fecha de Nacimiento <span class="req">*</span></label>
             <input
               type="date"
               v-model="formulario.fecha_nacimiento"
@@ -215,7 +224,6 @@
               @change="calcularEdad"
               required
             />
-            <!-- FEEDBACK DE EDAD UBICADO DEBAJO DEL INPUT PARA NO DESALINEAR -->
             <div class="field-feedback">
               <span
                 v-if="edadCalculada !== null"
@@ -235,74 +243,48 @@
           </div>
         </div>
 
+        <!-- FILA 3 DE 2 COLUMNAS: DEPARTAMENTO Y CIUDAD -->
         <div class="grid-2">
           <div class="form-group">
-            <label class="label">Género <span class="req">*</span></label>
-            <select v-model="formulario.genero" class="select" required>
-              <option value="Femenino">Femenino</option>
-              <option value="Masculino">Masculino</option>
-              <option value="Otro">Otro / Prefiero no decir</option>
+            <label class="label">Departamento de Residencia <span class="req">*</span></label>
+            <select
+              v-model="departamentoSeleccionadoId"
+              class="input"
+              required
+              :disabled="cargandoDepartamentos"
+              @change="onDepartamentoChange"
+            >
+              <option value="" disabled>
+                {{ cargandoDepartamentos ? 'Cargando departamentos...' : 'Selecciona un departamento...' }}
+              </option>
+              <option
+                v-for="dep in departamentosColombia"
+                :key="dep.id"
+                :value="dep.id"
+              >
+                {{ dep.name }}
+              </option>
             </select>
           </div>
           <div class="form-group">
             <label class="label">Ciudad o Municipio de Residencia <span class="req">*</span></label>
             <select
-              v-model="formulario.ciudad"
+              v-model="ciudadSeleccionada"
               class="input"
               required
+              :disabled="!departamentoSeleccionadoId || cargandoCiudades"
+              @change="actualizarCiudadCompuesta"
             >
-              <option value="" disabled>Selecciona tu ciudad o municipio...</option>
-              <optgroup label="Valle del Cauca (Región Sede)">
-                <option value="Palmira">Palmira (Sede)</option>
-                <option value="Cali">Cali</option>
-                <option value="Guadalajara de Buga">Guadalajara de Buga</option>
-                <option value="Tuluá">Tuluá</option>
-                <option value="Yumbo">Yumbo</option>
-                <option value="Jamundí">Jamundí</option>
-                <option value="Candelaria">Candelaria</option>
-                <option value="Pradera">Pradera</option>
-                <option value="Florida">Florida</option>
-                <option value="El Cerrito">El Cerrito</option>
-                <option value="Ginebra">Ginebra</option>
-                <option value="Cartago">Cartago</option>
-                <option value="Buenaventura">Buenaventura</option>
-                <option value="Roldanillo">Roldanillo</option>
-                <option value="Sevilla">Sevilla</option>
-                <option value="Zarzal">Zarzal</option>
-                <option value="Caicedonia">Caicedonia</option>
-                <option value="Dagua">Dagua</option>
-                <option value="La Cumbre">La Cumbre</option>
-                <option value="Vijes">Vijes</option>
-                <option value="Guacarí">Guacarí</option>
-              </optgroup>
-              <optgroup label="Principales Capitales y Ciudades de Colombia">
-                <option value="Bogotá D.C.">Bogotá D.C.</option>
-                <option value="Medellín">Medellín</option>
-                <option value="Barranquilla">Barranquilla</option>
-                <option value="Cartagena">Cartagena</option>
-                <option value="Bucaramanga">Bucaramanga</option>
-                <option value="Pereira">Pereira</option>
-                <option value="Manizales">Manizales</option>
-                <option value="Armenia">Armenia</option>
-                <option value="Popayán">Popayán</option>
-                <option value="Pasto">Pasto</option>
-                <option value="Ibagué">Ibagué</option>
-                <option value="Neiva">Neiva</option>
-                <option value="Villavicencio">Villavicencio</option>
-                <option value="Santa Marta">Santa Marta</option>
-                <option value="Valledupar">Valledupar</option>
-                <option value="Montería">Montería</option>
-                <option value="Sincelejo">Sincelejo</option>
-                <option value="Cúcuta">Cúcuta</option>
-                <option value="Tunja">Tunja</option>
-                <option value="Riohacha">Riohacha</option>
-                <option value="Quibdó">Quibdó</option>
-                <option value="Florencia">Florencia</option>
-                <option value="Yopal">Yopal</option>
-              </optgroup>
-              <optgroup label="Otras Regiones">
-                <option value="Otro Municipio de Colombia">Otro Municipio de Colombia</option>
-              </optgroup>
+              <option value="" disabled>
+                {{ !departamentoSeleccionadoId ? 'Primero selecciona un departamento...' : (cargandoCiudades ? 'Cargando ciudades...' : 'Selecciona tu ciudad o municipio...') }}
+              </option>
+              <option
+                v-for="city in ciudadesColombia"
+                :key="city.id"
+                :value="city.name"
+              >
+                {{ city.name }}
+              </option>
             </select>
           </div>
         </div>
@@ -473,6 +455,7 @@
             <input
               type="password"
               v-model="formulario.password"
+              autocomplete="new-password"
               class="input"
               placeholder="Mínimo 8 caracteres"
               required
@@ -483,6 +466,7 @@
             <input
               type="password"
               v-model="formulario.password_confirmation"
+              autocomplete="new-password"
               class="input"
               :class="{
                 'input-valid': passwordCoincide === true,
@@ -494,10 +478,10 @@
             <!-- Validación reactiva mientras el usuario escribe -->
             <div v-if="formulario.password_confirmation" class="password-match-status">
               <span v-if="passwordCoincide" class="match-text match-ok">
-                ✔ Las contraseñas coinciden
+                Las contraseñas coinciden
               </span>
               <span v-else class="match-text match-err">
-                ✖ Las contraseñas no coinciden
+                Las contraseñas no coinciden
               </span>
             </div>
           </div>
@@ -536,6 +520,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useCatalogosStore } from '../stores/catalogos'
+import { obtenerDepartamentosColombia, obtenerCiudadesPorDepartamento } from '../services/colombiaApi'
 import AppPublicHeader from '../components/layout/AppPublicHeader.vue'
 import AppPublicFooter from '../components/layout/AppPublicFooter.vue'
 
@@ -546,6 +531,13 @@ const catalogosStore = useCatalogosStore()
 const errorMensaje = ref(null)
 const edadCalculada = ref(null)
 
+const departamentosColombia = ref([])
+const ciudadesColombia = ref([])
+const cargandoDepartamentos = ref(false)
+const cargandoCiudades = ref(false)
+const departamentoSeleccionadoId = ref('')
+const ciudadSeleccionada = ref('')
+
 const formulario = reactive({
   tipo_aspirante_id: null,
   tipo_aspirante_slug: null,
@@ -555,7 +547,7 @@ const formulario = reactive({
   tipo_documento_id: null,
   numero_documento: '',
   fecha_nacimiento: '',
-  ciudad: 'Palmira',
+  ciudad: '',
   genero: 'Femenino',
   correo: '',
   telefono: '',
@@ -571,8 +563,42 @@ const formulario = reactive({
   acepta_terminos: true,
 })
 
+function actualizarCiudadCompuesta() {
+  const dep = departamentosColombia.value.find((d) => String(d.id) === String(departamentoSeleccionadoId.value))
+  if (dep && ciudadSeleccionada.value) {
+    formulario.ciudad = `${dep.name}, ${ciudadSeleccionada.value}`
+  } else {
+    formulario.ciudad = ''
+  }
+}
+
+async function onDepartamentoChange() {
+  ciudadSeleccionada.value = ''
+  formulario.ciudad = ''
+  ciudadesColombia.value = []
+  if (!departamentoSeleccionadoId.value) return
+  cargandoCiudades.value = true
+  try {
+    ciudadesColombia.value = await obtenerCiudadesPorDepartamento(departamentoSeleccionadoId.value)
+  } catch {
+    ciudadesColombia.value = []
+  } finally {
+    cargandoCiudades.value = false
+  }
+}
+
 onMounted(async () => {
   await catalogosStore.cargarCatalogos()
+
+  // Cargar departamentos desde API de Colombia
+  cargandoDepartamentos.value = true
+  try {
+    departamentosColombia.value = await obtenerDepartamentosColombia()
+  } catch {
+    departamentosColombia.value = []
+  } finally {
+    cargandoDepartamentos.value = false
+  }
 
   // Seleccionar valor por defecto de tipo documento (Cédula de Ciudadanía si existe)
   if (catalogosStore.tiposDocumento.length > 0) {
@@ -857,7 +883,7 @@ async function ejecutarRegistro() {
 /* CONTAINER */
 .container {
   max-width: 960px;
-  margin: 2.5rem auto 0;
+  margin: 2.5rem auto;
   padding: 0 1.5rem;
 }
 

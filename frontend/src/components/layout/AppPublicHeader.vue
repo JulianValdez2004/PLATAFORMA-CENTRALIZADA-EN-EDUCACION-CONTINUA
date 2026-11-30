@@ -107,12 +107,15 @@
                   </div>
 
                   <div class="notif-popover-list">
+                    <div v-if="listaNotificaciones.length === 0" class="notif-empty-state" style="padding:1.25rem 1rem;text-align:center;font-size:0.82rem;color:#64748b;">
+                      No tienes notificaciones recientes.
+                    </div>
                     <div
                       v-for="notif in listaNotificaciones"
                       :key="notif.id"
                       class="notif-popover-item"
                       :class="{ 'item-unread': !notif.leida }"
-                      @click="notif.leida = true"
+                      @click="abrirNotificacion(notif)"
                     >
                       <div class="notif-bullet" :class="{ active: !notif.leida }"></div>
                       <div class="notif-text-wrap">
@@ -215,6 +218,20 @@
                     <span>Oferta Académica</span>
                   </button>
 
+                  <button
+                    v-if="authStore.isAspirante"
+                    type="button"
+                    class="dropdown-action-item"
+                    role="menuitem"
+                    @click="mostrarMenuUsuario = false; authStore.abrirConfigAspirante()"
+                  >
+                    <svg class="dropdown-item-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="3" />
+                      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                    </svg>
+                    <span>Configuración</span>
+                  </button>
+
                   <div class="panel-divider"></div>
 
                   <button
@@ -249,10 +266,11 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import { useSoporteStore } from '../../stores/soporte'
+import { useNotificacionesStore } from '../../stores/notificaciones'
 
 const emit = defineEmits(['ayuda'])
 
@@ -260,6 +278,7 @@ const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
 const soporteStore = useSoporteStore()
+const notificacionesStore = useNotificacionesStore()
 
 // Menús desplegables
 const mostrarMenuUsuario = ref(false)
@@ -267,36 +286,28 @@ const mostrarNotificaciones = ref(false)
 const menuRef = ref(null)
 const notifRef = ref(null)
 
-const listaNotificaciones = ref([
-  {
-    id: 1,
-    titulo: 'Convocatoria 2026-1 Abierta',
-    mensaje: 'Inscripciones abiertas para diplomados y cursos del periodo oportuno.',
-    tiempo: 'Hace 1 hora',
-    leida: false,
-  },
-  {
-    id: 2,
-    titulo: 'Repositorio Institucional',
-    mensaje: 'Tus comprobantes se gestionan de forma segura en las carpetas institucionales.',
-    tiempo: 'Hace 3 horas',
-    leida: false,
-  },
-])
+const listaNotificaciones = computed(() => notificacionesStore.notificaciones)
 
-const notificacionesNoLeidas = computed(() => {
-  return listaNotificaciones.value.filter((n) => !n.leida).length
-})
+const notificacionesNoLeidas = computed(() => notificacionesStore.noLeidas)
 
 function marcarTodasLeidas() {
-  listaNotificaciones.value.forEach((n) => {
-    n.leida = true
-  })
+  notificacionesStore.marcarTodasLeidas()
 }
 
 function toggleNotificaciones() {
   mostrarNotificaciones.value = !mostrarNotificaciones.value
-  if (mostrarNotificaciones.value) mostrarMenuUsuario.value = false
+  if (mostrarNotificaciones.value) {
+    mostrarMenuUsuario.value = false
+    notificacionesStore.cargarNotificaciones()
+  }
+}
+
+function abrirNotificacion(notif) {
+  notificacionesStore.marcarLeida(notif)
+  mostrarNotificaciones.value = false
+  if (notif?.ruta_destino) {
+    router.push(notif.ruta_destino)
+  }
 }
 
 function toggleMenuUsuario() {
@@ -326,29 +337,33 @@ function emitirAyuda() {
   emit('ayuda')
 }
 
-// Helpers de identidad
+// Helpers de identidad (unificados con CatalogoView para evitar saltos de layout)
 const inicialesUsuario = computed(() => {
-  const nombre = authStore.user?.nombres_apellidos || authStore.user?.correo || authStore.user?.email || 'A'
-  const partes = nombre.trim().split(' ')
-  if (partes.length >= 2) {
-    return (partes[0][0] + partes[1][0]).toUpperCase()
+  const nombre = authStore.user?.nombres_apellidos || authStore.user?.nombre_usuario || authStore.user?.correo || 'UN'
+  const partes = nombre.trim().split(/\s+/).filter(Boolean)
+  if (partes.length === 0) return 'UN'
+  if (partes.length === 1) {
+    return partes[0].substring(0, 2).toUpperCase()
   }
-  return nombre.substring(0, 2).toUpperCase()
+  return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase()
 })
 
 const nombreCortoUsuario = computed(() => {
-  const nombre = authStore.user?.nombres_apellidos || authStore.user?.correo || authStore.user?.email || 'Aspirante'
-  return nombre.split(' ')[0]
+  const nombre = authStore.user?.nombres_apellidos || authStore.user?.nombre_usuario || 'Aspirante'
+  const partes = nombre.trim().split(/\s+/).filter(Boolean)
+  if (partes.length >= 2) {
+    return `${partes[0]} ${partes[1]}`
+  }
+  return nombre
 })
 
 const nombreCompletoUsuario = computed(() => {
-  return authStore.user?.nombres_apellidos || authStore.user?.correo || authStore.user?.email || 'Aspirante Institucional'
+  return authStore.user?.nombres_apellidos || authStore.user?.nombre_usuario || 'Aspirante Univalle'
 })
 
 const etiquetaRol = computed(() => {
-  if (authStore.isAdmin) return 'ADMINISTRADOR'
-  if (authStore.user?.rol?.nombre) return authStore.user.rol.nombre.toUpperCase()
-  return 'ASPIRANTE'
+  const r = authStore.user?.rol?.nombre || authStore.userRole || 'ASPIRANTE'
+  return String(r).toUpperCase()
 })
 
 // Cierre al hacer click afuera
@@ -363,7 +378,18 @@ function handleClickAfuera(e) {
 
 onMounted(() => {
   window.addEventListener('click', handleClickAfuera)
+  if (authStore.isAuthenticated) {
+    notificacionesStore.cargarNotificaciones()
+  }
 })
+
+watch(
+  () => authStore.isAuthenticated,
+  (val) => {
+    if (val) notificacionesStore.cargarNotificaciones()
+    else notificacionesStore.limpiar()
+  }
+)
 
 onUnmounted(() => {
   window.removeEventListener('click', handleClickAfuera)
@@ -379,7 +405,6 @@ onUnmounted(() => {
   top: 0;
   z-index: 50;
   width: 100%;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 .header-container {

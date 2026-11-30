@@ -10,33 +10,88 @@ const pestanaActiva = ref('inscripciones') // 'inscripciones' | 'plantillas'
 // --- ESTADOS DE INSCRIPCIONES ---
 const inscripciones = ref([])
 const ofertas = ref([])
+const periodos = ref([])
 const cargandoInscripciones = ref(false)
 const errorInscripciones = ref('')
 
 // Filtros Inscripciones
 const busqueda = ref('')
+const filtroPeriodo = ref('todos')
 const filtroEstado = ref('todos')
 const filtroOferta = ref('todas')
 
-// Métricas de Inscripciones
+// Inscripciones filtradas únicamente por periodo académico (base para las KPI cards)
+const inscripcionesPorPeriodo = computed(() => {
+  if (filtroPeriodo.value === 'todos') {
+    return inscripciones.value
+  }
+  return inscripciones.value.filter(
+    (ins) => Number(ins.oferta_academica?.periodo_academico_id) === Number(filtroPeriodo.value)
+  )
+})
+
+const ofertasFiltradasPorPeriodo = computed(() => {
+  if (filtroPeriodo.value === 'todos') {
+    return ofertas.value
+  }
+  return ofertas.value.filter(
+    (of) => Number(of.periodo_academico_id) === Number(filtroPeriodo.value)
+  )
+})
+
+watch(filtroPeriodo, () => {
+  filtroOferta.value = 'todas'
+})
+
+// Métricas de Inscripciones (variables únicamente por el filtro de periodo académico)
 const metricas = computed(() => {
-  const total = inscripciones.value.length
-  const pendientes = inscripciones.value.filter((i) => i.estado_inscripcion === 'pendiente').length
-  const aprobadas = inscripciones.value.filter((i) => ['aprobada', 'aceptada'].includes(i.estado_inscripcion)).length
-  const devueltas = inscripciones.value.filter((i) => ['devuelta', 'en_devolucion'].includes(i.estado_inscripcion)).length
+  const base = inscripcionesPorPeriodo.value
+  const total = base.length
+  const pendientes = base.filter((i) => i.estado_inscripcion === 'pendiente').length
+  const aprobadas = base.filter((i) => ['aprobada', 'aceptada'].includes(i.estado_inscripcion)).length
+  const devueltas = base.filter((i) => ['devuelta', 'en_devolucion'].includes(i.estado_inscripcion)).length
 
   return { total, pendientes, aprobadas, devueltas }
 })
 
+function resumenCuotas(ins) {
+  const liq = ins?.liquidacion
+  const cuotas = Array.isArray(liq?.cuotas) ? liq.cuotas : []
+  if (liq?.modalidad_pago !== 'cuotas' || cuotas.length <= 1) {
+    return { esCuotas: false, total: 1, pagadas: 0, enRevision: 0, pendientes: 0, saldoPendiente: 0 }
+  }
+  const pagadas = cuotas.filter((c) => c.estado_pago === 'pagada').length
+  const enRevision = cuotas.filter((c) => c.estado_pago === 'en_revision').length
+  const pendientes = cuotas.filter((c) => c.estado_pago !== 'pagada').length
+  const saldoPendiente = cuotas
+    .filter((c) => c.estado_pago !== 'pagada')
+    .reduce((acc, c) => acc + Number(c.valor_esperado || 0), 0)
+
+  return {
+    esCuotas: true,
+    total: cuotas.length,
+    pagadas,
+    enRevision,
+    pendientes,
+    saldoPendiente,
+  }
+}
+
 // Lista filtrada de inscripciones
 const inscripcionesFiltradas = computed(() => {
-  return inscripciones.value.filter((ins) => {
+  return inscripcionesPorPeriodo.value.filter((ins) => {
     // Filtro Estado
     if (filtroEstado.value !== 'todos') {
       if (filtroEstado.value === 'aprobada') {
         if (!['aprobada', 'aceptada'].includes(ins.estado_inscripcion)) return false
       } else if (filtroEstado.value === 'devuelta') {
         if (!['devuelta', 'en_devolucion'].includes(ins.estado_inscripcion)) return false
+      } else if (filtroEstado.value === 'con_cuota_revision') {
+        const r = resumenCuotas(ins)
+        if (!r.esCuotas || r.enRevision === 0) return false
+      } else if (filtroEstado.value === 'con_saldo_pendiente') {
+        const r = resumenCuotas(ins)
+        if (!['aprobada', 'aceptada'].includes(ins.estado_inscripcion) || !r.esCuotas || r.pendientes === 0) return false
       } else if (ins.estado_inscripcion !== filtroEstado.value) {
         return false
       }
@@ -118,12 +173,25 @@ const modalRevision = reactive({
   observacion: '',
   valorConfirmadoRaw: 0,
   valorConfirmadoFormatted: '',
+  montoDevolucionRaw: 0,
+  montoDevolucionFormatted: '$ 0',
   docsRevision: [],
 })
 
 function formatMoney(val) {
   if (!val && val !== 0) return '$ 0'
   return '$ ' + Number(val).toLocaleString('es-CO', { maximumFractionDigits: 0 })
+}
+
+function formatearEstadoTabla(estado) {
+  const e = String(estado || '').toLowerCase().trim()
+  if (e === 'aprobada' || e === 'aceptada' || e === 'inscrito') return 'INSCRITO'
+  if (e === 'en_revision') return 'EN REVISIÓN'
+  if (e === 'pendiente') return 'PENDIENTE'
+  if (e === 'devuelta' || e === 'en_devolucion') return 'EN DEVOLUCIÓN'
+  if (e === 'rechazada') return 'RECHAZADA'
+  if (e === 'cancelada') return 'CANCELADA'
+  return e ? e.toUpperCase() : 'PENDIENTE'
 }
 
 function permitirSoloDigitos(e) {
@@ -148,39 +216,85 @@ function onInputValorConfirmado(e) {
   e.target.value = modalRevision.valorConfirmadoFormatted
 }
 
-async function gestionarPagoCuota(cuota, accion) {
-  let obs = ''
-  let valorConf = cuota.valor_esperado
+function onInputMontoDevolucion(e) {
+  const raw = e.target.value.replace(/\D/g, '')
+  const num = raw ? parseInt(raw, 10) : 0
+  modalRevision.montoDevolucionRaw = num
+  modalRevision.montoDevolucionFormatted = formatMoney(num)
+  e.target.value = modalRevision.montoDevolucionFormatted
+}
+
+const cuotaEnGestion = reactive({
+  cuotaId: null,
+  accion: null,
+  valorRaw: 0,
+  valorFormatted: '',
+  observacion: '',
+  procesando: false,
+  error: '',
+})
+
+function iniciarGestionCuota(cuota, accion) {
+  cuotaEnGestion.cuotaId = cuota.cuota_id
+  cuotaEnGestion.accion = accion
+  cuotaEnGestion.error = ''
+  cuotaEnGestion.procesando = false
   if (accion === 'aprobar') {
-    const promptVal = window.prompt(`Confirma el valor consignado para la Cuota #${cuota.numero_cuota}:`, cuota.valor_esperado)
-    if (promptVal === null) return
-    const numVal = parseFloat(promptVal.replace(/[^\d.]/g, ''))
-    if (isNaN(numVal) || numVal <= 0) {
-      alert('Ingresa un valor numérico válido.')
-      return
-    }
-    valorConf = numVal
+    const val = Math.round(Number(cuota.valor_esperado || 0))
+    cuotaEnGestion.valorRaw = val
+    cuotaEnGestion.valorFormatted = val > 0 ? formatMoney(val) : ''
+    cuotaEnGestion.observacion = ''
   } else {
-    const promptObs = window.prompt(`Ingresa el motivo del rechazo del comprobante de la Cuota #${cuota.numero_cuota}:`, 'Comprobante ilegible o pago incompleto.')
-    if (promptObs === null) return
-    obs = promptObs
+    cuotaEnGestion.observacion = 'Comprobante ilegible o pago incompleto.'
+  }
+}
+
+function cancelarGestionCuota() {
+  cuotaEnGestion.cuotaId = null
+  cuotaEnGestion.accion = null
+  cuotaEnGestion.error = ''
+  cuotaEnGestion.procesando = false
+}
+
+function onInputValorCuota(e) {
+  const raw = e.target.value.replace(/\D/g, '')
+  const num = raw ? parseInt(raw, 10) : 0
+  cuotaEnGestion.valorRaw = num
+  cuotaEnGestion.valorFormatted = num > 0 ? formatMoney(num) : ''
+  e.target.value = cuotaEnGestion.valorFormatted
+}
+
+async function confirmarGestionCuota(cuota) {
+  cuotaEnGestion.error = ''
+  if (cuotaEnGestion.accion === 'aprobar' && (!cuotaEnGestion.valorRaw || cuotaEnGestion.valorRaw <= 0)) {
+    cuotaEnGestion.error = 'Ingresa un valor consignado válido mayor a 0.'
+    return
+  }
+  if (cuotaEnGestion.accion === 'rechazar' && !String(cuotaEnGestion.observacion || '').trim()) {
+    cuotaEnGestion.error = 'Indica el motivo del rechazo del comprobante.'
+    return
   }
 
+  cuotaEnGestion.procesando = true
   try {
     const insId = modalRevision.inscripcion.inscripcion_id
     const res = await apiClient.post(`/admin/inscripciones/${insId}/cuotas/${cuota.cuota_id}/confirmar-pago`, {
-      accion,
-      valor_confirmado: valorConf,
-      observacion: obs,
+      accion: cuotaEnGestion.accion,
+      valor_confirmado: cuotaEnGestion.accion === 'aprobar' ? cuotaEnGestion.valorRaw : undefined,
+      observacion: cuotaEnGestion.observacion,
     })
     modalRevision.inscripcion.liquidacion = res.data.data.liquidacion
     const item = inscripciones.value.find((i) => i.inscripcion_id === insId)
     if (item) {
       item.liquidacion = res.data.data.liquidacion
     }
-    mostrarNotificacion(`Cuota #${cuota.numero_cuota} ${accion === 'aprobar' ? 'aprobada' : 'rechazada'} exitosamente.`)
+    const fueAprobacion = cuotaEnGestion.accion === 'aprobar'
+    cancelarGestionCuota()
+    mostrarNotificacion(`Cuota #${cuota.numero_cuota} ${fueAprobacion ? 'aprobada' : 'rechazada'} exitosamente.`)
   } catch (err) {
-    alert(err.response?.data?.error || 'Error al procesar la cuota.')
+    cuotaEnGestion.error = err.response?.data?.error || 'Error al procesar la cuota.'
+  } finally {
+    cuotaEnGestion.procesando = false
   }
 }
 
@@ -242,6 +356,23 @@ async function cargarOfertas() {
   }
 }
 
+// Cargar Periodos Académicos para el filtro y seleccionar el actual por defecto
+async function cargarPeriodos() {
+  try {
+    const res = await apiClient.get('/catalogos')
+    const lista = res.data?.periodos_academicos || []
+    periodos.value = lista
+    if (lista.length > 0 && filtroPeriodo.value === 'todos') {
+      const actual = lista.find((p) => p.activo) || lista[0]
+      if (actual) {
+        filtroPeriodo.value = actual.periodo_academico_id
+      }
+    }
+  } catch (err) {
+    console.error('Error cargando periodos académicos:', err)
+  }
+}
+
 // Cargar Plantillas desde Backend
 async function cargarPlantillas(silencioso = false) {
   if (!silencioso) cargandoPlantillas.value = true
@@ -282,6 +413,9 @@ function abrirModalRevision(ins) {
   }
   modalRevision.valorConfirmadoRaw = Number(valorSugerido)
   modalRevision.valorConfirmadoFormatted = modalRevision.valorConfirmadoRaw > 0 ? formatMoney(modalRevision.valorConfirmadoRaw) : ''
+  const devExistente = Number(ins.monto_devolucion || 0)
+  modalRevision.montoDevolucionRaw = devExistente
+  modalRevision.montoDevolucionFormatted = formatMoney(devExistente)
 
   const tieneRechazados = modalRevision.docsRevision.some((d) => d.estado === 'rechazado')
   if (tieneRechazados) {
@@ -306,6 +440,7 @@ async function guardarRevision() {
       nuevo_estado: modalRevision.nuevoEstado,
       observacion: modalRevision.observacion,
       valor_confirmado: Number(modalRevision.valorConfirmadoRaw || 0),
+      monto_devolucion: modalRevision.nuevoEstado === 'rechazada' ? Number(modalRevision.montoDevolucionRaw || 0) : 0,
       documentos: modalRevision.docsRevision.map((d) => ({
         documento_inscripcion_id: d.documento_inscripcion_id,
         estado: d.estado,
@@ -474,7 +609,7 @@ function formatearFecha(fechaStr) {
 let desuscribirRealtime = null
 
 onMounted(async () => {
-  await Promise.all([cargarInscripciones(), cargarOfertas(), cargarPlantillas()])
+  await Promise.all([cargarInscripciones(), cargarOfertas(), cargarPeriodos(), cargarPlantillas()])
 
   desuscribirRealtime = suscribirTiempoReal((evento) => {
     if (evento === 'manual_sync' || evento === 'server_change' || evento === 'inscripcion_creada') {
@@ -556,10 +691,17 @@ onUnmounted(() => {
     <!-- PESTAÑA 1: INSCRIPCIONES RECIBIDAS                             -->
     <!-- ============================================================== -->
     <div v-if="pestanaActiva === 'inscripciones'" class="tab-content">
-      <!-- 4 KPI CARDS ESTANDARIZADAS -->
+      <!-- 4 KPI CARDS ESTANDARIZADAS (SELECCIONABLES PARA FILTRAR) -->
       <div class="metricas-grid">
         <!-- 1. Total Inscripciones -->
-        <div class="metric-card card-total">
+        <div
+          class="metric-card card-total metric-clickable"
+          :class="{ 'metric-active': filtroEstado === 'todos' }"
+          @click="filtroEstado = 'todos'"
+          role="button"
+          tabindex="0"
+          title="Ver todas las inscripciones del periodo"
+        >
           <div class="metric-icon-box icon-red">
             <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
@@ -574,7 +716,14 @@ onUnmounted(() => {
         </div>
 
         <!-- 2. Pendientes de Revisión -->
-        <div class="metric-card card-pending">
+        <div
+          class="metric-card card-pending metric-clickable"
+          :class="{ 'metric-active': filtroEstado === 'pendiente' }"
+          @click="filtroEstado = 'pendiente'"
+          role="button"
+          tabindex="0"
+          title="Filtrar inscripciones pendientes de revisión"
+        >
           <div class="metric-icon-box icon-amber">
             <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="10" />
@@ -583,13 +732,20 @@ onUnmounted(() => {
           </div>
           <div class="metric-body">
             <span class="metric-label">Pendientes de Revisión</span>
-            <strong class="metric-val text-amber">{{ metricas.pendientes }}</strong>
+            <strong class="metric-val">{{ metricas.pendientes }}</strong>
             <span class="metric-sub">Requieren validación documental</span>
           </div>
         </div>
 
         <!-- 3. Aprobadas -->
-        <div class="metric-card card-approved">
+        <div
+          class="metric-card card-approved metric-clickable"
+          :class="{ 'metric-active': filtroEstado === 'aprobada' }"
+          @click="filtroEstado = 'aprobada'"
+          role="button"
+          tabindex="0"
+          title="Filtrar inscripciones aprobadas"
+        >
           <div class="metric-icon-box icon-green">
             <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
@@ -598,13 +754,20 @@ onUnmounted(() => {
           </div>
           <div class="metric-body">
             <span class="metric-label">Inscripciones Aprobadas</span>
-            <strong class="metric-val text-green">{{ metricas.aprobadas }}</strong>
+            <strong class="metric-val">{{ metricas.aprobadas }}</strong>
             <span class="metric-sub">Documentos y pago verificados</span>
           </div>
         </div>
 
         <!-- 4. En Devolución -->
-        <div class="metric-card card-return">
+        <div
+          class="metric-card card-return metric-clickable"
+          :class="{ 'metric-active': filtroEstado === 'devuelta' }"
+          @click="filtroEstado = 'devuelta'"
+          role="button"
+          tabindex="0"
+          title="Filtrar inscripciones en devolución"
+        >
           <div class="metric-icon-box icon-red">
             <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="10" />
@@ -614,7 +777,7 @@ onUnmounted(() => {
           </div>
           <div class="metric-body">
             <span class="metric-label">En Devolución</span>
-            <strong class="metric-val text-red">{{ metricas.devueltas }}</strong>
+            <strong class="metric-val">{{ metricas.devueltas }}</strong>
             <span class="metric-sub">Observaciones enviadas</span>
           </div>
         </div>
@@ -638,11 +801,23 @@ onUnmounted(() => {
 
         <div class="selects-row">
           <div class="select-group">
+            <label class="select-label">Periodo:</label>
+            <select v-model="filtroPeriodo" class="filter-select">
+              <option value="todos">Todos los periodos</option>
+              <option v-for="p in periodos" :key="p.periodo_academico_id" :value="p.periodo_academico_id">
+                {{ p.anio }}-{{ p.periodo }}{{ p.activo ? ' (Actual)' : '' }}
+              </option>
+            </select>
+          </div>
+
+          <div class="select-group">
             <label class="select-label">Estado:</label>
             <select v-model="filtroEstado" class="filter-select">
               <option value="todos">Todos los estados</option>
               <option value="pendiente">Pendientes de revisión</option>
-              <option value="aprobada">Aprobadas</option>
+              <option value="aprobada">Inscritos / Aprobadas</option>
+              <option value="con_cuota_revision">Con cuotas por revisar</option>
+              <option value="con_saldo_pendiente">Inscritos con cuotas pendientes</option>
               <option value="devuelta">En devolución</option>
             </select>
           </div>
@@ -651,7 +826,7 @@ onUnmounted(() => {
             <label class="select-label">Programa:</label>
             <select v-model="filtroOferta" class="filter-select">
               <option value="todas">Todos los programas</option>
-              <option v-for="of in ofertas" :key="of.oferta_academica_id" :value="of.oferta_academica_id">
+              <option v-for="of in ofertasFiltradasPorPeriodo" :key="of.oferta_academica_id" :value="of.oferta_academica_id">
                 {{ of.nombre }}
               </option>
             </select>
@@ -668,12 +843,19 @@ onUnmounted(() => {
 
         <div v-else-if="inscripcionesFiltradas.length === 0" class="table-empty-box">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="empty-icon">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="12" y1="8" x2="12" y2="12" />
-            <line x1="12" y1="16" x2="12.01" y2="16" />
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
           </svg>
           <strong>No se encontraron inscripciones</strong>
-          <p>Ajusta los filtros o espera nuevas postulaciones desde el catálogo público.</p>
+          <p>No hay solicitudes que coincidan con el filtro o búsqueda actual.</p>
+          <button
+            v-if="busqueda || filtroEstado !== 'todos' || filtroOferta !== 'todas'"
+            type="button"
+            class="btn-clear-filters"
+            @click="busqueda = ''; filtroEstado = 'todos'; filtroOferta = 'todas'"
+          >
+            Mostrar todas las inscripciones
+          </button>
         </div>
 
         <div v-else class="table-responsive">
@@ -740,16 +922,38 @@ onUnmounted(() => {
                 </td>
 
                 <td>
-                  <span
-                    class="status-badge"
-                    :class="{
-                      'badge-pending': ins.estado_inscripcion === 'pendiente',
-                      'badge-approved': ['aprobada', 'aceptada'].includes(ins.estado_inscripcion),
-                      'badge-return': ['devuelta', 'en_devolucion'].includes(ins.estado_inscripcion),
-                    }"
-                  >
-                    {{ ins.estado_inscripcion.toUpperCase() }}
-                  </span>
+                  <div class="estado-stack">
+                    <span
+                      class="status-badge"
+                      :class="{
+                        'badge-pending': ['pendiente', 'en_revision'].includes(ins.estado_inscripcion),
+                        'badge-approved': ['aprobada', 'aceptada'].includes(ins.estado_inscripcion),
+                        'badge-return': ['devuelta', 'en_devolucion'].includes(ins.estado_inscripcion),
+                      }"
+                    >
+                      {{ formatearEstadoTabla(ins.estado_inscripcion) }}
+                    </span>
+
+                    <template v-if="resumenCuotas(ins).esCuotas">
+                      <span
+                        v-if="resumenCuotas(ins).enRevision > 0"
+                        class="cuota-debt-badge debt-review"
+                        title="Tiene comprobante de cuota subsecuente por validar"
+                      >
+                        {{ resumenCuotas(ins).pagadas }}/{{ resumenCuotas(ins).total }} cuotas &bull; {{ resumenCuotas(ins).enRevision }} por revisar
+                      </span>
+                      <span
+                        v-else-if="resumenCuotas(ins).pendientes > 0"
+                        class="cuota-debt-badge debt-pending"
+                        :title="`Saldo pendiente: ${formatMoney(resumenCuotas(ins).saldoPendiente)}`"
+                      >
+                        Debe {{ resumenCuotas(ins).pendientes }} cuota(s) &bull; {{ formatMoney(resumenCuotas(ins).saldoPendiente) }}
+                      </span>
+                      <span v-else class="cuota-debt-badge debt-clear">
+                        Al día ({{ resumenCuotas(ins).total }}/{{ resumenCuotas(ins).total }} cuotas)
+                      </span>
+                    </template>
+                  </div>
                 </td>
 
                 <td class="text-right">
@@ -1116,10 +1320,19 @@ onUnmounted(() => {
                 </svg>
                 <div>
                   <label class="valor-consignado-title">
-                    Valor consignado en el comprobante (COP) <span class="required">*</span>
+                    {{
+                      modalRevision.inscripcion?.liquidacion?.modalidad_pago === 'cuotas'
+                        ? 'Valor consignado — Cuota #1 (Matrícula Inicial - COP)'
+                        : 'Valor consignado en el comprobante (Pago Único - COP)'
+                    }}
+                    <span class="required">*</span>
                   </label>
                   <span class="valor-consignado-sub">
-                    Digita el monto verificado en el recibo bancario para registrarlo formalmente en el pago de la matrícula.
+                    {{
+                      modalRevision.inscripcion?.liquidacion?.modalidad_pago === 'cuotas'
+                        ? 'Digita el monto verificado en el comprobante de la Cuota #1 al aprobar la inscripción. Las cuotas posteriores (#2, #3...) se validan en el Plan de Financiación.'
+                        : 'Digita el monto verificado en el recibo bancario para registrarlo formalmente en el pago de la matrícula.'
+                    }}
                   </span>
                 </div>
               </div>
@@ -1137,6 +1350,38 @@ onUnmounted(() => {
               </div>
             </div>
 
+            <!-- MONTO DE DEVOLUCIÓN CUANDO SE RECHAZA / CANCELA LA INSCRIPCIÓN -->
+            <div v-if="modalRevision.nuevoEstado === 'rechazada'" class="valor-devolucion-box">
+              <div class="valor-consignado-header">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="money-icon-red">
+                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                  <path d="M3 3v5h5" />
+                  <line x1="12" y1="8" x2="12" y2="16" />
+                  <path d="M14.5 10a2.5 2.5 0 0 0-5 0c0 2 5 1 5 3a2.5 2.5 0 0 1-5 0" />
+                </svg>
+                <div>
+                  <label class="valor-consignado-title">
+                    Monto de Devolución de Dinero (COP)
+                  </label>
+                  <span class="valor-consignado-sub">
+                    Si el aspirante realizó un depósito real y se rechaza su inscripción, ingresa el valor a reembolsar. Si el comprobante no verifica ningún pago, déjalo en <strong>$ 0</strong>.
+                  </span>
+                </div>
+              </div>
+
+              <div class="input-money-wrap">
+                <input
+                  :value="modalRevision.montoDevolucionFormatted"
+                  type="text"
+                  class="field-input input-money-val"
+                  placeholder="$ 0"
+                  @keypress="permitirSoloDigitos"
+                  @paste="onPasteSoloDigitos"
+                  @input="onInputMontoDevolucion"
+                />
+              </div>
+            </div>
+
             <!-- PLAN DE CUOTAS SUBSECUENTES (SI APLICA) -->
             <div v-if="modalRevision.inscripcion?.liquidacion?.cuotas?.length > 1" class="admin-cuotas-plan-box">
               <span class="admin-cuotas-title">Estado del Plan de Financiación ({{ modalRevision.inscripcion.liquidacion.cuotas.length }} Cuotas):</span>
@@ -1147,38 +1392,122 @@ onUnmounted(() => {
                   class="admin-cuota-card"
                   :class="'cuota-status-' + c.estado_pago"
                 >
-                  <div class="admin-cuota-info">
-                    <strong>Cuota #{{ c.numero_cuota }}</strong>
-                    <span class="cuota-monto-esperado">Esperado: {{ formatMoney(c.valor_esperado) }}</span>
-                    <span v-if="c.valor_confirmado" class="cuota-monto-confirmado">
-                      Confirmado: {{ formatMoney(c.valor_confirmado) }}
-                    </span>
+                  <div class="admin-cuota-row-top">
+                    <div class="admin-cuota-info">
+                      <strong>Cuota #{{ c.numero_cuota }}</strong>
+                      <span class="cuota-monto-esperado">Esperado: {{ formatMoney(c.valor_esperado) }}</span>
+                      <span v-if="c.valor_confirmado" class="cuota-monto-confirmado">
+                        Confirmado: {{ formatMoney(c.valor_confirmado) }}
+                      </span>
+                    </div>
+
+                    <div class="admin-cuota-estado">
+                      <span class="badge-cuota-estado" :class="'badge-' + c.estado_pago">
+                        {{ c.estado_pago === 'pagada' ? 'Pagada' : (c.estado_pago === 'en_revision' ? 'En Revisión' : (c.estado_pago === 'rechazada' ? 'Rechazada' : 'Pendiente')) }}
+                      </span>
+
+                      <!-- Ver comprobante si la cuota tiene soporte cargado -->
+                      <button
+                        v-if="c.comprobante_documento"
+                        type="button"
+                        class="btn-cuota-action btn-cuota-ver"
+                        @click="verDocumentoDrive(c.comprobante_documento)"
+                        title="Ver comprobante de esta cuota"
+                      >
+                        Ver Recibo
+                      </button>
+
+                      <!-- Acciones directas para cuotas posteriores (o inscripción ya aceptada) en revisión -->
+                      <div
+                        v-if="c.estado_pago === 'en_revision' && (c.numero_cuota > 1 || ['aceptada', 'aprobada'].includes(modalRevision.inscripcion?.estado_inscripcion)) && cuotaEnGestion.cuotaId !== c.cuota_id"
+                        class="admin-cuota-actions"
+                      >
+                        <button
+                          type="button"
+                          class="btn-cuota-action btn-cuota-aprobar"
+                          @click="iniciarGestionCuota(c, 'aprobar')"
+                          title="Aprobar pago de esta cuota"
+                        >
+                          Aprobar Pago
+                        </button>
+                        <button
+                          type="button"
+                          class="btn-cuota-action btn-cuota-rechazar"
+                          @click="iniciarGestionCuota(c, 'rechazar')"
+                          title="Rechazar comprobante de esta cuota"
+                        >
+                          Rechazar
+                        </button>
+                      </div>
+                    </div>
                   </div>
 
-                  <div class="admin-cuota-estado">
-                    <span class="badge-cuota-estado" :class="'badge-' + c.estado_pago">
-                      {{ c.estado_pago === 'pagada' ? 'Pagada' : (c.estado_pago === 'en_revision' ? 'En Revisión' : (c.estado_pago === 'rechazada' ? 'Rechazada' : 'Pendiente')) }}
-                    </span>
+                  <!-- PANEL INTEGRADO DENTRO DEL MODAL PARA CONFIRMAR O RECHAZAR CUOTA (SIN POPUPS NATIVOS) -->
+                  <div v-if="cuotaEnGestion.cuotaId === c.cuota_id" class="cuota-inline-panel">
+                    <template v-if="cuotaEnGestion.accion === 'aprobar'">
+                      <label class="cuota-inline-label">
+                        Confirmar valor consignado para Cuota #{{ c.numero_cuota }} (COP):
+                      </label>
+                      <div class="cuota-inline-controls">
+                        <input
+                          :value="cuotaEnGestion.valorFormatted"
+                          type="text"
+                          class="field-input cuota-inline-input"
+                          placeholder="$ 200.000"
+                          @keypress="permitirSoloDigitos"
+                          @paste="onPasteSoloDigitos"
+                          @input="onInputValorCuota"
+                        />
+                        <button
+                          type="button"
+                          class="btn-cuota-action btn-cuota-aprobar"
+                          :disabled="cuotaEnGestion.procesando"
+                          @click="confirmarGestionCuota(c)"
+                        >
+                          {{ cuotaEnGestion.procesando ? 'Guardando...' : 'Confirmar Pago' }}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn-cuota-action btn-cuota-cancel"
+                          :disabled="cuotaEnGestion.procesando"
+                          @click="cancelarGestionCuota"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </template>
 
-                    <!-- Acciones directas si una cuota posterior subió comprobante y está en revisión -->
-                    <div v-if="c.estado_pago === 'en_revision'" class="admin-cuota-actions">
-                      <button
-                        type="button"
-                        class="btn-cuota-action btn-cuota-aprobar"
-                        @click="gestionarPagoCuota(c, 'aprobar')"
-                        title="Aprobar pago de esta cuota"
-                      >
-                        Aprobar Pago
-                      </button>
-                      <button
-                        type="button"
-                        class="btn-cuota-action btn-cuota-rechazar"
-                        @click="gestionarPagoCuota(c, 'rechazar')"
-                        title="Rechazar comprobante de esta cuota"
-                      >
-                        Rechazar
-                      </button>
-                    </div>
+                    <template v-else>
+                      <label class="cuota-inline-label">
+                        Motivo del rechazo del comprobante (Cuota #{{ c.numero_cuota }}):
+                      </label>
+                      <div class="cuota-inline-controls">
+                        <input
+                          v-model="cuotaEnGestion.observacion"
+                          type="text"
+                          class="field-input cuota-inline-input"
+                          placeholder="Ej. Comprobante ilegible o valor incompleto"
+                        />
+                        <button
+                          type="button"
+                          class="btn-cuota-action btn-cuota-rechazar"
+                          :disabled="cuotaEnGestion.procesando"
+                          @click="confirmarGestionCuota(c)"
+                        >
+                          {{ cuotaEnGestion.procesando ? 'Guardando...' : 'Confirmar Rechazo' }}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn-cuota-action btn-cuota-cancel"
+                          :disabled="cuotaEnGestion.procesando"
+                          @click="cancelarGestionCuota"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </template>
+
+                    <p v-if="cuotaEnGestion.error" class="cuota-inline-error">{{ cuotaEnGestion.error }}</p>
                   </div>
                 </div>
               </div>
@@ -1448,6 +1777,22 @@ onUnmounted(() => {
   align-items: center;
   gap: 1rem;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+  transition: all 0.2s ease;
+}
+
+.metric-clickable {
+  cursor: pointer;
+}
+
+.metric-clickable:hover {
+  border-color: #cbd5e1;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 12px -2px rgba(15, 23, 42, 0.08);
+}
+
+.metric-clickable.metric-active {
+  border-color: #c20e1a;
+  box-shadow: 0 0 0 2px rgba(194, 14, 26, 0.16);
 }
 
 .metric-icon-box {
@@ -1742,11 +2087,11 @@ onUnmounted(() => {
 }
 
 .btn-action-review {
-  background: #0b1c30;
+  background: #c20e1a;
   color: #ffffff;
   border: none;
-  padding: 0.45rem 0.9rem;
-  border-radius: 4px;
+  padding: 0.45rem 0.95rem;
+  border-radius: 6px;
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
@@ -1754,7 +2099,9 @@ onUnmounted(() => {
 }
 
 .btn-action-review:hover {
-  background: #c20e1a;
+  background: #9b1d1c;
+  box-shadow: 0 4px 10px rgba(194, 14, 26, 0.28);
+  transform: translateY(-1px);
 }
 
 /* PLANTILLAS ADMIN TAB */
@@ -2443,12 +2790,148 @@ onUnmounted(() => {
 .admin-cuota-card {
   background: #FFFFFF;
   border: 1px solid #E2E8F0;
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 0.75rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-cuota-row-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cuota-inline-panel {
+  border-top: 1px dashed #CBD5E1;
+  padding-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.cuota-inline-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #334155;
+}
+
+.cuota-inline-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cuota-inline-input {
+  flex: 1;
+  min-width: 180px;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.cuota-inline-error {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #DC2626;
+}
+
+.btn-cuota-ver {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 1px solid #BFDBFE;
+}
+
+.btn-cuota-cancel {
+  background: #F1F5F9;
+  color: #475569;
+  border: 1px solid #CBD5E1;
+}
+
+.estado-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.cuota-debt-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.cuota-debt-badge.debt-pending {
+  background: #FFF7ED;
+  color: #C2410C;
+  border: 1px solid #FED7AA;
+}
+
+.cuota-debt-badge.debt-review {
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #FDE68A;
+}
+
+.cuota-debt-badge.debt-clear {
+  background: #ECFDF5;
+  color: #047857;
+  border: 1px solid #A7F3D0;
+}
+
+.table-empty-box {
+  padding: 3.5rem 1.5rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.table-empty-box .empty-icon {
+  width: 52px;
+  height: 52px;
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.table-empty-box strong {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #0b1c30;
+}
+
+.table-empty-box p {
+  font-size: 0.9rem;
+  color: #64748b;
+  margin: 0;
+  max-width: 440px;
+}
+
+.btn-clear-filters {
+  margin-top: 0.25rem;
+  padding: 0.55rem 1.15rem;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-clear-filters:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #0b1c30;
 }
 
 .admin-cuota-card.cuota-status-pagada {
@@ -2531,5 +3014,23 @@ onUnmounted(() => {
 .btn-cuota-rechazar {
   background: #DC2626;
   color: #FFFFFF;
+}
+
+.valor-devolucion-box {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.money-icon-red {
+  width: 24px;
+  height: 24px;
+  color: #c20e1a;
+  flex-shrink: 0;
+  margin-top: 2px;
 }
 </style>

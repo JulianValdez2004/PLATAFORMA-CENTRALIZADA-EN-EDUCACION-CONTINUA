@@ -7,6 +7,42 @@ export const useAuthStore = defineStore('auth', () => {
   const user = ref(JSON.parse(localStorage.getItem('sia_user') || 'null'))
   const loading = ref(false)
   const error = ref(null)
+  const mostrarConfigAspirante = ref(false)
+
+  function abrirConfigAspirante() {
+    mostrarConfigAspirante.value = true
+  }
+
+  function cerrarConfigAspirante() {
+    mostrarConfigAspirante.value = false
+  }
+
+  async function refrescarUsuario() {
+    if (!token.value) return null
+    try {
+      const res = await apiClient.get('/auth/me')
+      if (res.data?.usuario) {
+        user.value = res.data.usuario
+        localStorage.setItem('sia_user', JSON.stringify(res.data.usuario))
+        return res.data.usuario
+      }
+    } catch {
+      // Silencioso
+    }
+    return null
+  }
+
+  async function actualizarPerfil(payload) {
+    const res = await apiClient.put('/auth/perfil', payload)
+    if (res.data?.usuario) {
+      user.value = res.data.usuario
+      localStorage.setItem('sia_user', JSON.stringify(res.data.usuario))
+    }
+    return res.data
+  }
+
+  const LAST_ACTIVITY_KEY = 'sia_last_activity'
+  const INACTIVITY_MINUTES_KEY = 'sia_inactivity_minutes'
 
   const isAuthenticated = computed(() => !!token.value)
   const userRole = computed(() => {
@@ -24,6 +60,47 @@ export const useAuthStore = defineStore('auth', () => {
     const rol = userRole.value.toLowerCase()
     return ['monitor', 'revisor_documental'].includes(rol)
   })
+
+  // 4 horas (240 min) para administradores y monitores; 30 min para aspirantes
+  const inactividadMaxMs = computed(() => {
+    const storedMin = Number(localStorage.getItem(INACTIVITY_MINUTES_KEY))
+    if (storedMin > 0) {
+      return storedMin * 60 * 1000
+    }
+    return (isAdmin.value || isMonitor.value) ? 240 * 60 * 1000 : 30 * 60 * 1000
+  })
+
+  function registrarActividad() {
+    if (!token.value) return
+    localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now()))
+  }
+
+  function sincronizarDesdeStorage() {
+    const storedToken = localStorage.getItem('sia_token') || null
+    const storedUser = JSON.parse(localStorage.getItem('sia_user') || 'null')
+    token.value = storedToken
+    user.value = storedUser
+    if (storedToken) {
+      apiClient.defaults.headers.common['Authorization'] = `Bearer ${storedToken}`
+    } else {
+      delete apiClient.defaults.headers.common['Authorization']
+    }
+  }
+
+  async function verificarInactividad() {
+    if (!token.value) return false
+    const lastRaw = localStorage.getItem(LAST_ACTIVITY_KEY)
+    if (!lastRaw) {
+      registrarActividad()
+      return false
+    }
+    const elapsed = Date.now() - Number(lastRaw)
+    if (elapsed >= inactividadMaxMs.value) {
+      await logout(true)
+      return true
+    }
+    return false
+  }
   const monitorPermisos = computed(() => {
     if (isAdmin.value) {
       return ['resumen', 'programas', 'inscripciones', 'aspirantes', 'docentes', 'usuarios', 'parametros', 'reportes', 'configuracion']
@@ -67,6 +144,12 @@ export const useAuthStore = defineStore('auth', () => {
 
       localStorage.setItem('sia_token', data.access_token)
       localStorage.setItem('sia_user', JSON.stringify(data.usuario))
+      if (data.inactividad_minutos) {
+        localStorage.setItem(INACTIVITY_MINUTES_KEY, String(data.inactividad_minutos))
+      } else {
+        localStorage.removeItem(INACTIVITY_MINUTES_KEY)
+      }
+      registrarActividad()
 
       apiClient.defaults.headers.common['Authorization'] = `Bearer ${data.access_token}`
 
@@ -93,6 +176,12 @@ export const useAuthStore = defineStore('auth', () => {
 
       localStorage.setItem('sia_token', data.access_token)
       localStorage.setItem('sia_user', JSON.stringify(data.usuario))
+      if (data.inactividad_minutos) {
+        localStorage.setItem(INACTIVITY_MINUTES_KEY, String(data.inactividad_minutos))
+      } else {
+        localStorage.removeItem(INACTIVITY_MINUTES_KEY)
+      }
+      registrarActividad()
 
       apiClient.defaults.headers.common['Authorization'] = `Bearer ${data.access_token}`
 
@@ -106,10 +195,10 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function logout() {
+  async function logout(soloLocal = false) {
     loading.value = true
     try {
-      if (token.value) {
+      if (!soloLocal && token.value) {
         await apiClient.post('/auth/logout')
       }
     } catch (err) {
@@ -120,6 +209,8 @@ export const useAuthStore = defineStore('auth', () => {
       user.value = null
       localStorage.removeItem('sia_token')
       localStorage.removeItem('sia_user')
+      localStorage.removeItem(LAST_ACTIVITY_KEY)
+      localStorage.removeItem(INACTIVITY_MINUTES_KEY)
       sessionStorage.clear()
       delete apiClient.defaults.headers.common['Authorization']
       loading.value = false
@@ -137,7 +228,16 @@ export const useAuthStore = defineStore('auth', () => {
     isAspirante,
     isMonitor,
     monitorPermisos,
+    inactividadMaxMs,
+    mostrarConfigAspirante,
     tienePermiso,
+    abrirConfigAspirante,
+    cerrarConfigAspirante,
+    refrescarUsuario,
+    actualizarPerfil,
+    registrarActividad,
+    sincronizarDesdeStorage,
+    verificarInactividad,
     login,
     register,
     logout,

@@ -10,6 +10,7 @@ import AdminUsuariosSection from '../components/admin/AdminUsuariosSection.vue'
 import AdminAspirantesSection from '../components/admin/AdminAspirantesSection.vue'
 import AdminDocentesSection from '../components/admin/AdminDocentesSection.vue'
 import AdminInscripcionesSection from '../components/admin/AdminInscripcionesSection.vue'
+import AdminDevolucionesSection from '../components/admin/AdminDevolucionesSection.vue'
 import AdminParametrosSection from '../components/admin/AdminParametrosSection.vue'
 import AdminConfiguracionSection from '../components/admin/AdminConfiguracionSection.vue'
 import AdminPlaceholderSection from '../components/admin/AdminPlaceholderSection.vue'
@@ -149,6 +150,17 @@ const routes = [
           seccion: 'inscripciones',
           breadcrumb: 'GESTIÓN GENERAL / INSCRIPCIONES',
           pageTitle: 'Gestión de Inscripciones y Documentos',
+        },
+      },
+      {
+        path: 'devoluciones',
+        name: 'admin-devoluciones',
+        component: AdminDevolucionesSection,
+        meta: {
+          title: 'Devolución de Dinero | SIA Educación Continua - Univalle Palmira',
+          seccion: 'devoluciones',
+          breadcrumb: 'GESTIÓN GENERAL / DEVOLUCIÓN DE DINERO',
+          pageTitle: 'Devolución de Dinero',
         },
       },
       {

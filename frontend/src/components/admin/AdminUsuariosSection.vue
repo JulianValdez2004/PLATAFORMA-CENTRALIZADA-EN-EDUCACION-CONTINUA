@@ -20,6 +20,7 @@ const cargando = ref(false)
 const errorCarga = ref('')
 const busqueda = ref('')
 const filtroRol = ref('all') // 'all' | 'administrador' | 'monitor'
+const filtroSoloEstudiante = ref(false)
 
 // Catálogo de carreras Univalle Palmira
 const carreras = ref([])
@@ -55,7 +56,7 @@ const formInicial = () => ({
   apellidos: '',
   correo: '',
   telefono: '',
-  password: 'Univalle2026*',
+  password: '',
   cargo: '',
   es_estudiante: true,
   carrera_id: null,
@@ -72,6 +73,7 @@ const modulosDelegables = [
   { id: 'resumen', nombre: 'Resumen', descripcion: 'Métricas institucionales y estados clave' },
   { id: 'programas', nombre: 'Programas y Cursos', descripcion: 'Gestión y consulta de ofertas académicas' },
   { id: 'inscripciones', nombre: 'Inscripciones y Pagos', descripcion: 'Revisión documental, cuotas y aprobación' },
+  { id: 'devoluciones', nombre: 'Devolución de Dinero', descripcion: 'Gestión de reembolsos de inscripciones rechazadas' },
   { id: 'aspirantes', nombre: 'Aspirantes', descripcion: 'Consulta de hojas de vida y perfiles' },
   { id: 'docentes', nombre: 'Docentes', descripcion: 'Consulta de la planta de docentes asignados' },
 ]
@@ -156,6 +158,9 @@ const usuariosFiltrados = computed(() => {
     if (filtroRol.value !== 'all' && u.rol !== filtroRol.value) {
       return false
     }
+    if (filtroSoloEstudiante.value && !(u.es_estudiante || u.codigo_estudiante || u.carrera)) {
+      return false
+    }
 
     // Filtro por búsqueda
     const q = busqueda.value.trim().toLowerCase()
@@ -190,8 +195,14 @@ const usuariosPaginados = computed(() => {
   return usuariosFiltrados.value.slice(inicio, inicio + porPagina.value)
 })
 
-function cambiarFiltroRol(nuevoRol) {
+function cambiarFiltroRol(nuevoRol, soloEstudiante = false) {
+  if (nuevoRol !== 'all' && filtroRol.value === nuevoRol && filtroSoloEstudiante.value === soloEstudiante) {
+    filtroRol.value = 'all'
+    filtroSoloEstudiante.value = false
+    return
+  }
   filtroRol.value = nuevoRol
+  filtroSoloEstudiante.value = soloEstudiante
 }
 
 // --- MANEJO DEL MODAL DE CREACIÓN / EDICIÓN ---
@@ -247,6 +258,18 @@ function filtrarSoloNumeros(campo, e) {
 
 async function enviarFormulario() {
   errorModal.value = ''
+
+  const correoTrim = formUsuario.correo.trim().toLowerCase()
+  if (formUsuario.rol === 'monitor' && !correoTrim.endsWith('@correounivalle.edu.co')) {
+    errorModal.value = 'El correo del monitor debe tener el dominio institucional @correounivalle.edu.co.'
+    return
+  }
+
+  if (modalModo.value === 'crear' && (!formUsuario.password || formUsuario.password.trim().length < 8)) {
+    errorModal.value = 'Debes ingresar una contraseña de al menos 8 caracteres.'
+    return
+  }
+
   guardando.value = true
 
   try {
@@ -373,7 +396,12 @@ onUnmounted(() => {
     <!-- 1. MÉTRICAS CLAVE SUPERIORES (ESTILO ESTANDARIZADO ASPIRANTES) -->
     <div class="metricas-grid">
       <!-- Total Personal -->
-      <div class="metric-card">
+      <div
+        class="metric-card metric-clickable"
+        :class="{ 'metric-active': filtroRol === 'all' && !filtroSoloEstudiante }"
+        @click="cambiarFiltroRol('all', false)"
+        title="Mostrar todo el personal"
+      >
         <div class="metric-icon-box icon-red">
           <svg class="icon-svg" viewBox="0 0 24 24">
             <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
@@ -390,7 +418,12 @@ onUnmounted(() => {
       </div>
 
       <!-- Administradores -->
-      <div class="metric-card">
+      <div
+        class="metric-card metric-clickable"
+        :class="{ 'metric-active': filtroRol === 'administrador' }"
+        @click="cambiarFiltroRol('administrador', false)"
+        title="Filtrar administradores"
+      >
         <div class="metric-icon-box icon-indigo">
           <svg class="icon-svg" viewBox="0 0 24 24">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
@@ -404,7 +437,12 @@ onUnmounted(() => {
       </div>
 
       <!-- Monitores de Apoyo -->
-      <div class="metric-card">
+      <div
+        class="metric-card metric-clickable"
+        :class="{ 'metric-active': filtroRol === 'monitor' && !filtroSoloEstudiante }"
+        @click="cambiarFiltroRol('monitor', false)"
+        title="Filtrar monitores de apoyo"
+      >
         <div class="metric-icon-box icon-blue">
           <svg class="icon-svg" viewBox="0 0 24 24">
             <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
@@ -419,7 +457,12 @@ onUnmounted(() => {
       </div>
 
       <!-- Monitores Estudiantes -->
-      <div class="metric-card">
+      <div
+        class="metric-card metric-clickable"
+        :class="{ 'metric-active': filtroRol === 'monitor' && filtroSoloEstudiante }"
+        @click="cambiarFiltroRol('monitor', true)"
+        title="Filtrar monitores estudiantes"
+      >
         <div class="metric-icon-box icon-amber">
           <svg class="icon-svg" viewBox="0 0 24 24">
             <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
@@ -891,6 +934,7 @@ onUnmounted(() => {
                 <input
                   type="password"
                   v-model="formUsuario.password"
+                  autocomplete="new-password"
                   class="field-text-input"
                   :placeholder="modalModo === 'crear' ? 'Mínimo 8 caracteres' : 'Dejar en blanco para conservar la actual'"
                   :required="modalModo === 'crear'"
@@ -1220,6 +1264,16 @@ onUnmounted(() => {
 .metric-card:hover {
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.metric-clickable {
+  cursor: pointer;
+}
+
+.metric-active {
+  border-color: #c20e1a;
+  box-shadow: 0 0 0 2px rgba(194, 14, 26, 0.14);
+  background: #fffafa;
 }
 
 .metric-icon-box {

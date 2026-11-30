@@ -161,10 +161,28 @@ class UsuarioAdminController extends Controller
             ],
             'semestre_actual' => 'nullable|required_if:es_estudiante,true|integer|min:1|max:10',
             'permisos' => 'nullable|array',
-            'permisos.*' => 'string|in:resumen,programas,inscripciones,aspirantes,docentes',
+            'permisos.*' => 'string|in:resumen,programas,inscripciones,aspirantes,docentes,devoluciones',
         ]);
 
         $tipoRol = strtolower($validated['rol']);
+
+        if ($tipoRol === 'monitor') {
+            $correoLower = strtolower(trim($validated['correo']));
+            if (!str_ends_with($correoLower, '@correounivalle.edu.co')) {
+                return response()->json([
+                    'error' => 'El correo del monitor debe pertenecer al dominio institucional @correounivalle.edu.co.',
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+
+            if ($request->boolean('es_estudiante') && !empty($validated['codigo_estudiante'])) {
+                $codigoLimpio = trim($validated['codigo_estudiante']);
+                if (Monitor::where('codigo_estudiante', $codigoLimpio)->exists()) {
+                    return response()->json([
+                        'error' => 'El código de estudiante ingresado ya se encuentra registrado en otro monitor.',
+                    ], Response::HTTP_UNPROCESSABLE_ENTITY);
+                }
+            }
+        }
 
         // 2. Transacción atómica
         return DB::transaction(function () use ($validated, $tipoRol) {
@@ -319,8 +337,29 @@ class UsuarioAdminController extends Controller
                 ? 'required|integer|min:1|max:10'
                 : 'nullable|integer',
             'permisos' => 'nullable|array',
-            'permisos.*' => 'string|in:resumen,programas,inscripciones,aspirantes,docentes',
+            'permisos.*' => 'string|in:resumen,programas,inscripciones,aspirantes,docentes,devoluciones',
         ]);
+
+        if (!$esAdmin) {
+            $correoLower = strtolower(trim($validated['correo']));
+            if (!str_ends_with($correoLower, '@correounivalle.edu.co')) {
+                return response()->json([
+                    'error' => 'El correo del monitor debe pertenecer al dominio institucional @correounivalle.edu.co.',
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+
+            if ($request->boolean('es_estudiante') && !empty($validated['codigo_estudiante'])) {
+                $codigoLimpio = trim($validated['codigo_estudiante']);
+                if (Monitor::where('codigo_estudiante', $codigoLimpio)
+                    ->where('usuario_id', '!=', $usuario->usuario_id)
+                    ->exists()
+                ) {
+                    return response()->json([
+                        'error' => 'El código de estudiante ingresado ya se encuentra registrado en otro monitor.',
+                    ], Response::HTTP_UNPROCESSABLE_ENTITY);
+                }
+            }
+        }
 
         return DB::transaction(function () use ($usuario, $validated, $esAdmin) {
             // Actualizar cuenta de usuario base
