@@ -386,7 +386,7 @@ class InscripcionController extends Controller
             try {
                 $notifService = app(NotificacionService::class);
                 $notifService->notificarAspirante(
-                    $usuario->usuario_id,
+                    $aspirante->usuario_id,
                     'inscripcion_enviada',
                     'Inscripción enviada con éxito',
                     "Tu inscripción al programa \"{$oferta->nombre}\" ha sido enviada con éxito y se encuentra en espera de revisión.",

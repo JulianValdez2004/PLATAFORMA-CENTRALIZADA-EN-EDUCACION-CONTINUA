@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Aspirante;
 use App\Models\CarreraUnivalle;
 use App\Models\TipoAspirante;
-use App\Models\TipoDocumento;
+use App\Models\TipoDocumentoIdentidad;
 use App\Models\Usuario;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -223,7 +223,7 @@ class AspiranteAdminController extends Controller
             ->orderBy('nombre')
             ->get();
 
-        $tiposDocumento = TipoDocumento::select('tipo_documento_id', 'nombre')->orderBy('tipo_documento_id')->get();
+        $tiposDocumento = TipoDocumentoIdentidad::select('tipo_documento_id', 'nombre')->orderBy('tipo_documento_id')->get();
 
         return response()->json([
             'status' => 'success',
@@ -402,7 +402,7 @@ class AspiranteAdminController extends Controller
         $validated = $request->validate([
             'nombres' => 'required|string|max:120',
             'apellidos' => 'required|string|max:120',
-            'tipo_documento_id' => 'required|integer|exists:tbl_tipos_documento,tipo_documento_id',
+            'tipo_documento_id' => 'required|integer|exists:tbl_tipos_documento_identidad,tipo_documento_id',
             'numero_documento' => "required|string|max:30|unique:tbl_aspirantes,numero_documento,{$asp->aspirante_id},aspirante_id",
             'correo' => "required|email|max:150|unique:usuarios,correo,{$usuario->usuario_id},usuario_id",
             'tipo_aspirante_id' => 'required|integer|exists:tbl_tipos_aspirante,tipo_aspirante_id',

@@ -123,6 +123,7 @@ class AdminUsuariosTest extends TestCase
     {
         $this->crearAdminAutenticado();
         $random = strtolower(Str::random(5));
+        $codigoEstudiante = '202' . rand(100000, 999999);
 
         $payload = [
             'rol' => 'monitor',
@@ -133,7 +134,7 @@ class AdminUsuariosTest extends TestCase
             'password' => 'Monitor2026*',
             'es_estudiante' => true,
             'carrera' => 'Tecnología en Desarrollo de Software',
-            'codigo_estudiante' => '202345091',
+            'codigo_estudiante' => $codigoEstudiante,
             'semestre_actual' => 5,
         ];
 
@@ -142,12 +143,12 @@ class AdminUsuariosTest extends TestCase
         $response->assertStatus(201)
             ->assertJsonPath('usuario.rol', 'monitor')
             ->assertJsonPath('usuario.es_estudiante', true)
-            ->assertJsonPath('usuario.codigo_estudiante', '202345091')
+            ->assertJsonPath('usuario.codigo_estudiante', $codigoEstudiante)
             ->assertJsonPath('usuario.semestre_actual', 5);
 
         $this->assertDatabaseHas('tbl_monitores', [
             'nombres' => 'Valentina',
-            'codigo_estudiante' => '202345091',
+            'codigo_estudiante' => $codigoEstudiante,
         ]);
     }
 
@@ -194,6 +195,7 @@ class AdminUsuariosTest extends TestCase
         $userId = $createRes->json('usuario.usuario_id');
 
         // 2. Actualizar datos (convertir a estudiante con nueva info)
+        $nuevoCodigo = '202' . rand(100000, 999999);
         $updateRes = $this->putJson("/api/admin/usuarios/{$userId}", [
             'nombres' => 'Actualizado',
             'apellidos' => 'Modificado',
@@ -201,7 +203,7 @@ class AdminUsuariosTest extends TestCase
             'telefono' => '3129998877',
             'es_estudiante' => true,
             'carrera' => 'Tecnología en Desarrollo de Software',
-            'codigo_estudiante' => '202511223',
+            'codigo_estudiante' => $nuevoCodigo,
             'semestre_actual' => 4,
         ]);
 
@@ -213,7 +215,7 @@ class AdminUsuariosTest extends TestCase
         $this->assertDatabaseHas('tbl_monitores', [
             'usuario_id' => $userId,
             'nombres' => 'Actualizado',
-            'codigo_estudiante' => '202511223',
+            'codigo_estudiante' => $nuevoCodigo,
         ]);
     }
 
