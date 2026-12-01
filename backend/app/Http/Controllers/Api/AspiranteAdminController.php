@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Aspirante;
 use App\Models\CarreraUnivalle;
+use App\Models\IntentoAcceso;
 use App\Models\TipoAspirante;
 use App\Models\TipoDocumentoIdentidad;
 use App\Models\Usuario;
@@ -374,6 +375,10 @@ class AspiranteAdminController extends Controller
         $usuario->estado_cuenta = $nuevoEstado;
         $usuario->save();
 
+        if ($nuevoEstado === 'activo') {
+            IntentoAcceso::sincronizarUsuario($usuario, true);
+        }
+
         return response()->json([
             'status' => 'success',
             'message' => $nuevoEstado === 'activo'
@@ -432,6 +437,7 @@ class AspiranteAdminController extends Controller
                 $usuario->password_hash = Hash::make($validated['nueva_contrasena']);
             }
             $usuario->save();
+            IntentoAcceso::sincronizarUsuario($usuario, !empty($validated['nueva_contrasena']));
         });
 
         return response()->json([

@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\IntentoAcceso;
 use App\Models\Usuario;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 class AuthController extends Controller
@@ -22,28 +25,138 @@ class AuthController extends Controller
             'rol' => 'required|string|in:administrador,monitor,aspirante',
         ]);
 
-        // 1. Buscar usuario por correo o por nombre_usuario
         $loginInput = trim($validated['login']);
+        $identificador = strtolower($loginInput);
+
+        // 1. Buscar usuario por correo o por nombre_usuario (insensible a mayúsculas/minúsculas)
         $usuario = Usuario::with('rol')
-            ->where('correo', $loginInput)
-            ->orWhere('nombre_usuario', $loginInput)
+            ->whereRaw('LOWER(correo) = ?', [$identificador])
+            ->orWhereRaw('LOWER(nombre_usuario) = ?', [$identificador])
             ->first();
 
-        // 2. Verificar existencia y contraseña hasheada
-        if (!$usuario || !Hash::check($validated['password'], $usuario->password_hash)) {
-            return response()->json([
-                'error' => 'Credenciales inválidas. Verifica tu usuario/correo y contraseña.',
-            ], Response::HTTP_UNAUTHORIZED);
+        // 2. Obtener o inicializar un único registro en tbl_intentos_acceso (priorizando usuario_id si existe)
+        $seguridad = null;
+        if ($usuario) {
+            $seguridad = IntentoAcceso::where('usuario_id', $usuario->usuario_id)->first();
+            if (!$seguridad) {
+                $identificadorCanonico = strtolower($usuario->correo ?: $identificador);
+                $seguridad = IntentoAcceso::where('identificador', $identificador)
+                    ->orWhere('identificador', $identificadorCanonico)
+                    ->first();
+                if ($seguridad) {
+                    $seguridad->usuario_id = $usuario->usuario_id;
+                    $seguridad->identificador = $identificadorCanonico;
+                    $seguridad->save();
+                } else {
+                    $seguridad = IntentoAcceso::create([
+                        'identificador' => $identificadorCanonico,
+                        'usuario_id' => $usuario->usuario_id,
+                        'intentos_fallidos' => 0,
+                        'bloqueado_hasta' => null,
+                        'ultimo_intento' => null,
+                    ]);
+                }
+            }
+        } else {
+            $seguridad = IntentoAcceso::firstOrCreate(
+                ['identificador' => $identificador],
+                [
+                    'usuario_id' => null,
+                    'intentos_fallidos' => 0,
+                    'bloqueado_hasta' => null,
+                    'ultimo_intento' => null,
+                ]
+            );
         }
 
-        // 3. Verificar estado de la cuenta
-        if (strtolower($usuario->estado_cuenta) !== 'activo') {
+        // 3. Validar si la cuenta ya está inactiva/bloqueada definitivamente
+        if (($usuario && strtolower($usuario->estado_cuenta) !== 'activo') || ($seguridad->intentos_fallidos >= 15)) {
             return response()->json([
-                'error' => 'Tu cuenta se encuentra inactiva o suspendida. Comunícate con la administración de Sede Palmira.',
+                'error' => 'Tu cuenta se encuentra bloqueada por seguridad tras superar el límite de intentos permitidos.',
+                'message' => 'Tu cuenta se encuentra bloqueada por seguridad.',
+                'bloqueado_definitivo' => true,
+                'requiere_modal_desbloqueo' => true,
             ], Response::HTTP_FORBIDDEN);
         }
 
-        // 4. Validar concordancia de rol según perfil seleccionado
+        // 4. Validar si el identificador se encuentra en un periodo de bloqueo temporal activo (30s)
+        if ($seguridad->bloqueado_hasta && now()->lessThan($seguridad->bloqueado_hasta)) {
+            $segundos = max(1, (int) now()->diffInSeconds($seguridad->bloqueado_hasta));
+            return response()->json([
+                'message' => "Por seguridad, el acceso se bloqueó temporalmente. Podrás intentarlo de nuevo en {$segundos} segundos.",
+                'error' => 'Por seguridad, el acceso se bloqueó temporalmente.',
+                'retry_after' => $segundos,
+                'bloqueo_temporal' => true,
+            ], Response::HTTP_TOO_MANY_REQUESTS, [
+                'Retry-After' => $segundos,
+            ]);
+        }
+
+        // 5. Validar credenciales (existencia de usuario y hash de contraseña)
+        $loginValido = $usuario && Hash::check($validated['password'], $usuario->password_hash);
+
+        if (!$loginValido) {
+            $seguridad->intentos_fallidos = ($seguridad->intentos_fallidos ?? 0) + 1;
+            $seguridad->ultimo_intento = now();
+
+            // FASE 3: 15avo fallo -> Bloqueo definitivo de la cuenta
+            if ($seguridad->intentos_fallidos >= 15) {
+                $seguridad->bloqueado_hasta = null;
+                $seguridad->save();
+
+                if ($usuario) {
+                    $usuario->estado_cuenta = 'bloqueado';
+                    $usuario->tokens()->delete();
+                    $usuario->save();
+                }
+
+                return response()->json([
+                    'error' => 'Tu cuenta ha sido bloqueada por superar 15 intentos fallidos consecutivos.',
+                    'message' => 'Tu cuenta ha sido bloqueada por superar 15 intentos fallidos.',
+                    'bloqueado_definitivo' => true,
+                    'requiere_modal_desbloqueo' => true,
+                ], Response::HTTP_FORBIDDEN);
+            }
+
+            // FASE 2: 10mo fallo -> Bloqueo temporal de prueba (30s) [En prod: now()->addMinutes(10) / 600s]
+            if ($seguridad->intentos_fallidos === 10) {
+                $seguridad->bloqueado_hasta = now()->addSeconds(30);
+                $seguridad->save();
+
+                return response()->json([
+                    'message' => "Por seguridad, el acceso se bloqueó temporalmente. Podrás intentarlo de nuevo en 30 segundos.",
+                    'error' => 'Por seguridad, el acceso se bloqueó temporalmente.',
+                    'retry_after' => 30,
+                    'bloqueo_temporal' => true,
+                ], Response::HTTP_TOO_MANY_REQUESTS, [
+                    'Retry-After' => 30,
+                ]);
+            }
+
+            // FASE 1: 5to fallo -> Bloqueo temporal de prueba (30s) [En prod: now()->addMinutes(5) / 300s]
+            if ($seguridad->intentos_fallidos === 5) {
+                $seguridad->bloqueado_hasta = now()->addSeconds(30);
+                $seguridad->save();
+
+                return response()->json([
+                    'message' => "Por seguridad, el acceso se bloqueó temporalmente. Podrás intentarlo de nuevo en 30 segundos.",
+                    'error' => 'Por seguridad, el acceso se bloqueó temporalmente.',
+                    'retry_after' => 30,
+                    'bloqueo_temporal' => true,
+                ], Response::HTTP_TOO_MANY_REQUESTS, [
+                    'Retry-After' => 30,
+                ]);
+            }
+
+            $seguridad->save();
+
+            return response()->json([
+                'error' => 'Usuario o contraseña incorrectos.',
+                'message' => 'Usuario o contraseña incorrectos.',
+            ], Response::HTTP_UNAUTHORIZED);
+        }
+
+        // 6. Validar concordancia de rol según perfil seleccionado
         $rolNombre = strtolower($usuario->rol->nombre ?? '');
         $rolSolicitado = strtolower($validated['rol']);
 
@@ -59,6 +172,12 @@ class AuthController extends Controller
                 'error' => "Acceso denegado: Tu cuenta no posee permisos para el perfil [{$validated['rol']}]. Tu rol asignado es [{$rolNombre}].",
             ], Response::HTTP_FORBIDDEN);
         }
+
+        // 7. Login exitoso: restablecer contador de intentos y bloqueo en tbl_intentos_acceso
+        $seguridad->intentos_fallidos = 0;
+        $seguridad->bloqueado_hasta = null;
+        $seguridad->ultimo_intento = now();
+        $seguridad->save();
 
         // 5. Generar token de acceso Sanctum
         $token = $usuario->createToken('sia_auth_token', [$rolSolicitado])->plainTextToken;
@@ -140,6 +259,10 @@ class AuthController extends Controller
         }
 
         $usuario->save();
+
+        if ($request->filled('correo')) {
+            IntentoAcceso::sincronizarUsuario($usuario, false);
+        }
 
         // Actualizar datos de contacto según perfil (nunca datos sustanciales como nombre o identificación)
         if ($usuario->aspirante) {

@@ -182,16 +182,16 @@
 
               <!-- Alerta de Sesión Expirada / Inactividad -->
               <div v-if="mensajeExpiracion" class="alert-box-error" role="alert">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="alert-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="alert-icon" aria-hidden="true">
                   <circle cx="12" cy="12" r="10" />
                   <polyline points="12 6 12 12 16 14" />
                 </svg>
                 <span>{{ mensajeExpiracion }}</span>
               </div>
 
-              <!-- Alerta de Error -->
-              <div v-if="authStore.error || errorLocal" class="alert-box-error" role="alert">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="alert-icon">
+              <!-- Alerta de Error Genérico (solo visible si no hay bloqueo activo) -->
+              <div v-else-if="!estaBloqueado && (authStore.error || errorLocal)" class="alert-box-error" role="alert">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="alert-icon" aria-hidden="true">
                   <circle cx="12" cy="12" r="10" />
                   <line x1="12" y1="8" x2="12" y2="12" />
                   <line x1="12" y1="16" x2="12.01" y2="16" />
@@ -218,6 +218,8 @@
                       required
                       autocomplete="username"
                       :placeholder="placeholderPorRol"
+                      :disabled="authStore.cargando || estaBloqueado"
+                      :aria-disabled="authStore.cargando || estaBloqueado"
                       class="native-input"
                       @focus="inputFocus = 'login'"
                       @blur="inputFocus = null"
@@ -245,6 +247,8 @@
                       required
                       autocomplete="current-password"
                       placeholder="••••••••••••"
+                      :disabled="authStore.cargando || estaBloqueado"
+                      :aria-disabled="authStore.cargando || estaBloqueado"
                       class="native-input"
                       @focus="inputFocus = 'password'"
                       @blur="inputFocus = null"
@@ -252,6 +256,7 @@
                     <button
                       type="button"
                       class="toggle-pass-btn"
+                      :disabled="authStore.cargando || estaBloqueado"
                       @click="mostrarPassword = !mostrarPassword"
                       :aria-label="mostrarPassword ? 'Ocultar contraseña' : 'Ver contraseña'"
                     >
@@ -271,16 +276,35 @@
                 <!-- Recordar sesión -->
                 <div class="form-checkbox-row">
                   <label class="checkbox-label">
-                    <input type="checkbox" v-model="formulario.recordarme" class="native-checkbox" />
+                    <input
+                      type="checkbox"
+                      v-model="formulario.recordarme"
+                      :disabled="authStore.cargando || estaBloqueado"
+                      class="native-checkbox"
+                    />
                     <span>Recordar sesión en este equipo</span>
                   </label>
+                </div>
+
+                <!-- Alerta de Bloqueo Temporal (encima del botón iniciar sesión) -->
+                <div v-if="estaBloqueado" class="alert-box-error alert-box-bloqueo" role="alert">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="alert-icon" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="8" x2="12" y2="12" />
+                    <line x1="12" y1="16" x2="12.01" y2="16" />
+                  </svg>
+                  <span>
+                    Por seguridad, el acceso se bloqueó temporalmente. Podrás intentarlo de nuevo en
+                    <span class="tabular-nums font-semibold" aria-live="off">{{ tiempoFormateado }}</span>.
+                  </span>
                 </div>
 
                 <!-- Botón Submit -->
                 <button
                   type="submit"
                   class="btn-submit-login"
-                  :disabled="authStore.cargando"
+                  :disabled="authStore.cargando || estaBloqueado"
+                  :aria-disabled="authStore.cargando || estaBloqueado"
                   id="btn-login-submit"
                 >
                   <div v-if="authStore.cargando" class="btn-spinner"></div>
@@ -288,13 +312,14 @@
                 </button>
               </form>
 
-              <!-- Credenciales de prueba rápida -->
-              <div class="seed-credentials-helper">
+              <!-- Credenciales de prueba rápida (Solo en desarrollo) -->
+              <div v-if="esDesarrollo" class="seed-credentials-helper">
                 <span class="helper-title">Cuentas de prueba rápida:</span>
                 <div class="helper-tags">
                   <button
                     type="button"
                     class="seed-tag"
+                    :disabled="authStore.cargando || estaBloqueado"
                     @click="cargarCredencial('aspirante.demo', 'Aspirante2026*', 'aspirante')"
                   >
                     Aspirante Demo
@@ -302,6 +327,7 @@
                   <button
                     type="button"
                     class="seed-tag"
+                    :disabled="authStore.cargando || estaBloqueado"
                     @click="cargarCredencial('admin.palmira', 'AdminUnivalle2026*', 'administrador')"
                   >
                     Administrador
@@ -309,6 +335,7 @@
                   <button
                     type="button"
                     class="seed-tag"
+                    :disabled="authStore.cargando || estaBloqueado"
                     @click="cargarCredencial('monitor.palmira', 'MonitorUnivalle2026*', 'monitor')"
                   >
                     Monitor
@@ -337,7 +364,7 @@
       <div class="recovery-modal-card" role="dialog" aria-modal="true" aria-labelledby="recovery-modal-title">
         <header class="recovery-modal-header">
           <div class="recovery-title-wrap">
-            <span class="recovery-badge">Soporte Institucional</span>
+            <span class="recovery-badge">UNIVERSIDAD DEL VALLE • SECCIONAL PALMIRA</span>
             <h3 id="recovery-modal-title" class="recovery-modal-title">Recuperación de Contraseña</h3>
           </div>
           <button type="button" class="recovery-close-btn" @click="modalRecuperarVisible = false" aria-label="Cerrar">
@@ -359,30 +386,79 @@
               <strong>Documento de identidad:</strong> Adjunta una copia o foto legible de tu documento de identidad, el cual debe coincidir exactamente con el documento asociado a tu cuenta.
             </li>
             <li>
-              <strong>Nueva contraseña:</strong> Indica en el mensaje la nueva contraseña que deseas asignar a tu cuenta (mínimo 8 caracteres).
+              <strong>Nueva contraseña:</strong> Indica en el mensaje la nueva contraseña que deseas asignar a tu cuenta (mínimo 8 caracteres). La Coordinación actualizará directamente tu cuenta existente sin crear registros adicionales.
             </li>
             <li>
               <strong>Confirmación:</strong> Una vez validada tu identidad, el equipo de Coordinación realizará el cambio y te notificará por el mismo canal cuando tu contraseña haya sido actualizada.
             </li>
           </ol>
 
-          <div class="recovery-channels-box">
-            <span class="recovery-channels-title">Canales oficiales de atención:</span>
-            <div class="recovery-channel-item">
-              <strong>Correo:</strong> {{ soporteStore.correoContacto || 'educacioncontinua.palmira@correounivalle.edu.co' }}
-            </div>
-            <div v-if="soporteStore.telefonoContacto" class="recovery-channel-item">
-              <strong>Teléfono:</strong> {{ soporteStore.telefonoContacto }}
-            </div>
-            <div v-if="soporteStore.whatsappContacto" class="recovery-channel-item">
-              <strong>WhatsApp:</strong> {{ soporteStore.whatsappContacto }}
-            </div>
+          <div class="recovery-channels-section">
+            <span class="recovery-channels-title">Canales oficiales de ayuda y soporte:</span>
+            <CanalesSoporteGrid />
           </div>
         </div>
 
         <footer class="recovery-modal-footer">
+          <span class="recovery-footer-note">SIA Educación Continua • Universidad del Valle</span>
           <button type="button" class="recovery-btn-close" @click="modalRecuperarVisible = false">
             Entendido
+          </button>
+        </footer>
+      </div>
+    </div>
+
+    <!-- Modal Cuenta Bloqueada por Intentos Fallidos (Paso a paso guiado oficial) -->
+    <div v-if="modalBloqueadoVisible" class="recovery-modal-backdrop" @dblclick.self="modalBloqueadoVisible = false">
+      <div class="recovery-modal-card" role="dialog" aria-modal="true" aria-labelledby="locked-modal-title">
+        <header class="recovery-modal-header header-locked">
+          <div class="recovery-title-wrap">
+            <span class="recovery-badge badge-locked">UNIVERSIDAD DEL VALLE • SECCIONAL PALMIRA</span>
+            <h3 id="locked-modal-title" class="recovery-modal-title">Cuenta Bloqueada por Seguridad</h3>
+          </div>
+          <button type="button" class="recovery-close-btn" @click="modalBloqueadoVisible = false" aria-label="Cerrar">
+            &times;
+          </button>
+        </header>
+
+        <div class="recovery-modal-body">
+          <div class="locked-alert-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="locked-shield-icon" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <rect width="8" height="6" x="8" y="11" rx="1" />
+              <path d="M10 11V9a2 2 0 1 1 4 0v2" />
+            </svg>
+            <p class="locked-intro-text">
+              Tu cuenta ha superado el límite máximo de 15 intentos fallidos de inicio de sesión. Por políticas institucionales de la Universidad del Valle, tu acceso ha sido suspendido para proteger tu información. Sigue estos pasos para solicitar el <strong>desbloqueo y reactivación de tu cuenta</strong>:
+            </p>
+          </div>
+
+          <ol class="recovery-steps">
+            <li>
+              <strong>Asunto obligatorio del correo:</strong>
+              <span class="recovery-subject-chip">DESBLOQUEO Y REACTIVACIÓN DE CUENTA - SIA PALMIRA</span>
+            </li>
+            <li>
+              <strong>Documento de identidad:</strong> Adjunta una copia o foto legible de tu documento de identidad (Cédula de Ciudadanía, T.I. o documento oficial asociado a tu cuenta).
+            </li>
+            <li>
+              <strong>Actualización de correo y contraseña:</strong> Indica en el mensaje si necesitas actualizar tu correo y la nueva contraseña segura para tu cuenta (mínimo 8 caracteres). Coordinación modificará esos datos directamente sobre tu usuario actual en la plataforma, conservando tu historial.
+            </li>
+            <li>
+              <strong>Verificación y confirmación:</strong> La Coordinación de Educación Continua validará tu titularidad, reactivará tu cuenta y te confirmará por el canal oficial cuando puedas ingresar nuevamente.
+            </li>
+          </ol>
+
+          <div class="recovery-channels-section">
+            <span class="recovery-channels-title">Canales oficiales de atención y soporte:</span>
+            <CanalesSoporteGrid />
+          </div>
+        </div>
+
+        <footer class="recovery-modal-footer">
+          <span class="recovery-footer-note">SIA Educación Continua • Universidad del Valle</span>
+          <button type="button" class="recovery-btn-close btn-locked-action" @click="modalBloqueadoVisible = false">
+            Entendido, Contactaré a Coordinación
           </button>
         </footer>
       </div>
@@ -391,20 +467,120 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useSoporteStore } from '../stores/soporte'
 import AppPublicHeader from '../components/layout/AppPublicHeader.vue'
 import AppPublicFooter from '../components/layout/AppPublicFooter.vue'
+import CanalesSoporteGrid from '../components/common/CanalesSoporteGrid.vue'
+
+const esDesarrollo = import.meta.env.DEV
+const STORAGE_KEY_BLOQUEO = 'sia_login_bloqueado_hasta'
 
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
 const soporteStore = useSoporteStore()
 const modalRecuperarVisible = ref(false)
+const modalBloqueadoVisible = ref(false)
+
+function abrirModalBloqueado() {
+  if (!soporteStore.infoSoporte.actualizado_en) {
+    soporteStore.cargarConfiguracionSoporte()
+  }
+  modalBloqueadoVisible.value = true
+}
+
+// Estado del bloqueo temporal
+const bloqueadoHasta = ref(null)
+const milisegundosRestantes = ref(0)
+let temporizadorInterval = null
+
+const estaBloqueado = computed(() => milisegundosRestantes.value > 0)
+
+const tiempoFormateado = computed(() => {
+  const totalSegundos = Math.ceil(milisegundosRestantes.value / 1000)
+  const m = Math.floor(totalSegundos / 60)
+  const s = totalSegundos % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+})
+
+function tickTemporizador() {
+  if (!bloqueadoHasta.value) {
+    milisegundosRestantes.value = 0
+    return
+  }
+  const restante = Math.max(0, bloqueadoHasta.value - Date.now())
+  milisegundosRestantes.value = restante
+
+  if (restante <= 0) {
+    limpiarBloqueo()
+  }
+}
+
+function iniciarContador() {
+  if (temporizadorInterval) clearInterval(temporizadorInterval)
+  tickTemporizador()
+  if (milisegundosRestantes.value > 0) {
+    temporizadorInterval = setInterval(tickTemporizador, 1000)
+  }
+}
+
+function registrarBloqueo(segundos) {
+  const duracionMs = Math.max(1, Number(segundos) || 300) * 1000
+  const expiracion = Date.now() + duracionMs
+  bloqueadoHasta.value = expiracion
+  try {
+    sessionStorage.setItem(STORAGE_KEY_BLOQUEO, String(expiracion))
+  } catch {
+    // sessionStorage no disponible
+  }
+  errorLocal.value = null
+  if (authStore.error) authStore.error = null
+  iniciarContador()
+}
+
+function limpiarBloqueo() {
+  if (temporizadorInterval) {
+    clearInterval(temporizadorInterval)
+    temporizadorInterval = null
+  }
+  bloqueadoHasta.value = null
+  milisegundosRestantes.value = 0
+  try {
+    sessionStorage.removeItem(STORAGE_KEY_BLOQUEO)
+  } catch {
+    // sessionStorage no disponible
+  }
+  errorLocal.value = null
+  if (authStore.error) authStore.error = null
+  formulario.password = ''
+  nextTick(() => {
+    document.getElementById('input-login')?.focus()
+  })
+}
 
 onMounted(() => {
+  try {
+    const guardado = sessionStorage.getItem(STORAGE_KEY_BLOQUEO)
+    if (guardado) {
+      const timestamp = Number(guardado)
+      if (timestamp > Date.now()) {
+        bloqueadoHasta.value = timestamp
+        iniciarContador()
+      } else {
+        sessionStorage.removeItem(STORAGE_KEY_BLOQUEO)
+      }
+    }
+  } catch {
+    // sessionStorage no disponible
+  }
+
+  if (!soporteStore.infoSoporte.actualizado_en) {
+    soporteStore.cargarConfiguracionSoporte()
+  }
+
   authStore.sincronizarDesdeStorage()
   if (authStore.isAuthenticated) {
     const redirectTarget = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
@@ -417,6 +593,13 @@ onMounted(() => {
     } else {
       router.replace('/')
     }
+  }
+})
+
+onUnmounted(() => {
+  if (temporizadorInterval) {
+    clearInterval(temporizadorInterval)
+    temporizadorInterval = null
   }
 })
 
@@ -467,6 +650,8 @@ function cargarCredencial(usuario, pass, rol) {
 }
 
 async function ejecutarLogin() {
+  if (estaBloqueado.value) return
+
   errorLocal.value = null
 
   if (!formulario.login.trim()) {
@@ -481,6 +666,8 @@ async function ejecutarLogin() {
   const resultado = await authStore.login(formulario.login, formulario.password, rolSeleccionado.value)
 
   if (resultado?.success) {
+    limpiarBloqueo()
+
     const redirectTarget = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/')
       ? route.query.redirect
       : null
@@ -490,7 +677,6 @@ async function ejecutarLogin() {
       return
     }
 
-    // Redirigir según el rol del usuario autenticado
     if (authStore.isAdmin || authStore.isMonitor || rolSeleccionado.value === 'administrador' || rolSeleccionado.value === 'monitor') {
       const perms = authStore.user?.monitor?.permisos || ['resumen']
       const primera = authStore.isMonitor ? (perms[0] || 'resumen') : 'resumen'
@@ -498,11 +684,22 @@ async function ejecutarLogin() {
     } else {
       router.replace('/')
     }
+  } else {
+    const resData = resultado?.data
+    if (resData?.bloqueado_definitivo || resData?.requiere_modal_desbloqueo) {
+      limpiarBloqueo()
+      abrirModalBloqueado()
+    } else if (resultado?.status === 429) {
+      const retryAfter = resData?.retry_after ?? 300
+      registrarBloqueo(retryAfter)
+    }
   }
 }
 
 function olvideContrasena() {
-  soporteStore.cargarConfiguracion?.()
+  if (!soporteStore.infoSoporte.actualizado_en) {
+    soporteStore.cargarConfiguracionSoporte()
+  }
   modalRecuperarVisible.value = true
 }
 
@@ -894,6 +1091,10 @@ function registrarNuevoAspirante() {
   margin-bottom: 1.5rem;
 }
 
+.alert-box-error.alert-box-bloqueo {
+  margin-bottom: 0;
+}
+
 .alert-icon {
   width: 18px;
   height: 18px;
@@ -1101,6 +1302,7 @@ function registrarNuevoAspirante() {
   }
   .login-card-wrapper {
     flex-direction: column;
+    border-radius: 16px;
   }
   .hero-brand-column {
     padding: 2.25rem 1.5rem;
@@ -1115,11 +1317,74 @@ function registrarNuevoAspirante() {
     padding: 2.25rem 1.5rem;
   }
 }
-/* Modal Recuperar Contraseña */
+
+@media (max-width: 640px) {
+  .login-main-container {
+    padding: 1rem 0.75rem 2rem;
+  }
+  .hero-brand-column {
+    padding: 1.75rem 1.25rem;
+  }
+  .hero-main-title {
+    font-size: 1.65rem;
+  }
+  .hero-intro-text {
+    font-size: 0.92rem;
+    margin-bottom: 1.5rem;
+  }
+  .hero-benefits-list {
+    gap: 1.1rem;
+  }
+  .login-console-column {
+    padding: 1.75rem 1.15rem;
+  }
+  .console-heading {
+    font-size: 1.45rem;
+  }
+  .role-selector-tabs {
+    gap: 4px;
+    padding: 4px;
+  }
+  .role-tab {
+    padding: 0.55rem 0.35rem;
+    font-size: 0.8rem;
+    gap: 0.3rem;
+  }
+  .tab-svg {
+    width: 15px;
+    height: 15px;
+  }
+  .label-row {
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .recovery-modal-header,
+  .recovery-modal-body,
+  .recovery-modal-footer {
+    padding: 16px;
+  }
+  .recovery-modal-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 10px;
+    text-align: center;
+  }
+  .recovery-btn-close {
+    width: 100%;
+  }
+  .recovery-subject-chip {
+    display: block;
+    word-break: break-word;
+    font-size: 11px;
+  }
+}
+
+/* Modal Recuperar Contraseña y Cuenta Bloqueada */
 .recovery-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(11, 28, 48, 0.55);
+  background: rgba(11, 28, 48, 0.7);
+  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1129,66 +1394,79 @@ function registrarNuevoAspirante() {
 
 .recovery-modal-card {
   background: #ffffff;
-  border-radius: 14px;
+  border-radius: 12px;
   width: 100%;
-  max-width: 540px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  max-width: 680px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1);
   overflow: hidden;
+  border: 1px solid #e2e8f0;
 }
 
 .recovery-modal-header {
-  padding: 18px 22px;
+  padding: 20px 24px;
+  background: #f8fafc;
   border-bottom: 1px solid #e2e8f0;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 12px;
+}
+
+.recovery-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .recovery-badge {
   display: inline-block;
-  background: #fff2f4;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
   color: #c20e1a;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 6px;
   text-transform: uppercase;
 }
 
 .recovery-modal-title {
-  margin: 4px 0 0;
-  font-size: 17px;
-  font-weight: 800;
-  color: #0b1c30;
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #0f172a;
 }
 
 .recovery-close-btn {
-  background: none;
+  background: transparent;
   border: none;
-  font-size: 24px;
+  font-size: 22px;
   color: #64748b;
   cursor: pointer;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
 }
 
 .recovery-close-btn:hover {
-  background: #f1f5f9;
-  color: #0b1c30;
+  background: #e2e8f0;
+  color: #0f172a;
 }
 
 .recovery-modal-body {
-  padding: 20px 22px;
+  padding: 24px;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  font-size: 13.5px;
-  color: #334155;
-  line-height: 1.5;
+  gap: 18px;
+  font-size: 0.92rem;
+  color: #475569;
+  line-height: 1.55;
 }
 
 .recovery-intro {
@@ -1201,6 +1479,12 @@ function registrarNuevoAspirante() {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  color: #334155;
+  font-size: 0.875rem;
+}
+
+.recovery-steps li strong {
+  color: #0f172a;
 }
 
 .recovery-subject-chip {
@@ -1216,42 +1500,115 @@ function registrarNuevoAspirante() {
   border-radius: 6px;
 }
 
-.recovery-channels-box {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 12px 14px;
+.recovery-channels-section {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 13px;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid #e2e8f0;
 }
 
 .recovery-channels-title {
+  font-size: 0.78rem;
   font-weight: 700;
-  color: #0b1c30;
-  margin-bottom: 2px;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .recovery-modal-footer {
-  padding: 14px 22px;
+  padding: 16px 24px;
+  background: #f8fafc;
   border-top: 1px solid #e2e8f0;
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.recovery-footer-note {
+  font-size: 0.75rem;
+  color: #94a3b8;
+  font-weight: 500;
 }
 
 .recovery-btn-close {
+  padding: 8px 22px;
   background: #c20e1a;
   color: #ffffff;
-  border: none;
-  padding: 9px 20px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 700;
+  border: 1px solid #c20e1a;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
   cursor: pointer;
+  transition: all 0.2s ease;
 }
 
 .recovery-btn-close:hover {
-  background: #9b1d1c;
+  background: #990b14;
+  border-color: #990b14;
+}
+
+/* Modal Cuenta Bloqueada por Seguridad */
+.header-locked {
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.badge-locked {
+  color: #c20e1a;
+}
+
+.locked-alert-box {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.locked-shield-icon {
+  width: 24px;
+  height: 24px;
+  color: #c20e1a;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.locked-intro-text {
+  font-size: 0.875rem;
+  color: #7f1d1d;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.btn-locked-action {
+  background: #c20e1a;
+  color: #ffffff;
+  transition: background 0.2s;
+}
+
+.btn-locked-action:hover {
+  background: #990b14;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.native-input:disabled,
+.native-checkbox:disabled,
+.toggle-pass-btn:disabled,
+.btn-submit-login:disabled,
+.seed-tag:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 </style>

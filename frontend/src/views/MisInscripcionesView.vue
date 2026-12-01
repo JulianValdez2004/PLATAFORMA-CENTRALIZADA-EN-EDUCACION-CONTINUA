@@ -1416,6 +1416,7 @@ onMounted(() => {
 
 .search-field {
   width: 100%;
+  box-sizing: border-box;
   padding: 0.45rem 2rem 0.45rem 2.25rem;
   border: 1px solid #cbd5e1;
   border-radius: 6px;
@@ -2292,6 +2293,7 @@ onMounted(() => {
   font-size: 0.8rem;
   color: #64748B;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: 2px;
@@ -2494,5 +2496,131 @@ onMounted(() => {
 .dropzone-hint {
   font-size: 0.75rem;
   color: #64748B;
+}
+
+@media (max-width: 640px) {
+  .main-content {
+    padding: 1.25rem 0.85rem 2.5rem;
+  }
+  .content-wrapper {
+    gap: 1.1rem;
+  }
+  .intro-headline-row {
+    gap: 1rem;
+  }
+  .page-title {
+    font-size: 1.38rem;
+    line-height: 1.25;
+  }
+  .page-subtitle {
+    font-size: 0.88rem;
+  }
+  .btn-new-inscription {
+    width: 100%;
+    justify-content: center;
+  }
+  .kpi-strip {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.75rem;
+  }
+  .kpi-card {
+    padding: 0.85rem;
+    gap: 0.65rem;
+  }
+  .kpi-icon-wrap {
+    width: 34px;
+    height: 34px;
+  }
+  .kpi-value {
+    font-size: 1.35rem;
+  }
+  .kpi-label {
+    font-size: 0.72rem;
+  }
+  .nav-tab-btn {
+    padding: 0.4rem 0.65rem;
+    font-size: 0.8rem;
+  }
+  .card-header {
+    padding: 0.85rem 1rem;
+    gap: 0.65rem;
+  }
+  .card-header-left {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .card-body {
+    padding: 1rem;
+    gap: 1rem;
+  }
+  .course-main-info {
+    min-width: 0;
+    width: 100%;
+  }
+  .course-title {
+    font-size: 1.08rem;
+  }
+  .course-financial-info {
+    width: 100%;
+    align-items: flex-start;
+    text-align: left;
+    padding-top: 0.65rem;
+    border-top: 1px dashed #e2e8f0;
+  }
+  .feedback-box {
+    margin: 0 1rem 0.85rem;
+    padding: 0.75rem 0.85rem;
+  }
+  .rejected-docs-alert-card {
+    margin: 0.85rem 1rem 0.5rem;
+    padding: 0.85rem 1rem;
+  }
+  .btn-corregir-docs {
+    width: 100%;
+    justify-content: center;
+  }
+  .plan-cuotas-container {
+    padding: 0.95rem;
+  }
+  .cuotas-cards-grid {
+    grid-template-columns: 1fr;
+  }
+  .card-footer {
+    padding: 0.85rem 1rem;
+  }
+  .doc-chip-link {
+    max-width: 100%;
+    word-break: break-word;
+  }
+  .modal-backdrop {
+    padding: 0.75rem;
+  }
+  .modal-header {
+    padding: 1rem;
+  }
+  .modal-title-wrap {
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+  .modal-body {
+    padding: 1rem;
+    max-height: 75vh;
+  }
+  .modal-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    padding: 0.85rem 1rem;
+    gap: 0.6rem;
+  }
+  .modal-footer > button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 420px) {
+  .kpi-strip {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

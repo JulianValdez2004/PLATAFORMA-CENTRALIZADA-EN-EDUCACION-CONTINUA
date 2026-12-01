@@ -1097,6 +1097,7 @@ onMounted(() => {
   padding: 1.5rem;
   flex: 1;
   width: 100%;
+  box-sizing: border-box;
 }
 
 .breadcrumb-bar {
@@ -2352,5 +2353,106 @@ input:checked + .slider:before {
   color: #B91C1C;
   font-weight: 700;
   margin-left: 6px;
+}
+
+@media (max-width: 640px) {
+  .inscripcion-main {
+    padding: 1rem 0.85rem 2rem;
+  }
+  .breadcrumb-bar {
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 1rem;
+    font-size: 0.8rem;
+  }
+  .inscripcion-content-grid {
+    gap: 1.15rem;
+  }
+  .course-summary-card {
+    padding: 1.15rem;
+    gap: 1rem;
+  }
+  .summary-card-header {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .meta-row {
+    flex-wrap: wrap;
+    gap: 0.25rem;
+  }
+  .step-card {
+    padding: 1.1rem;
+  }
+  .step-header {
+    gap: 0.75rem;
+  }
+  .step-title {
+    font-size: 1rem;
+  }
+  .template-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.9rem;
+  }
+  .btn-download-tpl {
+    width: 100%;
+    justify-content: center;
+  }
+  .minor-toggle-box {
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.9rem;
+  }
+  .field-label-row {
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+  .upload-field-card {
+    padding: 1rem;
+  }
+  .liquidacion-summary-box {
+    padding: 1rem;
+  }
+  .tarifas-desglose-grid,
+  .modalidad-cards-grid,
+  .cuotas-cards-timeline {
+    grid-template-columns: 1fr;
+  }
+  .cuotas-timeline-wrapper {
+    padding: 1rem;
+  }
+  .submit-actions-bar {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+  .btn-cancel,
+  .btn-submit-inscription {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+  }
+  .already-enrolled-form-card {
+    flex-direction: column;
+    padding: 1.35rem 1.1rem;
+    gap: 1rem;
+  }
+  .aefc-title {
+    font-size: 1.15rem;
+  }
+  .aefc-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .aefc-actions > button {
+    width: 100%;
+  }
+  .modal-backdrop {
+    padding: 0.75rem;
+  }
+  .modal-success {
+    padding: 1.35rem 1.1rem;
+  }
 }
 </style>

@@ -61,7 +61,7 @@ class AuthTest extends TestCase
 
         $response->assertStatus(401)
             ->assertJson([
-                'error' => 'Credenciales inválidas. Verifica tu usuario/correo y contraseña.',
+                'error' => 'Usuario o contraseña incorrectos.',
             ]);
     }
 
@@ -236,5 +236,166 @@ class AuthTest extends TestCase
             'password' => 'NuevaClave2026*',
             'rol' => 'aspirante',
         ])->assertStatus(200);
+    }
+
+    public function test_bloqueo_escalonado_5_10_15_intentos_fallidos(): void
+    {
+        $rolAspirante = \App\Models\Rol::where('nombre', 'aspirante')->first()->rol_id;
+        $random = \Illuminate\Support\Str::random(6);
+        $correo = "escalera.{$random}@test.com";
+
+        $usuario = \App\Models\Usuario::create([
+            'rol_id' => $rolAspirante,
+            'nombre_usuario' => "test.esc.{$random}",
+            'correo' => $correo,
+            'password_hash' => \Illuminate\Support\Facades\Hash::make('PassValida2026*'),
+            'estado_cuenta' => 'activo',
+            'creado_en' => now(),
+        ]);
+
+        // 1. Intentos 1 a 4: 401 Unauthorized genérico
+        for ($i = 1; $i <= 4; $i++) {
+            $res = $this->postJson('/api/auth/login', [
+                'login' => $correo,
+                'password' => 'clave_erronea',
+                'rol' => 'aspirante',
+            ]);
+            $res->assertStatus(401)
+                ->assertJson(['error' => 'Usuario o contraseña incorrectos.']);
+        }
+        $seguridad = \App\Models\IntentoAcceso::where('identificador', strtolower($correo))->first();
+        $this->assertNotNull($seguridad);
+        $this->assertEquals(4, $seguridad->intentos_fallidos);
+        $this->assertNull($seguridad->bloqueado_hasta);
+        $this->assertNotNull($seguridad->ultimo_intento);
+
+        // 2. Intento 5: Bloqueo temporal de 30 s (pruebas dev)
+        $res5 = $this->postJson('/api/auth/login', [
+            'login' => $correo,
+            'password' => 'clave_erronea',
+            'rol' => 'aspirante',
+        ]);
+        $res5->assertStatus(429);
+        $this->assertEquals(30, $res5->json('retry_after'));
+        $seguridad->refresh();
+        $this->assertEquals(5, $seguridad->intentos_fallidos);
+        $this->assertNotNull($seguridad->bloqueado_hasta);
+
+        // 3. Intento durante bloqueo (incluso con contraseña correcta): 429
+        $resBloq = $this->postJson('/api/auth/login', [
+            'login' => $correo,
+            'password' => 'PassValida2026*',
+            'rol' => 'aspirante',
+        ]);
+        $resBloq->assertStatus(429);
+
+        // 4. Pasan los 30 segundos (expiró bloqueado_hasta): el contador NO se reinicia (sigue en 5)
+        $seguridad->bloqueado_hasta = now()->subSecond();
+        $seguridad->save();
+
+        // 5. Intentos 6 a 9: siguen acumulando
+        for ($i = 6; $i <= 9; $i++) {
+            $this->postJson('/api/auth/login', [
+                'login' => $correo,
+                'password' => 'clave_erronea',
+                'rol' => 'aspirante',
+            ])->assertStatus(401);
+        }
+        $seguridad->refresh();
+        $this->assertEquals(9, $seguridad->intentos_fallidos);
+
+        // 6. Intento 10: Bloqueo temporal de 30 s (pruebas dev)
+        $res10 = $this->postJson('/api/auth/login', [
+            'login' => $correo,
+            'password' => 'clave_erronea',
+            'rol' => 'aspirante',
+        ]);
+        $res10->assertStatus(429);
+        $this->assertEquals(30, $res10->json('retry_after'));
+        $seguridad->refresh();
+        $this->assertEquals(10, $seguridad->intentos_fallidos);
+
+        // 7. Pasan los 10 minutos (expiró bloqueado_hasta): el contador sigue en 10
+        $seguridad->bloqueado_hasta = now()->subSecond();
+        $seguridad->save();
+
+        // 8. Intentos 11 a 14: siguen acumulando
+        for ($i = 11; $i <= 14; $i++) {
+            $this->postJson('/api/auth/login', [
+                'login' => $correo,
+                'password' => 'clave_erronea',
+                'rol' => 'aspirante',
+            ])->assertStatus(401);
+        }
+        $seguridad->refresh();
+        $this->assertEquals(14, $seguridad->intentos_fallidos);
+
+        // 9. Intento 15: Bloqueo definitivo de la cuenta (HTTP 403 y estado 'bloqueado' en usuarios)
+        $res15 = $this->postJson('/api/auth/login', [
+            'login' => $correo,
+            'password' => 'clave_erronea',
+            'rol' => 'aspirante',
+        ]);
+        $res15->assertStatus(403)
+            ->assertJson([
+                'bloqueado_definitivo' => true,
+                'requiere_modal_desbloqueo' => true,
+            ]);
+        $seguridad->refresh();
+        $usuario->refresh();
+        $this->assertEquals(15, $seguridad->intentos_fallidos);
+        $this->assertEquals('bloqueado', $usuario->estado_cuenta);
+
+        // 10. Intentos posteriores tras el 15avo: rechazados inmediatamente como cuenta bloqueada
+        $resPost15 = $this->postJson('/api/auth/login', [
+            'login' => $correo,
+            'password' => 'PassValida2026*',
+            'rol' => 'aspirante',
+        ]);
+        $resPost15->assertStatus(403)
+            ->assertJson([
+                'bloqueado_definitivo' => true,
+                'requiere_modal_desbloqueo' => true,
+            ]);
+    }
+
+    public function test_login_exitoso_limpia_intentos_y_bloqueo(): void
+    {
+        $rolAspirante = \App\Models\Rol::where('nombre', 'aspirante')->first()->rol_id;
+        $random = \Illuminate\Support\Str::random(6);
+        $correo = "clearlimit.{$random}@test.com";
+
+        $usuario = \App\Models\Usuario::create([
+            'rol_id' => $rolAspirante,
+            'nombre_usuario' => "test.clear.{$random}",
+            'correo' => $correo,
+            'password_hash' => \Illuminate\Support\Facades\Hash::make('PassValida2026*'),
+            'estado_cuenta' => 'activo',
+            'creado_en' => now(),
+        ]);
+
+        // Falla 3 veces
+        for ($i = 1; $i <= 3; $i++) {
+            $this->postJson('/api/auth/login', [
+                'login' => $correo,
+                'password' => 'clave_erronea',
+                'rol' => 'aspirante',
+            ])->assertStatus(401);
+        }
+        $seguridad = \App\Models\IntentoAcceso::where('identificador', strtolower($correo))->first();
+        $this->assertNotNull($seguridad);
+        $this->assertEquals(3, $seguridad->intentos_fallidos);
+
+        // Login exitoso: reinicia intentos_fallidos a 0 y limpia bloqueado_hasta
+        $resOk = $this->postJson('/api/auth/login', [
+            'login' => $correo,
+            'password' => 'PassValida2026*',
+            'rol' => 'aspirante',
+        ]);
+        $resOk->assertStatus(200);
+
+        $seguridad->refresh();
+        $this->assertEquals(0, $seguridad->intentos_fallidos);
+        $this->assertNull($seguridad->bloqueado_hasta);
     }
 }

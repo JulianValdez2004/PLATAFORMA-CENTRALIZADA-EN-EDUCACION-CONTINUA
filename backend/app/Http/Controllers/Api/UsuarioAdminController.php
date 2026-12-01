@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Administrador;
 use App\Models\CarreraUnivalle;
+use App\Models\IntentoAcceso;
 use App\Models\Monitor;
 use App\Models\Rol;
 use App\Models\Usuario;
@@ -368,6 +369,7 @@ class UsuarioAdminController extends Controller
                 $usuario->password_hash = Hash::make($validated['password']);
             }
             $usuario->save();
+            IntentoAcceso::sincronizarUsuario($usuario, !empty($validated['password']));
 
             if ($esAdmin && $usuario->administrador) {
                 $usuario->administrador->update([
@@ -449,6 +451,10 @@ class UsuarioAdminController extends Controller
 
         $usuario->estado_cuenta = $nuevoEstado;
         $usuario->save();
+
+        if ($nuevoEstado === 'activo') {
+            IntentoAcceso::sincronizarUsuario($usuario, true);
+        }
 
         // Si se bloquea / inactiva, se revocan todas sus sesiones activas de inmediato
         if ($nuevoEstado === 'inactivo') {

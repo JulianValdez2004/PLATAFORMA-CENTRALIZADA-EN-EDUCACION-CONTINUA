@@ -1,309 +1,69 @@
 <template>
   <div class="catalogo-layout">
     <!-- ============================================================== -->
-    <!-- HEADER INSTITUCIONAL (MAINHEADER - FIGMA FRAME 1 49:622)       -->
+    <!-- HEADER INSTITUCIONAL CON MENÚ HAMBURGUESA RESPONSIVE           -->
     <!-- ============================================================== -->
-    <header class="main-header">
-      <div class="header-container">
-        <!-- Logo e Identidad Institucional -->
-        <div class="institutional-brand" @click="router.push('/')">
-          <img
-            src="/logo-univalle-seccional-palmira.png"
-            alt="Universidad del Valle - Seccional Palmira"
-            class="header-logo"
-          />
-          <div class="institutional-texts">
-            <span class="univ-name">Universidad del Valle</span>
-            <span class="campus-name">SECCIONAL PALMIRA</span>
-          </div>
-        </div>
-
-        <!-- Badge Educación Continua -->
-        <div class="edu-continua-badge">
-          <span>EDUCACIÓN CONTINUA</span>
-        </div>
-
-        <!-- Navegación Principal -->
-        <nav class="main-nav" aria-label="Navegación principal">
-          <router-link to="/" class="nav-link active">
-            Oferta Académica
-            <span class="active-indicator" aria-hidden="true"></span>
-          </router-link>
-          <router-link
-            v-if="authStore.isAuthenticated"
-            to="/mis-inscripciones"
-            class="nav-link"
-          >
-            Mis Inscripciones
-          </router-link>
-          <a href="#ayuda-soporte" class="nav-link" @click.prevent="soporteStore.abrirModalAyuda()">
-            Ayuda y Soporte
-          </a>
-        </nav>
-
-        <!-- Selector de Idioma / Accesibilidad -->
-        <div class="lang-selector" title="Idioma: Español">
-          <svg class="globe-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="2" y1="12" x2="22" y2="12" />
-            <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-          </svg>
-          <span class="lang-text">ES</span>
-        </div>
-
-        <!-- Acciones de Usuario -->
-        <div class="header-actions">
-          <template v-if="!authStore.isAuthenticated">
-            <button
-              type="button"
-              class="btn-action btn-login"
-              @click="router.push('/login')"
-              id="btn-iniciar-sesion"
-            >
-              INICIAR SESIÓN
-            </button>
-            <button
-              type="button"
-              class="btn-action btn-register"
-              @click="abrirRegistroModal"
-              id="btn-registrarse"
-            >
-              REGISTRARME
-            </button>
-          </template>
-
-          <template v-else>
-            <div class="user-session-bar">
-              <!-- Botón de Notificaciones -->
-              <div class="notif-wrapper" ref="notifRef">
-                <button
-                  type="button"
-                  class="btn-notif-bell"
-                  @click.stop="toggleNotificaciones"
-                  :aria-expanded="mostrarNotificaciones"
-                  title="Notificaciones"
-                  id="btn-notificaciones"
-                >
-                  <svg class="bell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                  </svg>
-                  <span v-if="notificacionesNoLeidas > 0" class="notif-badge">
-                    {{ notificacionesNoLeidas }}
-                  </span>
-                </button>
-
-                <!-- Panel Flotante de Notificaciones -->
-                <transition name="dropdown-fade">
-                  <div v-if="mostrarNotificaciones" class="notif-popover">
-                    <div class="notif-popover-header">
-                      <span class="popover-title">Notificaciones</span>
-                      <button
-                        v-if="notificacionesNoLeidas > 0"
-                        type="button"
-                        class="btn-mark-read"
-                        @click="marcarTodasLeidas"
-                      >
-                        Marcar leídas
-                      </button>
-                    </div>
-
-                    <div class="notif-popover-list">
-                      <div v-if="listaNotificaciones.length === 0" style="padding:1.25rem 1rem;text-align:center;font-size:0.82rem;color:#64748b;">
-                        No tienes notificaciones recientes.
-                      </div>
-                      <div
-                        v-for="notif in listaNotificaciones"
-                        :key="notif.id"
-                        class="notif-popover-item"
-                        :class="{ 'item-unread': !notif.leida }"
-                        @click="abrirNotificacionCatalogo(notif)"
-                      >
-                        <div class="notif-bullet" :class="{ active: !notif.leida }"></div>
-                        <div class="notif-text-wrap">
-                          <strong class="notif-item-title">{{ notif.titulo }}</strong>
-                          <p class="notif-item-desc">{{ notif.mensaje }}</p>
-                          <span class="notif-item-time">{{ notif.tiempo }}</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </transition>
-              </div>
-
-              <!-- Separador vertical sutil -->
-              <div class="user-divider" aria-hidden="true"></div>
-
-              <!-- Perfil del Aspirante con Menú Desplegable -->
-              <div class="user-menu-wrapper" ref="menuRef">
-                <button
-                  type="button"
-                  class="user-profile-button"
-                  @click.stop="toggleMenuUsuario"
-                  :aria-expanded="mostrarMenuUsuario"
-                  aria-haspopup="true"
-                  id="btn-perfil-aspirante"
-                >
-                  <!-- Avatar Circular con Iniciales -->
-                  <div class="user-avatar-circle" aria-hidden="true">
-                    {{ inicialesUsuario }}
-                  </div>
-
-                  <!-- Textos: Nombre y Rol -->
-                  <div class="user-details-box">
-                    <span class="user-full-name">{{ nombreCortoUsuario }}</span>
-                    <span class="user-role-chip">{{ etiquetaRol }}</span>
-                  </div>
-
-                  <!-- Flecha Desplegable -->
-                  <svg
-                    class="chevron-arrow"
-                    :class="{ 'rotate-180': mostrarMenuUsuario }"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    aria-hidden="true"
-                  >
-                    <polyline points="6 9 12 15 18 9" />
-                  </svg>
-                </button>
-
-                <!-- Menú Desplegable de Usuario -->
-                <transition name="dropdown-fade">
-                  <div v-if="mostrarMenuUsuario" class="user-dropdown-panel" role="menu">
-                    <div class="user-dropdown-identity">
-                      <span class="dropdown-user-title">{{ nombreCompletoUsuario }}</span>
-                      <span class="dropdown-user-subtitle">{{ authStore.user?.email || authStore.user?.nombre_usuario }}</span>
-                    </div>
-
-                    <div class="panel-divider"></div>
-
-                    <button
-                      v-if="authStore.isAdmin || authStore.isMonitor"
-                      type="button"
-                      class="dropdown-action-item"
-                      role="menuitem"
-                      @click="router.push('/admin')"
-                      id="menu-panel-admin"
-                    >
-                      <svg class="dropdown-item-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <rect width="7" height="9" x="3" y="3" rx="1" />
-                        <rect width="7" height="5" x="14" y="3" rx="1" />
-                        <rect width="7" height="9" x="14" y="12" rx="1" />
-                        <rect width="7" height="5" x="3" y="16" rx="1" />
-                      </svg>
-                      <span>{{ authStore.isMonitor ? 'Panel operativo' : 'Panel administrativo' }}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      class="dropdown-action-item"
-                      role="menuitem"
-                      @click="abrirInscripcionesModal"
-                      id="menu-mis-inscripciones"
-                    >
-                      <svg class="dropdown-item-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-                      </svg>
-                      <span>Mis inscripciones</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      class="dropdown-action-item"
-                      role="menuitem"
-                      @click="abrirConfiguracionModal"
-                      id="menu-configuracion"
-                    >
-                      <svg class="dropdown-item-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="12" cy="12" r="3" />
-                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                      </svg>
-                      <span>Configuración</span>
-                    </button>
-
-                    <div class="panel-divider"></div>
-
-                    <button
-                      type="button"
-                      class="dropdown-action-item item-logout"
-                      role="menuitem"
-                      @click="cerrarSesionSegura"
-                      id="btn-cerrar-sesion-menu"
-                    >
-                      <svg class="dropdown-item-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                        <polyline points="16 17 21 12 16 7" />
-                        <line x1="21" y1="12" x2="9" y2="12" />
-                      </svg>
-                      <span>Cerrar sesión</span>
-                    </button>
-                  </div>
-                </transition>
-              </div>
-            </div>
-          </template>
-        </div>
-      </div>
-    </header>
-
-    <!-- Sub-banner Institucional Superior -->
-    <div class="sub-header-bar">
-      <div class="sub-header-content">
-        <span class="sub-header-quote">Educación para seguir creciendo</span>
+    <AppPublicHeader subheaderVariant="catalog" @ayuda="soporteStore.abrirModalAyuda()">
+      <template #subheader-actions>
         <div class="category-tabs">
           <button
+            v-for="cat in ['Todos', 'Cursos', 'Diplomados', 'Talleres', 'Preicfes']"
+            :key="cat"
             type="button"
             class="cat-tab"
-            :class="{ active: categoriaActiva === 'Todos' }"
-            @click="categoriaActiva = 'Todos'"
+            :class="{ active: categoriaActiva === cat }"
+            @click="categoriaActiva = cat"
           >
-            Todos
-          </button>
-          <button
-            type="button"
-            class="cat-tab"
-            :class="{ active: categoriaActiva === 'Cursos' }"
-            @click="categoriaActiva = 'Cursos'"
-          >
-            Cursos
-          </button>
-          <button
-            type="button"
-            class="cat-tab"
-            :class="{ active: categoriaActiva === 'Diplomados' }"
-            @click="categoriaActiva = 'Diplomados'"
-          >
-            Diplomados
-          </button>
-          <button
-            type="button"
-            class="cat-tab"
-            :class="{ active: categoriaActiva === 'Talleres' }"
-            @click="categoriaActiva = 'Talleres'"
-          >
-            Talleres
-          </button>
-          <button
-            type="button"
-            class="cat-tab"
-            :class="{ active: categoriaActiva === 'Preicfes' }"
-            @click="categoriaActiva = 'Preicfes'"
-          >
-            Preicfes
+            {{ cat }}
           </button>
         </div>
-      </div>
-    </div>
+      </template>
+    </AppPublicHeader>
 
     <!-- ============================================================== -->
     <!-- CONTENIDO PRINCIPAL: SIDEBAR + GRILLA DE PROGRAMAS             -->
     <!-- ============================================================== -->
     <div class="catalog-main-layout">
+      <!-- BOTÓN HAMBURGUESA DE FILTROS EN MÓVIL (<= 960px) -->
+      <div class="mobile-filter-bar">
+        <button
+          type="button"
+          class="btn-mobile-filter-toggle"
+          :aria-expanded="mostrarFiltrosMovil"
+          aria-controls="catalog-sidebar-filters"
+          @click="mostrarFiltrosMovil = !mostrarFiltrosMovil"
+          id="btn-toggle-filtros-movil"
+        >
+          <span class="filter-toggle-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" class="filter-hamburger-svg" aria-hidden="true">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="6" y1="12" x2="18" y2="12" />
+              <line x1="9" y1="18" x2="15" y2="18" />
+            </svg>
+            <span>Explorar y Filtrar Programas</span>
+            <span v-if="filtrosActivosCount > 0" class="filter-active-badge">{{ filtrosActivosCount }}</span>
+          </span>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            class="filter-chevron-svg"
+            :class="{ rotated: mostrarFiltrosMovil }"
+            aria-hidden="true"
+          >
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
+      </div>
+
       <!-- SIDEBAR DE FILTROS (EXPLORAR) -->
-      <aside class="sidebar-filters" aria-label="Filtros de oferta académica">
+      <aside
+        id="catalog-sidebar-filters"
+        class="sidebar-filters"
+        :class="{ 'is-open-mobile': mostrarFiltrosMovil }"
+        aria-label="Filtros de oferta académica"
+      >
         <div class="sidebar-header">
           <span class="sidebar-tag">EXPLORAR</span>
           <div class="sidebar-title-item">
@@ -469,10 +229,12 @@
                 <span class="modality-pill" :class="'pill-' + curso.modalidad.toLowerCase()">
                   {{ curso.modalidad.toUpperCase() }}
                 </span>
-                <span class="area-pill">{{ curso.area }}</span>
-                <span v-if="estaInscrito(curso.oferta_academica_id)" class="enrolled-badge-cover">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;vertical-align:-2px;margin-right:3px;"><polyline points="20 6 9 17 4 12" /></svg>Ya Inscrito
-                </span>
+                <div class="cover-right-pills">
+                  <span class="area-pill">{{ curso.area }}</span>
+                  <span v-if="estaInscrito(curso.oferta_academica_id)" class="enrolled-badge-cover">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="width:13px;height:13px;vertical-align:-2px;margin-right:3px;"><polyline points="20 6 9 17 4 12" /></svg>Ya Inscrito
+                  </span>
+                </div>
               </div>
 
               <!-- Contenido de la Tarjeta -->
@@ -547,7 +309,7 @@
       <div class="modal-card modal-card-detailed" role="dialog" aria-modal="true">
         <header
           class="modal-header"
-          :style="cursoSeleccionado.imagen_url ? { backgroundImage: 'linear-gradient(135deg, rgba(255,255,255,0.95), rgba(255,255,255,0.90)), url(' + cursoSeleccionado.imagen_url + ')', backgroundSize: 'cover', backgroundPosition: 'center' } : {}"
+          :style="cursoSeleccionado?.imagen_url ? { backgroundImage: 'linear-gradient(135deg, rgba(255,255,255,0.95), rgba(255,255,255,0.90)), url(' + cursoSeleccionado.imagen_url + ')', backgroundSize: 'cover', backgroundPosition: 'center' } : {}"
         >
           <div class="modal-title-wrap">
             <div class="modal-badges-row">
@@ -782,7 +544,7 @@
       <div class="modal-card" role="dialog" aria-modal="true">
         <header
           class="modal-header"
-          :style="cursoSeleccionado.imagen_url ? { backgroundImage: 'linear-gradient(135deg, rgba(255,255,255,0.95), rgba(255,255,255,0.90)), url(' + cursoSeleccionado.imagen_url + ')', backgroundSize: 'cover', backgroundPosition: 'center' } : {}"
+          :style="cursoSeleccionado?.imagen_url ? { backgroundImage: 'linear-gradient(135deg, rgba(255,255,255,0.95), rgba(255,255,255,0.90)), url(' + cursoSeleccionado.imagen_url + ')', backgroundSize: 'cover', backgroundPosition: 'center' } : {}"
         >
           <div class="modal-title-wrap">
             <span class="modality-pill pill-presencial">CUENTA INSTITUCIONAL</span>
@@ -898,6 +660,7 @@ import { useOfertasStore } from '../stores/ofertas'
 import { useSoporteStore } from '../stores/soporte'
 import { useNotificacionesStore } from '../stores/notificaciones'
 import apiClient from '../services/api'
+import AppPublicHeader from '../components/layout/AppPublicHeader.vue'
 import PaginacionInstitucional from '../components/common/PaginacionInstitucional.vue'
 
 const router = useRouter()
@@ -945,6 +708,16 @@ function irAMisInscripciones() {
 const categoriaActiva = ref('Todos')
 const cursoSeleccionado = ref(null)
 const mostrarAyuda = ref(false)
+const mostrarFiltrosMovil = ref(false)
+
+const filtrosActivosCount = computed(() => {
+  let count = 0
+  if (ofertasStore.busquedaTexto?.trim()) count++
+  if (ofertasStore.filtroModalidad && ofertasStore.filtroModalidad !== 'Todas') count++
+  if (ofertasStore.filtroArea && ofertasStore.filtroArea !== 'Todas') count++
+  if (ofertasStore.filtroDuracion && ofertasStore.filtroDuracion !== 'Cualquier duración') count++
+  return count
+})
 
 // Estados de la sesión activa del Aspirante
 const mostrarMenuUsuario = ref(false)
@@ -2233,6 +2006,16 @@ function iniciarInscripcion(curso) {
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
+.cover-right-pills {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4rem;
+  max-width: 60%;
+}
+
 .area-pill {
   position: relative;
   z-index: 2;
@@ -2240,8 +2023,11 @@ function iniciarInscripcion(curso) {
   font-weight: 700;
   padding: 0.25rem 0.65rem;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.92);
   color: #0f172a;
+  max-width: 100%;
+  text-align: right;
+  word-break: break-word;
 }
 
 .card-body {
@@ -2915,8 +2701,76 @@ function iniciarInscripcion(curso) {
 }
 
 /* ==========================================================================
-   RESPONSIVIDAD Y ADAPTACIÓN PANTALLAS
+   BOTÓN HAMBURGUESA DE FILTROS EN MÓVIL + RESPONSIVIDAD
    ========================================================================== */
+.mobile-filter-bar {
+  display: none;
+  width: 100%;
+}
+
+.btn-mobile-filter-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  color: #0f172a;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  transition: border-color 0.2s, background-color 0.2s;
+}
+
+.btn-mobile-filter-toggle:hover {
+  border-color: #c20e1a;
+  background: #fffafa;
+}
+
+.filter-toggle-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.filter-hamburger-svg {
+  width: 20px;
+  height: 20px;
+  color: #c20e1a;
+  flex-shrink: 0;
+}
+
+.filter-active-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: #c20e1a;
+  color: #ffffff;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.filter-chevron-svg {
+  width: 18px;
+  height: 18px;
+  color: #64748b;
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.filter-chevron-svg.rotated {
+  transform: rotate(180deg);
+}
+
 @media (max-width: 1200px) {
   .courses-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -2926,45 +2780,161 @@ function iniciarInscripcion(curso) {
   }
 }
 
-@media (max-width: 900px) {
-  .header-container {
-    height: auto;
-    padding: 1rem;
-    flex-wrap: wrap;
-  }
-  .edu-continua-badge {
-    display: none;
+@media (max-width: 960px) {
+  .mobile-filter-bar {
+    display: block;
   }
   .catalog-main-layout {
     flex-direction: column;
-    padding: 1.5rem 1rem;
+    padding: 1.25rem 1rem;
+    gap: 1rem;
   }
   .sidebar-filters {
+    display: none;
     width: 100%;
+    padding: 1.25rem;
+  }
+  .sidebar-filters.is-open-mobile {
+    display: block;
+    animation: fadeInDown 0.18s ease-out;
+  }
+  .category-tabs {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 0.35rem;
+  }
+  .cat-tab {
+    padding: 0.35rem 0.75rem;
+    font-size: 0.82rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .catalog-section-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.85rem;
+    margin-bottom: 1.25rem;
+    padding-bottom: 1rem;
+  }
+  .academic-title {
+    font-size: 1.5rem;
+  }
+  .academic-subtitle {
+    font-size: 0.88rem;
   }
   .courses-grid {
     grid-template-columns: 1fr;
+    gap: 1.15rem;
+  }
+  .card-cover {
+    height: auto;
+    min-height: 140px;
+  }
+  .card-metadata {
+    flex-wrap: wrap;
+    gap: 0.45rem;
   }
   .footer-container {
     grid-template-columns: 1fr;
+    padding: 2rem 1.25rem;
+    gap: 1.5rem;
+  }
+  .modal-backdrop {
+    padding: 0.75rem;
+  }
+  .modal-card-detailed {
+    max-height: 92vh;
+  }
+  .modal-header {
+    padding: 1rem 1.1rem;
+  }
+  .modal-title {
+    font-size: 1.15rem;
+  }
+  .modal-body,
+  .modal-body-scrollable {
+    padding: 1rem 1.1rem;
+    gap: 1rem;
+  }
+  .course-highlight-bar {
+    grid-template-columns: 1fr;
+    padding: 0.85rem 1rem;
+    gap: 0.75rem;
+  }
+  .detailed-info-grid,
+  .docs-checklist,
+  .modal-info-grid {
+    grid-template-columns: 1fr;
+  }
+  .already-enrolled-modal-banner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.65rem;
+  }
+  .aemb-content {
+    min-width: 0;
+    width: 100%;
+  }
+  .btn-aemb-view {
+    width: 100%;
+    text-align: center;
+  }
+  .modal-footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    padding: 0.9rem 1.1rem;
+    gap: 0.6rem;
+  }
+  .modal-footer > button {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 420px) {
+  .card-actions {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.6rem;
+  }
+  .btn-ver-mas {
+    justify-content: center;
+    padding: 0.45rem 0;
+  }
+  .btn-inscribir-card {
+    width: 100%;
+    text-align: center;
+  }
+}
+
+@keyframes fadeInDown {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
 /* ESTILOS DE YA INSCRITO */
 .enrolled-badge-cover {
-  position: absolute;
-  top: 0.85rem;
-  right: 0.85rem;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
   background: #16a34a;
   color: #ffffff;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   font-weight: 800;
-  padding: 0.25rem 0.65rem;
+  padding: 0.25rem 0.6rem;
   border-radius: 9999px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
   text-transform: uppercase;
   letter-spacing: 0.3px;
   z-index: 2;
+  white-space: nowrap;
 }
 
 .btn-inscribir-card-enrolled {

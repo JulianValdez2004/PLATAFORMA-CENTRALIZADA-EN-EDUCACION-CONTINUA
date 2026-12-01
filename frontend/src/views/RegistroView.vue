@@ -971,6 +971,7 @@ async function ejecutarRegistro() {
 .section-num {
   width: 28px;
   height: 28px;
+  flex-shrink: 0;
   border-radius: 50%;
   background: #c20e1a;
   color: #ffffff;
@@ -1039,6 +1040,9 @@ async function ejecutarRegistro() {
 }
 
 .input, .select {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
   height: 44px;
   padding: 0 0.85rem;
   border: 1.5px solid #cbd5e1;
@@ -1343,5 +1347,71 @@ async function ejecutarRegistro() {
   .aligned-row .aligned-label { height: auto; }
   .field-feedback-spacer { display: none; }
   .form-main-card { padding: 1.5rem; }
+}
+
+@media (max-width: 640px) {
+  .container {
+    margin: 1.25rem auto;
+    padding: 0 0.85rem;
+  }
+  .register-header-card {
+    padding: 1.5rem 1.25rem;
+    margin-bottom: 1.25rem;
+    border-radius: 10px;
+  }
+  .register-title {
+    font-size: 1.38rem;
+    line-height: 1.25;
+  }
+  .register-subtitle {
+    font-size: 0.86rem;
+  }
+  .form-main-card {
+    padding: 1.25rem 1rem;
+    border-radius: 10px;
+  }
+  .section-title-wrap {
+    margin-bottom: 1.15rem;
+  }
+  .section-heading {
+    font-size: 1rem;
+    line-height: 1.3;
+  }
+  .type-card {
+    flex-direction: row;
+    text-align: left;
+    align-items: center;
+    padding: 0.95rem 1rem;
+    gap: 0.85rem;
+  }
+  .type-icon-wrapper {
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+  }
+  .dynamic-panel {
+    padding: 1rem;
+  }
+  .dynamic-panel-header {
+    align-items: flex-start;
+  }
+  .minor-alert-box {
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.85rem;
+  }
+  .form-footer-action {
+    margin-top: 1.75rem;
+    padding-top: 1.25rem;
+  }
+  .btn-submit {
+    height: auto;
+    min-height: 48px;
+    padding: 0.85rem 1rem;
+    font-size: 0.88rem;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.3;
+  }
 }
 </style>

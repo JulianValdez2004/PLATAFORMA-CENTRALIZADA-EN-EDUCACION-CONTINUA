@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import apiClient from '../../services/api'
 import { suscribirTiempoReal, notificarCambio } from '../../services/realtime'
 import AdminAspiranteDetalleModal from './AdminAspiranteDetalleModal.vue'
@@ -268,6 +268,58 @@ const aspirantesPaginados = computed(() => {
   return aspirantes.value.slice(inicio, inicio + porPagina.value)
 })
 
+// Deslizador horizontal superior sincronizado con la tabla
+const topScrollRef = ref(null)
+const tableScrollRef = ref(null)
+const tablaScrollWidth = ref(0)
+const tablaOverflowHorizontal = ref(false)
+let syncScrollLock = false
+let tableResizeObserver = null
+
+function actualizarMetricasScrollTabla() {
+  const el = tableScrollRef.value
+  if (!el) {
+    tablaOverflowHorizontal.value = false
+    tablaScrollWidth.value = 0
+    return
+  }
+  tablaScrollWidth.value = el.scrollWidth
+  tablaOverflowHorizontal.value = el.scrollWidth > el.clientWidth + 1
+  if (topScrollRef.value && Math.abs(topScrollRef.value.scrollLeft - el.scrollLeft) > 1) {
+    topScrollRef.value.scrollLeft = el.scrollLeft
+  }
+}
+
+function sincronizarDesdeArriba() {
+  if (syncScrollLock || !topScrollRef.value || !tableScrollRef.value) return
+  syncScrollLock = true
+  tableScrollRef.value.scrollLeft = topScrollRef.value.scrollLeft
+  requestAnimationFrame(() => {
+    syncScrollLock = false
+  })
+}
+
+function sincronizarDesdeTabla() {
+  if (syncScrollLock || !topScrollRef.value || !tableScrollRef.value) return
+  syncScrollLock = true
+  topScrollRef.value.scrollLeft = tableScrollRef.value.scrollLeft
+  requestAnimationFrame(() => {
+    syncScrollLock = false
+  })
+}
+
+watch(
+  () => [aspirantesPaginados.value, cargando.value, errorCarga.value],
+  async () => {
+    await nextTick()
+    actualizarMetricasScrollTabla()
+    if (tableResizeObserver && tableScrollRef.value) {
+      tableResizeObserver.disconnect()
+      tableResizeObserver.observe(tableScrollRef.value)
+    }
+  }
+)
+
 // Helpers
 function formatFecha(fechaStr) {
   if (!fechaStr) return 'No registrada'
@@ -293,6 +345,18 @@ let desuscribirRealtime = null
 
 onMounted(async () => {
   await cargarAspirantes()
+  await nextTick()
+  actualizarMetricasScrollTabla()
+
+  if (typeof ResizeObserver !== 'undefined') {
+    tableResizeObserver = new ResizeObserver(() => {
+      actualizarMetricasScrollTabla()
+    })
+    if (tableScrollRef.value) {
+      tableResizeObserver.observe(tableScrollRef.value)
+    }
+  }
+  window.addEventListener('resize', actualizarMetricasScrollTabla)
 
   desuscribirRealtime = suscribirTiempoReal((evento) => {
     if (evento === 'manual_sync' || evento === 'server_change') {
@@ -304,6 +368,8 @@ onMounted(async () => {
 onUnmounted(() => {
   if (desuscribirRealtime) desuscribirRealtime()
   if (toastTimeout) clearTimeout(toastTimeout)
+  if (tableResizeObserver) tableResizeObserver.disconnect()
+  window.removeEventListener('resize', actualizarMetricasScrollTabla)
 })
 </script>
 
@@ -589,8 +655,24 @@ onUnmounted(() => {
       </div>
 
       <!-- Data Table -->
-      <div v-else class="table-scroll-container">
-        <table class="aspirantes-table">
+      <template v-else>
+        <!-- Deslizador horizontal superior sincronizado con el inferior -->
+        <div
+          v-show="tablaOverflowHorizontal"
+          ref="topScrollRef"
+          class="table-top-scrollbar"
+          aria-hidden="true"
+          @scroll="sincronizarDesdeArriba"
+        >
+          <div class="table-top-scrollbar-track" :style="{ width: tablaScrollWidth + 'px' }"></div>
+        </div>
+
+        <div
+          ref="tableScrollRef"
+          class="table-scroll-container"
+          @scroll="sincronizarDesdeTabla"
+        >
+          <table class="aspirantes-table">
           <thead>
             <tr>
               <th scope="col" class="th-user">Aspirante / Identificación</th>
@@ -731,7 +813,8 @@ onUnmounted(() => {
             </tr>
           </tbody>
         </table>
-      </div>
+        </div>
+      </template>
 
       <!-- Paginación Institucional de Aspirantes -->
       <PaginacionInstitucional
@@ -1256,6 +1339,18 @@ onUnmounted(() => {
   border-radius: 12px;
   overflow: hidden;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.table-top-scrollbar {
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: #F8FAFC;
+  border-bottom: 1px solid #E2E8F0;
+}
+
+.table-top-scrollbar-track {
+  height: 1px;
+  pointer-events: none;
 }
 
 .table-scroll-container {

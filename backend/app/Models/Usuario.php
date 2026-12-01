@@ -32,6 +32,11 @@ class Usuario extends Authenticatable
         return $this->password_hash;
     }
 
+    public function intentoAcceso(): HasOne
+    {
+        return $this->hasOne(IntentoAcceso::class, 'usuario_id', 'usuario_id');
+    }
+
     public function rol(): BelongsTo
     {
         return $this->belongsTo(Rol::class, 'rol_id', 'rol_id');

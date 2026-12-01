@@ -157,7 +157,12 @@ export const useAuthStore = defineStore('auth', () => {
     } catch (err) {
       const message = err.response?.data?.error || err.response?.data?.message || 'Error al validar credenciales en el servidor.'
       error.value = message
-      return { success: false, error: message }
+      return {
+        success: false,
+        error: message,
+        status: err.response?.status,
+        data: err.response?.data,
+      }
     } finally {
       loading.value = false
     }

@@ -716,6 +716,9 @@ async function cambiarPassword() {
 }
 .asp-field input,
 .asp-field select {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
   padding: 0.6rem 0.8rem;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
@@ -771,9 +774,42 @@ async function cambiarPassword() {
 }
 
 @media (max-width: 560px) {
+  .asp-modal-backdrop {
+    padding: 0.65rem;
+  }
+  .asp-modal-header {
+    padding: 1rem 1.1rem;
+  }
+  .asp-modal-title {
+    font-size: 1.02rem;
+  }
+  .asp-tabs {
+    padding: 0 1rem;
+    gap: 0.85rem;
+    overflow-x: auto;
+  }
+  .asp-tab-btn {
+    white-space: nowrap;
+    font-size: 0.84rem;
+  }
+  .asp-modal-body {
+    padding: 1rem 1.1rem 1.25rem;
+  }
   .asp-readonly-grid,
   .asp-form-grid {
     grid-template-columns: 1fr;
+  }
+  .asp-support-chip {
+    width: 100%;
+    justify-content: center;
+  }
+  .asp-form-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .asp-form-actions > button {
+    width: 100%;
+    text-align: center;
   }
 }
 </style>
