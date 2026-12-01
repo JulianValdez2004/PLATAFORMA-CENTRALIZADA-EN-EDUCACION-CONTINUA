@@ -30,7 +30,7 @@ class RegistroAspiranteController extends Controller
         // 1. Validación base de entradas
         $validated = $request->validate([
             'correo' => 'required|email|max:150|unique:usuarios,correo',
-            'password' => 'required|string|min:8|confirmed',
+            'password' => ['required', 'string', 'min:8', 'confirmed', 'regex:/^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/'],
             'telefono' => 'required|regex:/^[0-9]+$/|max:30|unique:tbl_aspirantes,telefono',
             'tipo_documento_id' => 'required|integer|exists:tbl_tipos_documento_identidad,tipo_documento_id',
             'numero_documento' => 'required|regex:/^[0-9]+$/|max:50|unique:tbl_aspirantes,numero_documento',
@@ -126,19 +126,9 @@ class RegistroAspiranteController extends Controller
                     throw new \RuntimeException('El rol institucional de Aspirante no se encuentra configurado en el sistema.');
                 }
 
-                // Generar nombre de usuario único a partir del correo
-                $baseUsername = Str::slug(explode('@', $validated['correo'])[0], '.');
-                $username = $baseUsername;
-                $counter = 1;
-                while (Usuario::where('nombre_usuario', $username)->exists()) {
-                    $username = "{$baseUsername}.{$counter}";
-                    $counter++;
-                }
-
                 // B. Crear registro en usuarios
                 $usuario = Usuario::create([
                     'rol_id' => $rolAspirante->rol_id,
-                    'nombre_usuario' => $username,
                     'correo' => Str::lower(trim($validated['correo'])),
                     'password_hash' => Hash::make($validated['password']),
                     'telefono' => trim($validated['telefono']),
@@ -198,7 +188,6 @@ class RegistroAspiranteController extends Controller
                     'usuario' => [
                         'usuario_id' => $usuario->usuario_id,
                         'aspirante_id' => $aspirante->aspirante_id,
-                        'nombre_usuario' => $usuario->nombre_usuario,
                         'correo' => $usuario->correo,
                         'nombres_apellidos' => "{$aspirante->nombres} {$aspirante->apellidos}",
                         'rol' => 'aspirante',

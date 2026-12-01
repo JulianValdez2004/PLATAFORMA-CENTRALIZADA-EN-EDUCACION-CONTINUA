@@ -9,19 +9,19 @@ const router = useRouter()
 const authStore = useAuthStore()
 
 // Filtros de Cabecera
-const filtroPeriodo = ref('2026-1')
-const filtroPrograma = ref('Todos')
-const filtroEstado = ref('Activos')
+const periodosDisponibles = ref([])
+const filtroPeriodo = ref('')
 const busquedaCurso = ref('')
 
 // Métricas de Resumen Reactivas en Tiempo Real
 const metricas = ref({
-  cursosActivos: 6,
-  totalAspirantes: 67,
-  recaudoPeriodo: 34500000,
-  pagoDocentes: 14800000,
-  totalCupos: 190,
-  cuposDisponibles: 125,
+  cursosActivos: 0,
+  totalAspirantes: 0,
+  recaudoPeriodo: 0,
+  pagoDocentes: 0,
+  dineroDevuelto: 0,
+  totalCupos: 0,
+  cuposDisponibles: 0,
 })
 
 function formatoMoneda(valor) {
@@ -109,23 +109,123 @@ const listaCursos = ref([
   },
 ])
 
+const graficos = ref({
+  recaudacion_cursos: [],
+  ciudades: [],
+  distribucion_aspirantes: {
+    estudiantes: 0,
+    egresados: 0,
+    externos: 0,
+    total: 0,
+    total_descuentos: 0,
+  },
+})
+
+function formatoMonedaCompacta(val) {
+  const num = Number(val || 0)
+  if (num >= 1000000) return `$${(num / 1000000).toFixed(1)}M`
+  if (num >= 1000) return `$${Math.round(num / 1000)}K`
+  return formatoMoneda(num)
+}
+
+const graficoComparativoCursos = computed(() => {
+  const lista = graficos.value.recaudacion_cursos || []
+  const maxVal = lista.reduce((max, c) => {
+    return Math.max(max, Number(c.recaudo_confirmado || 0), Number(c.costo_operativo || 0), Number(c.meta_minima || 0))
+  }, 1)
+  return lista.map((c) => ({
+    ...c,
+    pctRecaudo: Math.min(100, Math.round((Number(c.recaudo_confirmado || 0) / maxVal) * 100)),
+    pctCosto: Math.min(100, Math.round((Number(c.costo_operativo || 0) / maxVal) * 100)),
+    pctMeta: Math.min(100, Math.round((Number(c.meta_minima || 0) / maxVal) * 100)),
+  }))
+})
+
+const RADIO_DONUT = 64
+const CIRCUNFERENCIA_DONUT = 2 * Math.PI * RADIO_DONUT
+
+const graficoTiposAspirante = computed(() => {
+  const dist = graficos.value.distribucion_aspirantes || { estudiantes: 0, egresados: 0, externos: 0, total: 0, total_descuentos: 0 }
+  const total = Number(dist.total || 0)
+  const items = [
+    { etiqueta: 'Estudiantes Univalle', valor: Number(dist.estudiantes || 0), color: '#4F46E5' },
+    { etiqueta: 'Egresados Univalle', valor: Number(dist.egresados || 0), color: '#0284C7' },
+    { etiqueta: 'Externos / General', valor: Number(dist.externos || 0), color: '#059669' },
+  ]
+  let acumulado = 0
+  const segmentos = items.map((item) => {
+    const pct = total > 0 ? Math.round((item.valor / total) * 100) : 0
+    const longitud = total > 0 ? (item.valor / total) * CIRCUNFERENCIA_DONUT : 0
+    const dasharray = `${longitud} ${CIRCUNFERENCIA_DONUT}`
+    const dashoffset = -acumulado
+    acumulado += longitud
+    return { ...item, pct, dasharray, dashoffset }
+  })
+  return {
+    total,
+    totalDescuentos: Number(dist.total_descuentos || 0),
+    segmentos,
+  }
+})
+
+const paletaCiudades = ['#C20E1A', '#1E40AF', '#0D9488', '#0284C7', '#6366F1', '#D97706', '#64748B']
+
+const graficoCiudades = computed(() => {
+  const raw = graficos.value.ciudades || []
+  const total = raw.reduce((acc, item) => acc + Number(item.cantidad || 0), 0)
+  let acumulado = 0
+  const segmentos = raw.map((item, idx) => {
+    const valor = Number(item.cantidad || 0)
+    const pct = total > 0 ? Math.round((valor / total) * 100) : 0
+    const longitud = total > 0 ? (valor / total) * CIRCUNFERENCIA_DONUT : 0
+    const dasharray = `${longitud} ${CIRCUNFERENCIA_DONUT}`
+    const dashoffset = -acumulado
+    acumulado += longitud
+    return {
+      etiqueta: item.ciudad || 'No especificada',
+      valor,
+      pct,
+      color: paletaCiudades[idx % paletaCiudades.length],
+      dasharray,
+      dashoffset,
+    }
+  })
+
+  return {
+    total,
+    cantidadCiudades: raw.length,
+    segmentos,
+  }
+})
+
 // Cargar métricas reales desde la API
 async function cargarMetricasResumen() {
   try {
     const res = await apiClient.get('/admin/resumen/metricas', {
       params: { periodo: filtroPeriodo.value }
     })
+    if (res.data && res.data.periodos) {
+      periodosDisponibles.value = res.data.periodos
+      if (!filtroPeriodo.value && res.data.periodo) {
+        filtroPeriodo.value = res.data.periodo
+      }
+    }
     if (res.data && res.data.metricas) {
       const m = res.data.metricas
       metricas.value.cursosActivos = m.cursos_activos
       metricas.value.totalAspirantes = m.total_aspirantes
       metricas.value.recaudoPeriodo = m.recaudo_periodo
       metricas.value.pagoDocentes = m.pago_docentes
+      metricas.value.costosAdicionales = m.costos_adicionales ?? 0
+      metricas.value.dineroDevuelto = m.dinero_devuelto ?? 0
       metricas.value.totalCupos = m.total_cupos
       metricas.value.cuposDisponibles = m.cupos_disponibles
     }
-    if (res.data && res.data.cursos && res.data.cursos.length > 0) {
+    if (res.data && Array.isArray(res.data.cursos)) {
       listaCursos.value = res.data.cursos
+    }
+    if (res.data && res.data.graficos) {
+      graficos.value = res.data.graficos
     }
   } catch (err) {
     console.warn('Error cargando métricas de resumen en vivo:', err)
@@ -198,39 +298,9 @@ onUnmounted(() => {
               <line x1="3" y1="10" x2="21" y2="10" />
             </svg>
             <select id="filtro-periodo" v-model="filtroPeriodo" class="header-select">
-              <option value="2026-2">2026-2</option>
-              <option value="2026-1">2026-1</option>
-              <option value="2025-2">2025-2</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="filter-group group-programa">
-          <label for="filtro-programa" class="filter-field-label">Programa</label>
-          <div class="select-field-box">
-            <svg class="select-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
-              <path d="M6 12v5c3 3 9 3 12 0v-5" />
-            </svg>
-            <select id="filtro-programa" v-model="filtroPrograma" class="header-select">
-              <option value="Todos">Todos los programas</option>
-              <option value="Cursos">Solo Cursos</option>
-              <option value="Diplomados">Solo Diplomados</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="filter-group">
-          <label for="filtro-estado" class="filter-field-label">Estado</label>
-          <div class="select-field-box">
-            <svg class="select-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <circle cx="12" cy="12" r="10" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
-            <select id="filtro-estado" v-model="filtroEstado" class="header-select">
-              <option value="Activos">Cursos activos</option>
-              <option value="Todos">Todos los estados</option>
-              <option value="Proximos">Próximos a iniciar</option>
+              <option v-for="p in periodosDisponibles" :key="p.id" :value="p.codigo">
+                {{ p.codigo }}
+              </option>
             </select>
           </div>
         </div>
@@ -267,24 +337,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- Card 2: Aspirantes Inscritos -->
-      <div v-if="authStore.tienePermiso('aspirantes') || authStore.tienePermiso('inscripciones')" class="metric-card">
-        <div class="metric-icon-box icon-blue">
-          <svg class="icon-svg" viewBox="0 0 24 24">
-            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-            <circle cx="9" cy="7" r="4" />
-            <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-          </svg>
-        </div>
-        <div class="metric-body">
-          <span class="metric-label">Aspirantes Inscritos</span>
-          <strong class="metric-val">{{ metricas.totalAspirantes }}</strong>
-          <span class="metric-sub">Registrados en la plataforma</span>
-        </div>
-      </div>
-
-      <!-- Card 3: Recaudo por Periodo -->
+      <!-- Card 2: Recaudo por Periodo -->
       <div v-if="!authStore.isMonitor" class="metric-card">
         <div class="metric-icon-box icon-emerald">
           <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -295,11 +348,11 @@ onUnmounted(() => {
         <div class="metric-body">
           <span class="metric-label">Recaudo por periodo</span>
           <strong class="metric-val">{{ formatoMoneda(metricas.recaudoPeriodo) }}</strong>
-          <span class="metric-sub">Inscripciones pagadas en periodo {{ filtroPeriodo }}</span>
+          <span class="metric-sub">Pagos verificados en programas finalizados ({{ filtroPeriodo }})</span>
         </div>
       </div>
 
-      <!-- Card 4: Pago a Docentes -->
+      <!-- Card 3: Pago a Docentes -->
       <div v-if="authStore.tienePermiso('docentes')" class="metric-card">
         <div class="metric-icon-box icon-amber">
           <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -310,8 +363,163 @@ onUnmounted(() => {
         <div class="metric-body">
           <span class="metric-label">Pago a docentes</span>
           <strong class="metric-val">{{ formatoMoneda(metricas.pagoDocentes) }}</strong>
-          <span class="metric-sub">Honorarios en programas aceptados</span>
+          <span class="metric-sub">Honorarios en programas finalizados ({{ filtroPeriodo }})</span>
         </div>
+      </div>
+
+      <!-- Card 4: Costos Adicionales (incluye 5% imprevistos) -->
+      <div v-if="!authStore.isMonitor" class="metric-card">
+        <div class="metric-icon-box icon-blue">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="16" y1="13" x2="8" y2="13" />
+            <line x1="16" y1="17" x2="8" y2="17" />
+          </svg>
+        </div>
+        <div class="metric-body">
+          <span class="metric-label">Costos adicionales</span>
+          <strong class="metric-val">{{ formatoMoneda(metricas.costosAdicionales) }}</strong>
+          <span class="metric-sub">Gastos operativos + 5% imprevistos en finalizados ({{ filtroPeriodo }})</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2.5 ANALÍTICA VISUAL DEL PERIODO (GRÁFICAS DEL PERIODO) -->
+    <div v-if="authStore.tienePermiso('programas')" class="analytics-section">
+      <!-- Fila 1 (Ancho completo): Recaudación vs Meta y Costo Operativo por Curso -->
+      <article v-if="!authStore.isMonitor" class="analytics-card">
+        <header class="analytics-card-header">
+          <div>
+            <h3 class="analytics-title">Recaudación vs. Meta y Costo Operativo por Curso</h3>
+            <p class="analytics-sub">Comparativo horizontal en periodo {{ filtroPeriodo }}</p>
+          </div>
+          <div class="comp-legend-inline">
+            <span class="leg-dot"><i style="background:#059669"></i> Recaudo Confirmado</span>
+            <span class="leg-dot"><i style="background:#dc2626"></i> Costo Operativo</span>
+            <span class="leg-dot"><i style="background:#0284c7"></i> Meta Mínima</span>
+          </div>
+        </header>
+
+        <div v-if="graficoComparativoCursos.length === 0" class="analytics-empty">
+          No hay programas registrados en el periodo {{ filtroPeriodo }}.
+        </div>
+        <div v-else class="comp-bars-list">
+          <div v-for="c in graficoComparativoCursos" :key="c.id" class="comp-course-row" @click="irAPrograma(c.id)">
+            <div class="comp-course-head">
+              <strong class="comp-course-name">{{ c.nombre }}</strong>
+              <span class="comp-course-vals">
+                Recaudado: <b>{{ formatoMoneda(c.recaudo_confirmado) }}</b> · Costo Op.: {{ formatoMoneda(c.costo_operativo) }} · Meta: {{ formatoMoneda(c.meta_minima) }}
+              </span>
+            </div>
+            <div class="comp-bars-stack">
+              <div class="comp-track"><div class="comp-fill fill-recaudo" :style="{ width: c.pctRecaudo + '%' }"></div></div>
+              <div class="comp-track"><div class="comp-fill fill-costo" :style="{ width: c.pctCosto + '%' }"></div></div>
+              <div class="comp-track"><div class="comp-fill fill-meta" :style="{ width: c.pctMeta + '%' }"></div></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Fila 2 (2 columnas): Tipo de Aspirante + Ciudades -->
+      <div class="analytics-row-2col">
+        <!-- Gráfica 4: Distribución por Tipo de Aspirante y Descuentos -->
+        <article class="analytics-card">
+          <header class="analytics-card-header">
+            <div>
+              <h3 class="analytics-title">Distribución por Tipo de Aspirante</h3>
+              <p class="analytics-sub">Inscritos y descuentos en periodo {{ filtroPeriodo }}</p>
+            </div>
+            <span v-if="!authStore.isMonitor" class="descuentos-pill">
+              Descuentos: {{ formatoMoneda(graficoTiposAspirante.totalDescuentos) }}
+            </span>
+          </header>
+
+          <div v-if="graficoTiposAspirante.total === 0" class="analytics-empty">
+            No hay inscripciones activas en el periodo {{ filtroPeriodo }}.
+          </div>
+          <div v-else class="donut-resumen-wrap">
+            <div class="donut-svg-box">
+              <svg viewBox="0 0 180 180" class="donut-svg">
+                <circle cx="90" cy="90" r="64" fill="transparent" stroke="#f1f5f9" stroke-width="22" />
+                <circle
+                  v-for="(seg, idx) in graficoTiposAspirante.segmentos"
+                  :key="idx"
+                  cx="90"
+                  cy="90"
+                  r="64"
+                  fill="transparent"
+                  :stroke="seg.color"
+                  stroke-width="22"
+                  :stroke-dasharray="seg.dasharray"
+                  :stroke-dashoffset="seg.dashoffset"
+                  transform="rotate(-90 90 90)"
+                />
+              </svg>
+              <div class="donut-center">
+                <strong>{{ graficoTiposAspirante.total }}</strong>
+                <span>Inscritos</span>
+              </div>
+            </div>
+
+            <div class="donut-legend-list">
+              <div v-for="(seg, idx) in graficoTiposAspirante.segmentos" :key="idx" class="donut-legend-row">
+                <span class="donut-dot" :style="{ backgroundColor: seg.color }"></span>
+                <span class="donut-lbl">{{ seg.etiqueta }}</span>
+                <strong class="donut-val">{{ seg.valor }} ({{ seg.pct }}%)</strong>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Gráfica 5: Procedencia por Ciudades de los Aspirantes -->
+        <article class="analytics-card">
+          <header class="analytics-card-header">
+            <div>
+              <h3 class="analytics-title">Ciudades de los Aspirantes</h3>
+              <p class="analytics-sub">Procedencia geográfica en periodo {{ filtroPeriodo }}</p>
+            </div>
+            <span class="descuentos-pill" style="background:#f1f5f9;color:#334155;border-color:#cbd5e1;">
+              {{ graficoCiudades.cantidadCiudades }} ciudades
+            </span>
+          </header>
+
+          <div v-if="graficoCiudades.total === 0" class="analytics-empty">
+            No hay ciudades registradas en el periodo {{ filtroPeriodo }}.
+          </div>
+          <div v-else class="donut-resumen-wrap">
+            <div class="donut-svg-box">
+              <svg viewBox="0 0 180 180" class="donut-svg">
+                <circle cx="90" cy="90" r="64" fill="transparent" stroke="#f1f5f9" stroke-width="22" />
+                <circle
+                  v-for="(seg, idx) in graficoCiudades.segmentos"
+                  :key="idx"
+                  cx="90"
+                  cy="90"
+                  r="64"
+                  fill="transparent"
+                  :stroke="seg.color"
+                  stroke-width="22"
+                  :stroke-dasharray="seg.dasharray"
+                  :stroke-dashoffset="seg.dashoffset"
+                  transform="rotate(-90 90 90)"
+                />
+              </svg>
+              <div class="donut-center">
+                <strong>{{ graficoCiudades.total }}</strong>
+                <span>Aspirantes</span>
+              </div>
+            </div>
+
+            <div class="donut-legend-list" style="max-height: 155px; overflow-y: auto;">
+              <div v-for="(seg, idx) in graficoCiudades.segmentos" :key="idx" class="donut-legend-row">
+                <span class="donut-dot" :style="{ backgroundColor: seg.color }"></span>
+                <span class="donut-lbl">{{ seg.etiqueta }}</span>
+                <strong class="donut-val">{{ seg.valor }} ({{ seg.pct }}%)</strong>
+              </div>
+            </div>
+          </div>
+        </article>
       </div>
     </div>
 
@@ -482,17 +690,18 @@ onUnmounted(() => {
 }
 
 .overview-main-title {
-  font-size: 20px;
-  font-weight: 700;
-  color: #111827;
-  letter-spacing: -0.3px;
+  font-size: 22px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.4px;
+  line-height: 1.2;
   margin: 0;
 }
 
 .overview-description {
   font-size: 13.5px;
   color: #64748b;
-  margin: 0;
+  margin: 4px 0 0;
 }
 
 .filters-toolbar {
@@ -889,6 +1098,356 @@ onUnmounted(() => {
 .chip-proximo {
   background-color: #fff7e6;
   color: #b45309;
+}
+
+.chip-finalizado {
+  background-color: #f1f5f9;
+  color: #475569;
+}
+
+.chip-cancelado {
+  background-color: #fef2f2;
+  color: #dc2626;
+}
+
+/* ANALÍTICA VISUAL DEL PERIODO */
+.analytics-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.analytics-row-2col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.analytics-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.analytics-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.analytics-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.analytics-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.analytics-empty {
+  padding: 28px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+.comp-legend-inline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.leg-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.leg-dot i {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.comp-bars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.comp-course-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.comp-course-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.comp-course-name {
+  font-size: 12.5px;
+  color: #0f172a;
+}
+
+.comp-course-vals {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.comp-bars-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.comp-track {
+  width: 100%;
+  height: 6px;
+  background: #f1f5f9;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.comp-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.fill-recaudo { background: #059669; }
+.fill-costo { background: #dc2626; }
+.fill-meta { background: #0284c7; }
+
+.descuentos-pill {
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.donut-resumen-wrap {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.donut-svg-box {
+  position: relative;
+  width: 155px;
+  height: 155px;
+  flex-shrink: 0;
+}
+
+.donut-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.donut-center strong {
+  font-size: 22px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.1;
+}
+
+.donut-center span {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.donut-legend-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 180px;
+}
+
+.donut-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.donut-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.donut-lbl {
+  color: #475569;
+  flex: 1;
+}
+
+.donut-val {
+  color: #0f172a;
+  font-weight: 700;
+}
+
+.evolucion-svg-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.evolucion-svg {
+  width: 100%;
+  min-width: 480px;
+  height: 195px;
+}
+
+.svg-val-ins {
+  font-size: 10.5px;
+  font-weight: 700;
+  fill: #c20e1a;
+}
+
+.svg-val-rec {
+  font-size: 10px;
+  font-weight: 700;
+  fill: #059669;
+}
+
+.svg-axis-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  fill: #64748b;
+}
+
+.demo-tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #b45309;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.ig-bars-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ig-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ig-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.ig-lbl {
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.ig-val {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.text-emerald { color: #059669; }
+.text-danger { color: #dc2626; }
+
+.ig-track {
+  width: 100%;
+  height: 12px;
+  background: #f1f5f9;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.ig-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.ig-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #e2e8f0;
+}
+
+.ig-mini-item {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ig-mini-item span {
+  font-size: 11px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.ig-mini-item strong {
+  font-size: 13px;
+  color: #0f172a;
+  font-weight: 800;
+}
+
+@media (max-width: 960px) {
+  .analytics-row-2col {
+    grid-template-columns: 1fr;
+  }
+  .ig-breakdown-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .btn-row-action {

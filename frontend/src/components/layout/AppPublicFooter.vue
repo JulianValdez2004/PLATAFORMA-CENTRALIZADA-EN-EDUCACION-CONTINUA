@@ -6,16 +6,16 @@
           <img src="/logo-univalle-seccional-palmira.png" alt="Universidad del Valle - Seccional Palmira" class="footer-logo" />
           <div>
             <h3>Universidad del Valle</h3>
-            <span class="campus-white">SECCIONAL PALMIRA</span>
+            <span class="campus-white">{{ idiomaStore.t('footer_campus') }}</span>
           </div>
         </div>
         <p class="footer-subtext">
-          Plataforma Centralizada de Gestión Académica y Liquidación de Educación Continua.
+          {{ idiomaStore.t('footer_desc') }}
         </p>
       </div>
 
       <div class="footer-col">
-        <h4>Seccional Palmira</h4>
+        <h4>{{ idiomaStore.t('footer_sede_title') }}</h4>
         <address>
           {{ soporteStore.infoSoporte.direccion }}<br />
           PBX: {{ soporteStore.infoSoporte.telefono_pbx }}<br />
@@ -24,23 +24,23 @@
       </div>
 
       <div class="footer-col">
-        <h4>Educación Continua</h4>
-        <p>Cursos de Actualización</p>
-        <p>Diplomados Profesionales</p>
-        <p>Talleres y Certificaciones</p>
+        <h4>{{ idiomaStore.t('footer_areas_title') }}</h4>
+        <p>{{ idiomaStore.t('footer_area_1') }}</p>
+        <p>{{ idiomaStore.t('footer_area_2') }}</p>
+        <p>{{ idiomaStore.t('footer_area_3') }}</p>
       </div>
 
       <div class="footer-col">
-        <h4>Acceso Rápido</h4>
-        <router-link to="/login" class="footer-link">Portal de Usuarios (Login)</router-link>
-        <router-link to="/registro" class="footer-link">Registro de Aspirantes</router-link>
-        <router-link to="/mis-inscripciones" class="footer-link">Mis Inscripciones</router-link>
-        <span class="cert-status">Vigilada Mineducación</span>
+        <h4>{{ idiomaStore.t('footer_acceso_title') }}</h4>
+        <router-link to="/login" class="footer-link">{{ idiomaStore.t('footer_portal_login') }}</router-link>
+        <router-link to="/registro" class="footer-link">{{ idiomaStore.t('nav_registrarme') }}</router-link>
+        <router-link to="/mis-inscripciones" class="footer-link">{{ idiomaStore.t('nav_mis_inscripciones') }}</router-link>
+        <span class="cert-status">{{ idiomaStore.t('footer_vigilada') }}</span>
       </div>
     </div>
 
     <div class="footer-bottom-line">
-      <p>© 2026 Universidad del Valle - Seccional Palmira. Todos los derechos reservados.</p>
+      <p>{{ idiomaStore.t('footer_copyright') }}</p>
     </div>
   </footer>
 </template>
@@ -49,9 +49,11 @@
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useSoporteStore } from '../../stores/soporte'
+import { useIdiomaStore } from '../../stores/idioma'
 
 const router = useRouter()
 const soporteStore = useSoporteStore()
+const idiomaStore = useIdiomaStore()
 
 onMounted(() => {
   if (!soporteStore.infoSoporte.actualizado_en) {

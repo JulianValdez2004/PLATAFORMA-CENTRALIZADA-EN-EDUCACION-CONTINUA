@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Docente;
+use App\Models\EstadoOferta;
 use App\Models\OfertaAcademica;
 use App\Models\OfertaGasto;
 use App\Models\PeriodoAcademico;
@@ -11,7 +12,9 @@ use App\Services\GoogleDriveService;
 use App\Services\NotificacionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
@@ -28,6 +31,8 @@ class OfertaAcademicaController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        OfertaAcademica::sincronizarEstadosVencidos();
+
         $query = OfertaAcademica::with([
             'categoria:categoria_id,nombre',
             'tipoInscripcion:tipo_inscripcion_id,nombre',
@@ -37,13 +42,22 @@ class OfertaAcademicaController extends Controller
             'gastos',
         ])->withCount(['inscripciones as inscritos_confirmados']);
 
+        if (Schema::hasTable('tbl_inscripciones_empresas')) {
+            $query->withSum('inscripcionesEmpresas as empresas_inscritos_sum', 'cantidad_inscritos')
+                  ->withSum('inscripcionesEmpresas as empresas_recaudo_sum', 'monto_total');
+        }
+
         // Filtrar por ofertas con inscripción abierta por defecto, a menos que se indique incluir_todas
         if ($request->boolean('incluir_todas')) {
             if ($request->filled('estado_oferta_id')) {
                 $query->where('estado_oferta_id', $request->estado_oferta_id);
             }
         } else {
-            $query->where('estado_oferta_id', 1);
+            $query->where('estado_oferta_id', EstadoOferta::INSCRIPCION_ABIERTA)
+                ->where(function ($q) {
+                    $q->whereNull('fecha_cierre_inscripciones')
+                      ->orWhereDate('fecha_cierre_inscripciones', '>=', now()->toDateString());
+                });
         }
 
         if ($request->filled('modalidad') && $request->modalidad !== 'Todas') {
@@ -72,6 +86,31 @@ class OfertaAcademicaController extends Controller
 
         $ofertas = $query->orderBy('creado_en', 'desc')->get();
 
+        $ofertaIds = $ofertas->pluck('oferta_academica_id')->all();
+        $recaudadoPorOferta = [];
+        if (!empty($ofertaIds)) {
+            $recaudadoPorOferta = DB::table('tbl_cuotas_inscripcion as c')
+                ->join('tbl_liquidaciones_inscripcion as l', 'l.liquidacion_id', '=', 'c.liquidacion_id')
+                ->join('tbl_inscripciones as i', 'i.inscripcion_id', '=', 'l.inscripcion_id')
+                ->whereIn('i.oferta_academica_id', $ofertaIds)
+                ->whereIn(DB::raw('LOWER(i.estado_inscripcion)'), ['aprobada', 'aceptada', 'pagada', 'confirmada'])
+                ->where('c.estado_pago', 'pagada')
+                ->whereNotNull('c.valor_confirmado')
+                ->groupBy('i.oferta_academica_id')
+                ->selectRaw('i.oferta_academica_id, SUM(c.valor_confirmado) as total_recaudado')
+                ->pluck('total_recaudado', 'oferta_academica_id')
+                ->all();
+        }
+
+        foreach ($ofertas as $oferta) {
+            $recaudoInd = (float) ($recaudadoPorOferta[$oferta->oferta_academica_id] ?? 0);
+            $recaudoEmp = (float) ($oferta->empresas_recaudo_sum ?? 0);
+            $oferta->setAttribute(
+                'dinero_recaudado',
+                round($recaudoInd + $recaudoEmp, 2)
+            );
+        }
+
         return response()->json([
             'status' => 'success',
             'total' => $ofertas->count(),
@@ -84,13 +123,15 @@ class OfertaAcademicaController extends Controller
      */
     public function show(int $id): JsonResponse
     {
-        $oferta = OfertaAcademica::with([
+        OfertaAcademica::sincronizarEstadosVencidos();
+        $relations = [
             'categoria:categoria_id,nombre',
             'tipoInscripcion:tipo_inscripcion_id,nombre',
             'periodoAcademico:periodo_academico_id,anio,periodo',
             'estadoOferta:estado_oferta_id,nombre',
             'docentes:tbl_docentes.docente_id,nombres_apellidos,valor_hora_base,correo',
             'gastos',
+            'inscripciones.liquidacion.cuotas',
             'inscripciones.aspirante.tipoAspirante',
             'inscripciones.aspirante.tipoDocumento',
             'inscripciones.aspirante.usuario',
@@ -98,7 +139,11 @@ class OfertaAcademicaController extends Controller
             'inscripciones.aspirante.informacionLaboral',
             'inscripciones.aspirante.informacionEscolar',
             'inscripciones.aspirante.informacionUnivalle.carrera',
-        ])->find($id);
+        ];
+        if (Schema::hasTable('tbl_inscripciones_empresas')) {
+            $relations[] = 'inscripcionesEmpresas';
+        }
+        $oferta = OfertaAcademica::with($relations)->find($id);
 
         if (!$oferta) {
             return response()->json(['error' => 'Oferta académica no encontrada'], 404);
@@ -108,7 +153,14 @@ class OfertaAcademicaController extends Controller
         $inscripcionesActivas = $oferta->inscripciones->reject(
             fn($ins) => in_array($ins->estado_inscripcion, ['rechazada', 'cancelada'])
         );
-        $totalInscritos = $inscripcionesActivas->count();
+        $empresasInscritos = Schema::hasTable('tbl_inscripciones_empresas')
+            ? (int) ($oferta->inscripcionesEmpresas?->sum('cantidad_inscritos') ?? 0)
+            : 0;
+        $empresasRecaudo = Schema::hasTable('tbl_inscripciones_empresas')
+            ? (float) ($oferta->inscripcionesEmpresas?->sum('monto_total') ?? 0)
+            : 0.0;
+
+        $totalInscritos = $inscripcionesActivas->count() + $empresasInscritos;
         $cupoMaximo = (int) $oferta->cupo_maximo;
         $minimoInscritos = (int) $oferta->minimo_inscritos;
 
@@ -132,6 +184,8 @@ class OfertaAcademicaController extends Controller
             }
         }
 
+        $totalRecaudadoBruto += $empresasRecaudo;
+        $totalRecaudadoNeto += $empresasRecaudo;
         $totalRecaudado = $totalRecaudadoNeto;
 
         // Distribución Geográfica por Ciudades
@@ -139,7 +193,9 @@ class OfertaAcademicaController extends Controller
         $totalCiudadesRegistradas = 0;
 
         foreach ($inscripcionesActivas as $inscripcion) {
-            $ciudad = $inscripcion->aspirante?->ciudad_residencia ?: 'No especificada';
+            $ciudad = $inscripcion->aspirante?->ciudad
+                ?: $inscripcion->aspirante?->ciudad_residencia
+                ?: 'No especificada';
             if (!isset($distribucionCiudades[$ciudad])) {
                 $distribucionCiudades[$ciudad] = 0;
             }
@@ -191,6 +247,29 @@ class OfertaAcademicaController extends Controller
                 $escolar = $asp->informacionEscolar;
                 $acudiente = $asp->acudientes->first();
 
+                $tipoNombre = strtolower($asp->tipoAspirante?->nombre ?? '');
+                if (str_contains($tipoNombre, 'estudiante')) {
+                    $categoriaTipo = 'estudiantes';
+                } elseif (str_contains($tipoNombre, 'egresado')) {
+                    $categoriaTipo = 'egresados';
+                } else {
+                    $categoriaTipo = 'externos';
+                }
+
+                $liq = $ins->liquidacion;
+                $modalidadPago = strtolower($liq?->modalidad_pago ?? 'contado');
+                $totalAPagar = $liq ? (float) $liq->total_a_pagar : $precioBase;
+                $pagoRegistrado = 0.0;
+                if ($liq && $liq->cuotas) {
+                    $pagoRegistrado = (float) $liq->cuotas
+                        ->where('estado_pago', 'pagada')
+                        ->whereNotNull('valor_confirmado')
+                        ->sum('valor_confirmado');
+                }
+                $saldoPendiente = ($modalidadPago === 'cuotas')
+                    ? max(0.0, round($totalAPagar - $pagoRegistrado, 2))
+                    : 0.0;
+
                 $aspirantesListado[] = [
                     'inscripcion_id' => $ins->inscripcion_id,
                     'fecha_inscripcion' => $ins->fecha_inscripcion,
@@ -203,11 +282,15 @@ class OfertaAcademicaController extends Controller
                     'tipo_documento' => $asp->tipoDocumento?->codigo ?: 'CC',
                     'numero_documento' => $asp->numero_documento,
                     'correo' => $asp->usuario?->correo ?: 'Sin correo registrado',
-                    'telefono' => $asp->telefono_principal,
-                    'direccion' => $asp->direccion_residencia,
+                    'telefono' => $asp->telefono ?: $asp->telefono_principal,
+                    'direccion' => $asp->direccion ?: $asp->direccion_residencia,
                     'barrio' => $asp->barrio,
-                    'ciudad' => $asp->ciudad_residencia,
+                    'ciudad' => $asp->ciudad ?: $asp->ciudad_residencia ?: 'No registrada',
                     'tipo_aspirante' => $asp->tipoAspirante?->nombre ?: 'General',
+                    'categoria_tipo' => $categoriaTipo,
+                    'modalidad_pago' => $modalidadPago,
+                    'pago_registrado' => round($pagoRegistrado, 2),
+                    'saldo_pendiente' => $saldoPendiente,
                     'informacion_laboral' => $laboral ? [
                         'tiene_empleo' => true,
                         'empresa' => $laboral->empresa,
@@ -247,7 +330,8 @@ class OfertaAcademicaController extends Controller
             $horasDocentesTotal += $horasDoc;
         }
 
-        $totalOtrosGastos = (float) $oferta->gastos->sum('valor');
+        $imprevistos = round(($cupoMaximo * $precioBase) * 0.05, 2);
+        $totalOtrosGastos = (float) $oferta->gastos->sum('valor') + $imprevistos;
         $costoOperativoTotal = $honorariosDocentes + $totalOtrosGastos;
         $margenActual = $totalRecaudado - $costoOperativoTotal;
         $margenProyectado = $recaudacionMinima - $costoOperativoTotal;
@@ -284,6 +368,7 @@ class OfertaAcademicaController extends Controller
                 'horas_docentes_asignadas' => $horasDocentesTotal,
                 'intensidad_horaria' => (int) $oferta->intensidad_horaria,
                 'total_otros_gastos' => $totalOtrosGastos,
+                'imprevistos' => $imprevistos,
                 'costo_operativo_total' => $costoOperativoTotal,
                 'margen_actual' => $margenActual,
                 'margen_proyectado' => $margenProyectado,
@@ -305,7 +390,7 @@ class OfertaAcademicaController extends Controller
     /**
      * Procesa y valida la lista de docentes y gastos para verificar viabilidad y coherencia de horas.
      */
-    private function resolverCostosYDocentes(array $validated, int $intensidadHoraria): array
+    private function resolverCostosYDocentes(array $validated, int $intensidadHoraria, float $precioBase = 0.0, int $cupoMaximo = 0): array
     {
         $docentesParsed = [];
         $costoDocentes = 0.00;
@@ -374,6 +459,9 @@ class OfertaAcademicaController extends Controller
             }
         }
 
+        $imprevistos = round(($cupoMaximo * $precioBase) * 0.05, 2);
+        $totalGastos += $imprevistos;
+
         $costoOperativoTotal = $costoDocentes + $totalGastos;
 
         return [
@@ -381,6 +469,7 @@ class OfertaAcademicaController extends Controller
             'costo_docentes' => $costoDocentes,
             'horas_docentes_total' => $horasDocentesTotal,
             'gastos' => $gastosParsed,
+            'imprevistos' => $imprevistos,
             'total_gastos' => $totalGastos,
             'costo_operativo_total' => $costoOperativoTotal,
         ];
@@ -417,8 +506,8 @@ class OfertaAcademicaController extends Controller
 
         $minimoInscritos = OfertaAcademica::calcularMinimoInscritos($recaudacionMinima, $precioBase);
 
-        // Desglose de costos (docentes + otros gastos)
-        $analisis = $this->resolverCostosYDocentes($validated, $intensidadHoraria);
+        // Desglose de costos (docentes + otros gastos + 5% imprevistos)
+        $analisis = $this->resolverCostosYDocentes($validated, $intensidadHoraria, $precioBase, (int) ($cupoMaximo ?? 0));
         $costoDocentes = $analisis['costo_docentes'];
         $totalGastos = $analisis['total_gastos'];
         $costoOperativoTotal = $analisis['costo_operativo_total'];
@@ -541,7 +630,12 @@ class OfertaAcademicaController extends Controller
         }
 
         $intensidad = (int) $validated['intensidad_horaria'];
-        $analisisCostos = $this->resolverCostosYDocentes($validated, $intensidad);
+        $analisisCostos = $this->resolverCostosYDocentes(
+            $validated,
+            $intensidad,
+            (float) $validated['precio_base'],
+            (int) $validated['cupo_maximo']
+        );
 
         // Validación estricta: las horas de los docentes deben sumar exactamente la intensidad horaria del programa
         if (!empty($analisisCostos['docentes'])) {
@@ -712,7 +806,9 @@ class OfertaAcademicaController extends Controller
         $actualizarGastos = array_key_exists('gastos', $validated);
 
         if ($actualizarDocentes || $actualizarGastos) {
-            $analisisCostos = $this->resolverCostosYDocentes($validated, $intensidad);
+            $precioRef = (float) ($validated['precio_base'] ?? $oferta->precio_base);
+            $cupoRef = (int) ($validated['cupo_maximo'] ?? $oferta->cupo_maximo);
+            $analisisCostos = $this->resolverCostosYDocentes($validated, $intensidad, $precioRef, $cupoRef);
 
             if (!empty($analisisCostos['docentes'])) {
                 if ($analisisCostos['horas_docentes_total'] !== $intensidad) {

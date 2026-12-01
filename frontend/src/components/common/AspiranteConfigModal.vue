@@ -79,7 +79,7 @@
                 </div>
                 <div class="asp-ro-item">
                   <span class="asp-ro-label">Usuario del Sistema</span>
-                  <strong class="asp-ro-value">{{ authStore.user?.nombre_usuario || '—' }}</strong>
+                  <strong class="asp-ro-value">{{ authStore.user?.correo || '—' }}</strong>
                 </div>
                 <div class="asp-ro-item">
                   <span class="asp-ro-label">Tipo de Aspirante</span>
@@ -287,7 +287,7 @@ const nombreCompleto = computed(() => {
   if (asp && (asp.nombres || asp.apellidos)) {
     return `${asp.nombres || ''} ${asp.apellidos || ''}`.trim()
   }
-  return authStore.user?.nombres_apellidos || authStore.user?.nombre_usuario || 'Aspirante'
+  return authStore.user?.nombres_apellidos || authStore.user?.correo || 'Aspirante'
 })
 
 const iniciales = computed(() => {

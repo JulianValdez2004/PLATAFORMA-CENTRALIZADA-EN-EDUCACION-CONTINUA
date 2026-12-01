@@ -18,6 +18,8 @@ const filtroCategoria = ref('Todas')
 const filtroTipoInscripcion = ref('Todas')
 const filtroModalidad = ref('Todas')
 const filtroEstado = ref('Todas')
+const filtroPeriodo = ref('Todos')
+let periodoInicializado = false
 const filtroKpiEspecial = ref('') // '' | 'vigentes' | 'cupo_completado' | 'cupo_pendiente' | 'por_vencer'
 
 function toggleFiltroKpi(kpiKey) {
@@ -140,6 +142,11 @@ async function cargarCatalogos() {
       categorias.value = res.data.categorias_ofertas || []
       tiposInscripcion.value = res.data.tipos_inscripcion || []
       periodosAcademicos.value = res.data.periodos_academicos || []
+      if (!periodoInicializado && periodosAcademicos.value.length > 0) {
+        const periodoActual = periodosAcademicos.value.find(p => p.activo) || periodosAcademicos.value[0]
+        filtroPeriodo.value = periodoActual.periodo_academico_id
+        periodoInicializado = true
+      }
       estadosOferta.value = res.data.estados_oferta || []
       docentes.value = res.data.docentes || []
     }
@@ -185,6 +192,7 @@ onMounted(async () => {
   // Sincronización en tiempo real
   desuscribirRealtime = suscribirTiempoReal((evento) => {
     cargarOfertas(true)
+    cargarCatalogos()
   })
 })
 
@@ -215,6 +223,9 @@ const ofertasFiltradas = computed(() => {
       String(o.estado_oferta_id) === String(filtroEstado.value) ||
       o.estado === filtroEstado.value
 
+    const matchPeriodo = filtroPeriodo.value === 'Todos' ||
+      String(o.periodo_academico_id) === String(filtroPeriodo.value)
+
     let matchKpi = true
     if (filtroKpiEspecial.value === 'vigentes') {
       matchKpi = o.estado_oferta_id === 1 || o.estado === 'Inscripción Abierta'
@@ -231,7 +242,7 @@ const ofertasFiltradas = computed(() => {
       matchKpi = dias >= 0 && dias <= 5 && (o.estado_oferta_id === 1 || o.estado === 'Inscripción Abierta')
     }
 
-    return matchBusqueda && matchCategoria && matchTipoInscripcion && matchModalidad && matchEstado && matchKpi
+    return matchBusqueda && matchCategoria && matchTipoInscripcion && matchModalidad && matchEstado && matchPeriodo && matchKpi
   })
 })
 
@@ -239,7 +250,7 @@ const ofertasFiltradas = computed(() => {
 const paginaActual = ref(1)
 const porPagina = ref(8)
 
-watch([busqueda, filtroCategoria, filtroTipoInscripcion, filtroModalidad, filtroEstado, filtroKpiEspecial], () => {
+watch([busqueda, filtroCategoria, filtroTipoInscripcion, filtroModalidad, filtroEstado, filtroPeriodo, filtroKpiEspecial], () => {
   paginaActual.value = 1
 })
 
@@ -346,30 +357,26 @@ function onFechaInicioChange() {
 }
 
 const formInicial = () => {
-  const hoy = getHoyStr()
-  const cierre = sumarDias(hoy, 30)
-  const inicio = sumarDias(cierre, 10)
-  const fin = sumarDias(inicio, 40)
   return {
     nombre: '',
     categoria_id: '',
     tipo_inscripcion_id: '',
-    modalidad: 'Virtual',
+    modalidad: '',
     periodo_academico_id: '',
     docente_id: '',
-    intensidad_horaria: 40,
-    cupo_maximo: 30,
-    precio_base_raw: 350000,
+    intensidad_horaria: '',
+    cupo_maximo: '',
+    precio_base_raw: 0,
     permite_cuotas: false,
     max_cuotas: 2,
-    recaudacion_minima_raw: 5250000,
-    precio_base_formatted: '$ 350.000',
-    recaudacion_minima_formatted: '$ 5.250.000',
-    fecha_apertura: hoy,
-    fecha_cierre_inscripciones: cierre,
-    fecha_inicio: inicio,
-    fecha_fin: fin,
-    estado_oferta_id: 1,
+    recaudacion_minima_raw: 0,
+    precio_base_formatted: '',
+    recaudacion_minima_formatted: '',
+    fecha_apertura: '',
+    fecha_cierre_inscripciones: '',
+    fecha_inicio: '',
+    fecha_fin: '',
+    estado_oferta_id: '',
     imagen_url: '',
     descripcion: '',
   }
@@ -407,9 +414,21 @@ const costoTotalDocentes = computed(() => {
   }, 0)
 })
 
-// Costos de otros gastos operativos
-const costoTotalGastos = computed(() => {
+// Gasto fijo obligatorio: 5% destinado a imprevistos sobre (cupo_maximo * precio_base)
+const gastoImprevistos = computed(() => {
+  const cupoMax = parseInt(form.cupo_maximo) || 0
+  const precio = parseFloat(form.precio_base_raw) || 0
+  return Math.round(cupoMax * precio * 0.05)
+})
+
+// Costos de otros gastos operativos adicionales
+const costoGastosAdicionales = computed(() => {
   return gastosOperativos.value.reduce((acc, g) => acc + (parseFloat(g.valor) || 0), 0)
+})
+
+// Costos de otros gastos operativos (incluye 5% de imprevistos)
+const costoTotalGastos = computed(() => {
+  return costoGastosAdicionales.value + gastoImprevistos.value
 })
 
 // Costo operativo total (Docentes + Gastos)
@@ -485,14 +504,24 @@ function onPasteSoloDigitos(event) {
 }
 
 // Gestión interactiva de docentes modulares
+function esDocenteYaAsignado(docenteId, currentIdx) {
+  if (!docenteId) return false
+  return docentesAsignados.value.some(
+    (d, i) => i !== currentIdx && String(d.docente_id) === String(docenteId)
+  )
+}
+
 function agregarDocenteAsignado() {
-  const primerDocente = docentes.value[0] || null
+  if (docentes.value.length > 0 && docentesAsignados.value.length >= docentes.value.length) {
+    mostrarNotificacion('Todos los docentes disponibles ya han sido asignados a este programa.', 'error')
+    return
+  }
   const horasSugeridas = Math.max(1, horasRestantes.value > 0 ? horasRestantes.value : 10)
   docentesAsignados.value.push({
-    docente_id: primerDocente ? primerDocente.docente_id : '',
+    docente_id: '',
     area_materia: '',
     horas_asignadas: horasSugeridas,
-    valor_hora: primerDocente ? parseFloat(primerDocente.valor_hora_base) : 60000,
+    valor_hora: 60000,
   })
 }
 
@@ -588,6 +617,7 @@ function onInputSoloNumeros(e, campo) {
 }
 
 function abrirModalCrear() {
+  cargarCatalogos()
   modalModo.value = 'crear'
   ofertaEditandoId.value = null
   errorModal.value = ''
@@ -600,34 +630,14 @@ function abrirModalCrear() {
   }
   Object.assign(form, formInicial())
 
-  // Asignar primer valor por defecto en los selectores si están disponibles
-  if (categorias.value.length > 0) form.categoria_id = categorias.value[0].categoria_id
-  if (tiposInscripcion.value.length > 0) form.tipo_inscripcion_id = tiposInscripcion.value[0].tipo_inscripcion_id
-  if (periodosAcademicos.value.length > 0) form.periodo_academico_id = periodosAcademicos.value[0].periodo_academico_id
-
-  // Inicializar equipo docente con un docente por defecto
-  if (docentes.value.length > 0) {
-    const primerDoc = docentes.value[0]
-    form.docente_id = primerDoc.docente_id
-    docentesAsignados.value = [
-      {
-        docente_id: primerDoc.docente_id,
-        area_materia: 'Docencia General del Programa',
-        horas_asignadas: form.intensidad_horaria,
-        valor_hora: parseFloat(primerDoc.valor_hora_base) || 60000,
-      },
-    ]
-  } else {
-    docentesAsignados.value = []
-  }
-
-  // Inicializar gastos operativos vacío
+  docentesAsignados.value = []
   gastosOperativos.value = []
 
   modalAbierto.value = true
 }
 
 function abrirModalEditar(oferta) {
+  cargarCatalogos()
   modalModo.value = 'editar'
   ofertaEditandoId.value = oferta.oferta_academica_id
   errorModal.value = ''
@@ -775,10 +785,16 @@ async function guardarOferta() {
     erroresValidacion.value.push('Debe asignar al menos un docente responsable al programa académico.')
     erroresCampos.value.docentes = true
   } else {
+    const docentesVistos = new Set()
     docentesAsignados.value.forEach((doc, idx) => {
       if (!doc.docente_id) {
         erroresValidacion.value.push(`Docente #${idx + 1}: Debe seleccionar el docente de la lista institucional.`)
         erroresCampos.value['docente_' + idx] = true
+      } else if (docentesVistos.has(String(doc.docente_id))) {
+        erroresValidacion.value.push(`Docente #${idx + 1}: Este docente ya está asignado. No se puede repetir un docente en el mismo programa.`)
+        erroresCampos.value['docente_' + idx] = true
+      } else {
+        docentesVistos.add(String(doc.docente_id))
       }
       if (!doc.area_materia || !doc.area_materia.trim()) {
         erroresValidacion.value.push(`Docente #${idx + 1}: Especifique el área o materia que impartirá en el curso.`)
@@ -1109,6 +1125,14 @@ async function guardarOferta() {
       </div>
 
       <div class="filter-controls">
+        <!-- Filtro Periodo Académico -->
+        <select v-model="filtroPeriodo" class="filter-select">
+          <option value="Todos">Todos los Periodos</option>
+          <option v-for="per in periodosAcademicos" :key="per.periodo_academico_id" :value="per.periodo_academico_id">
+            {{ per.codigo || `${per.anio}-${per.periodo}` }}
+          </option>
+        </select>
+
         <!-- Filtro Categoría -->
         <select v-model="filtroCategoria" class="filter-select">
           <option value="Todas">Todas las Categorías</option>
@@ -1171,8 +1195,8 @@ async function guardarOferta() {
               <th class="th-periodo">Periodo</th>
               <th>Precio Base</th>
               <th>Recaudación Mín.</th>
-              <!-- INSCRITOS MÍNIMOS: SOLO NÚMERO (REQUERIMIENTO) -->
-              <th class="text-center">Inscritos Mínimos</th>
+              <!-- DINERO RECAUDADO: SUMA DE MONTOS VALIDADOS -->
+              <th class="text-center">Dinero Recaudado</th>
               <!-- INSCRITOS CONFIRMADOS: CON GRÁFICA PROGRESIVA (REQUERIMIENTO) -->
               <th>Inscritos Confirmados</th>
               <th>Estado</th>
@@ -1262,9 +1286,9 @@ async function guardarOferta() {
                 <strong class="recaudacion-texto">{{ formatMoney(oferta.recaudacion_minima) }}</strong>
               </td>
 
-              <!-- INSCRITOS MÍNIMOS: SOLO EL NÚMERO (REQUERIMIENTO EXPLÍCITO) -->
+              <!-- DINERO RECAUDADO: SUMA DE MONTOS VALIDADOS AL ACEPTAR INSCRIPCIÓN -->
               <td class="text-center">
-                <span class="badge-minimo-num">{{ oferta.minimo_inscritos }}</span>
+                <strong class="recaudacion-texto">{{ formatMoney(oferta.dinero_recaudado || 0) }}</strong>
               </td>
 
               <!-- INSCRITOS CONFIRMADOS: CON GRÁFICA PROGRESIVA (REQUERIMIENTO EXPLÍCITO) -->
@@ -1326,9 +1350,9 @@ async function guardarOferta() {
                     title="Editar programa académico"
                     @click.stop="abrirModalEditar(oferta)"
                   >
-                    <svg class="icon-svg icon-sm" viewBox="0 0 24 24">
-                      <path d="M12 20h9" />
-                      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                    <svg class="icon-svg icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                     </svg>
                   </button>
                 </div>
@@ -1476,6 +1500,7 @@ async function guardarOferta() {
                     class="field-select"
                     :class="{ 'field-input-error-univalle': erroresCampos.categoria_id }"
                   >
+                    <option value="" disabled>Selecciona una categoría</option>
                     <option v-for="cat in categorias" :key="cat.categoria_id" :value="cat.categoria_id">
                       {{ cat.nombre }}
                     </option>
@@ -1489,6 +1514,7 @@ async function guardarOferta() {
                     class="field-select"
                     :class="{ 'field-input-error-univalle': erroresCampos.tipo_inscripcion_id }"
                   >
+                    <option value="" disabled>Selecciona un tipo de inscripción</option>
                     <option v-for="tipo in tiposInscripcion" :key="tipo.tipo_inscripcion_id" :value="tipo.tipo_inscripcion_id">
                       {{ tipo.nombre }}
                     </option>
@@ -1501,6 +1527,7 @@ async function guardarOferta() {
                 <div class="form-field">
                   <label class="field-label">Modalidad <span class="required">*</span></label>
                   <select v-model="form.modalidad" class="field-select">
+                    <option value="" disabled>Selecciona una modalidad</option>
                     <option value="Virtual">Virtual</option>
                     <option value="Presencial">Presencial</option>
                   </select>
@@ -1513,6 +1540,7 @@ async function guardarOferta() {
                     class="field-select"
                     :class="{ 'field-input-error-univalle': erroresCampos.periodo_academico_id }"
                   >
+                    <option value="" disabled>Selecciona un periodo académico</option>
                     <option v-for="per in periodosAcademicos" :key="per.periodo_academico_id" :value="per.periodo_academico_id">
                       {{ per.codigo || `${per.anio}-${per.periodo}` }}
                     </option>
@@ -1586,9 +1614,14 @@ async function guardarOferta() {
                         :class="{ 'field-input-error-univalle': erroresCampos['docente_' + idx] }"
                         @change="onDocenteSelectChange(item)"
                       >
-                        <option value="" disabled>Seleccione docente...</option>
-                        <option v-for="doc in docentes" :key="doc.docente_id" :value="doc.docente_id">
-                          {{ doc.nombres_apellidos }} ({{ formatMoney(doc.valor_hora_base) }}/h)
+                        <option value="" disabled>Selecciona un docente...</option>
+                        <option
+                          v-for="doc in docentes"
+                          :key="doc.docente_id"
+                          :value="doc.docente_id"
+                          :disabled="esDocenteYaAsignado(doc.docente_id, idx)"
+                        >
+                          {{ doc.nombres_apellidos }} ({{ formatMoney(doc.valor_hora_base) }}/h){{ esDocenteYaAsignado(doc.docente_id, idx) ? ' — Ya asignado' : '' }}
                         </option>
                       </select>
                     </div>
@@ -1670,6 +1703,28 @@ async function guardarOferta() {
                   <span class="wireframe-header-label col-concepto">concepto del gasto</span>
                   <span class="wireframe-header-label col-valor">valor ($ COP)</span>
                   <span class="wireframe-header-label col-action"></span>
+                </div>
+
+                <!-- Gasto fijo obligatorio: 5% Imprevistos -->
+                <div class="wireframe-item-row gastos-item-row" style="margin-bottom: 8px; opacity: 0.92;">
+                  <div class="col-concepto">
+                    <input
+                      value="Imprevistos (5% recaudo máximo)"
+                      type="text"
+                      class="field-input wireframe-input"
+                      readonly
+                      title="Gasto fijo automático: 5% de (Cupo Máximo × Precio Base)"
+                    />
+                  </div>
+                  <div class="col-valor">
+                    <input
+                      :value="formatMoney(gastoImprevistos)"
+                      type="text"
+                      class="field-input wireframe-input text-right"
+                      readonly
+                    />
+                  </div>
+                  <div class="col-action"></div>
                 </div>
 
                 <div v-if="gastosOperativos.length === 0" class="empty-gastos-note">
@@ -1938,7 +1993,11 @@ async function guardarOferta() {
                   </div>
                   <div class="cost-row">
                     <span>Otros Gastos Operativos:</span>
-                    <strong>{{ formatMoney(costoTotalGastos) }}</strong>
+                    <strong>{{ formatMoney(costoGastosAdicionales) }}</strong>
+                  </div>
+                  <div class="cost-row">
+                    <span>Imprevistos (5% recaudo máximo):</span>
+                    <strong>{{ formatMoney(gastoImprevistos) }}</strong>
                   </div>
                   <div class="cost-row cost-total-row">
                     <span>Costo Operativo Total:</span>
@@ -2043,6 +2102,7 @@ async function guardarOferta() {
               <div class="form-field">
                 <label class="field-label">Estado de la Oferta <span class="required">*</span></label>
                 <select v-model="form.estado_oferta_id" class="field-select" required>
+                  <option value="" disabled>Selecciona un estado</option>
                   <option v-for="est in estadosOferta" :key="est.estado_oferta_id" :value="est.estado_oferta_id">
                     {{ est.nombre }}
                   </option>

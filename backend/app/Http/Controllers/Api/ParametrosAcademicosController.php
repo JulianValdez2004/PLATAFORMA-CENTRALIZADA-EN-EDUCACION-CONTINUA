@@ -162,6 +162,29 @@ class ParametrosAcademicosController extends Controller
         ]);
     }
 
+    /**
+     * Eliminar periodo académico si no tiene registros asociados en otras tablas.
+     */
+    public function destroyPeriodo(int $id): JsonResponse
+    {
+        $periodo = PeriodoAcademico::withCount('ofertas')->findOrFail($id);
+
+        if ($periodo->ofertas_count > 0) {
+            return response()->json([
+                'success' => false,
+                'message' => "No se puede eliminar el periodo {$periodo->codigo} porque tiene {$periodo->ofertas_count} programa(s) académico(s) asociados.",
+            ], 422);
+        }
+
+        $codigo = $periodo->codigo;
+        $periodo->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => "Periodo académico {$codigo} eliminado correctamente.",
+        ]);
+    }
+
     // =========================================================================
     // 2. GESTIÓN DE CATEGORÍAS Y ÁREAS DE CURSOS (TIPO_INSCRIPCION)
     // =========================================================================

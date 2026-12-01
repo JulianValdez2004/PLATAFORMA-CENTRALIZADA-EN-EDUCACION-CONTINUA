@@ -2,6 +2,7 @@
 import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import apiClient from '../../services/api'
 import { suscribirTiempoReal, notificarCambio } from '../../services/realtime'
+import { obtenerDepartamentosColombia, obtenerCiudadesPorDepartamento } from '../../services/colombiaApi'
 import AdminAspiranteDetalleModal from './AdminAspiranteDetalleModal.vue'
 import PaginacionInstitucional from '../common/PaginacionInstitucional.vue'
 
@@ -90,7 +91,42 @@ const modalEdicion = reactive({
   direccion: '',
   fecha_nacimiento: '',
   nueva_contrasena: '',
+  confirmar_contrasena: '',
 })
+
+const departamentosColombia = ref([])
+const ciudadesColombia = ref([])
+const departamentoSeleccionadoId = ref('')
+const cargandoDepartamentos = ref(false)
+const cargandoCiudades = ref(false)
+
+const contrasenasCoinciden = computed(() => {
+  if (!modalEdicion.nueva_contrasena && !modalEdicion.confirmar_contrasena) return null
+  if (!modalEdicion.confirmar_contrasena) return null
+  return modalEdicion.nueva_contrasena === modalEdicion.confirmar_contrasena
+})
+
+async function cargarDepartamentosEdicion() {
+  if (departamentosColombia.value.length > 0) return
+  cargandoDepartamentos.value = true
+  try {
+    departamentosColombia.value = await obtenerDepartamentosColombia()
+  } finally {
+    cargandoDepartamentos.value = false
+  }
+}
+
+async function onDepartamentoEdicionChange() {
+  modalEdicion.ciudad = ''
+  ciudadesColombia.value = []
+  if (!departamentoSeleccionadoId.value) return
+  cargandoCiudades.value = true
+  try {
+    ciudadesColombia.value = await obtenerCiudadesPorDepartamento(departamentoSeleccionadoId.value)
+  } finally {
+    cargandoCiudades.value = false
+  }
+}
 
 function abrirModalEditarAspirante(asp) {
   modalEdicion.aspiranteId = asp.aspirante_id
@@ -102,9 +138,13 @@ function abrirModalEditarAspirante(asp) {
   modalEdicion.tipo_aspirante_id = asp.tipo_aspirante_id || (catalogos.value.tipos?.[0]?.tipo_aspirante_id || 1)
   modalEdicion.ciudad = asp.ciudad || ''
   modalEdicion.telefono = asp.telefono || ''
-  modalEdicion.direccion = asp.direccion || ''
+  modalEdicion.direccion = asp.direccion_residencia || asp.direccion || ''
   modalEdicion.fecha_nacimiento = asp.fecha_nacimiento ? String(asp.fecha_nacimiento).slice(0, 10) : ''
   modalEdicion.nueva_contrasena = ''
+  modalEdicion.confirmar_contrasena = ''
+  departamentoSeleccionadoId.value = ''
+  ciudadesColombia.value = []
+  cargarDepartamentosEdicion()
   modalEdicion.error = ''
   modalEdicion.procesando = false
   modalEdicion.visible = true
@@ -119,9 +159,17 @@ async function guardarEdicionAspirante() {
   if (!modalEdicion.aspiranteId) return
   modalEdicion.error = ''
 
-  if (modalEdicion.nueva_contrasena && modalEdicion.nueva_contrasena.trim().length < 8) {
-    modalEdicion.error = 'La nueva contraseña debe tener al menos 8 caracteres.'
-    return
+  if (modalEdicion.nueva_contrasena && modalEdicion.nueva_contrasena.trim()) {
+    const pwd = modalEdicion.nueva_contrasena.trim()
+    const regexPwd = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/
+    if (!regexPwd.test(pwd)) {
+      modalEdicion.error = 'La contraseña debe tener mínimo 8 caracteres, una mayúscula, un número y un carácter especial.'
+      return
+    }
+    if (pwd !== modalEdicion.confirmar_contrasena.trim()) {
+      modalEdicion.error = 'Las contraseñas no coinciden.'
+      return
+    }
   }
 
   modalEdicion.procesando = true
@@ -338,6 +386,20 @@ function formatFecha(fechaStr) {
     return `${dia}/${mes}/${anio}`
   }
   return fechaStr
+}
+
+function obtenerIniciales(asp) {
+  if (!asp) return 'A'
+  const nombre = (asp.nombres || '').trim().split(/\s+/)[0] || ''
+  const apellido = (asp.apellidos || '').trim().split(/\s+/)[0] || ''
+  if (nombre && apellido) {
+    return (nombre.charAt(0) + apellido.charAt(0)).toUpperCase()
+  }
+  const partes = (asp.nombres_apellidos || '').trim().split(/\s+/).filter(Boolean)
+  if (partes.length >= 2) {
+    return (partes[0].charAt(0) + partes[1].charAt(0)).toUpperCase()
+  }
+  return (partes[0]?.charAt(0) || 'A').toUpperCase()
 }
 
 // Suscripción tiempo real
@@ -695,7 +757,7 @@ onUnmounted(() => {
               <td class="td-user">
                 <div class="user-cell-wrap">
                   <div class="user-avatar-circle">
-                    {{ (asp.nombres_apellidos || 'A').charAt(0).toUpperCase() }}
+                    {{ obtenerIniciales(asp) }}
                   </div>
                   <div class="user-info-text">
                     <strong class="user-name">{{ asp.nombres_apellidos }}</strong>
@@ -786,9 +848,9 @@ onUnmounted(() => {
                     title="Editar datos y restablecer contraseña"
                     @click="abrirModalEditarAspirante(asp)"
                   >
-                    <svg class="icon-svg icon-sm" viewBox="0 0 24 24">
-                      <path d="M12 20h9" />
-                      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                    <svg class="icon-svg icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                     </svg>
                   </button>
 
@@ -961,14 +1023,10 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div class="edit-grid-3">
+          <div class="edit-grid-2">
             <div class="edit-field">
               <label>Teléfono</label>
               <input v-model="modalEdicion.telefono" type="text" class="edit-input" />
-            </div>
-            <div class="edit-field">
-              <label>Ciudad</label>
-              <input v-model="modalEdicion.ciudad" type="text" class="edit-input" />
             </div>
             <div class="edit-field">
               <label>Fecha Nacimiento</label>
@@ -976,20 +1034,64 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div class="edit-field">
-            <label>Dirección de Residencia</label>
-            <input v-model="modalEdicion.direccion" type="text" class="edit-input" />
+          <div class="edit-grid-2">
+            <div class="edit-field">
+              <label>Departamento (para cambiar ciudad)</label>
+              <select
+                v-model="departamentoSeleccionadoId"
+                class="edit-input"
+                :disabled="cargandoDepartamentos"
+                @change="onDepartamentoEdicionChange"
+              >
+                <option value="">{{ cargandoDepartamentos ? 'Cargando...' : 'Mantener ciudad actual' }}</option>
+                <option v-for="dep in departamentosColombia" :key="dep.id" :value="dep.id">
+                  {{ dep.name }}
+                </option>
+              </select>
+            </div>
+            <div class="edit-field">
+              <label>Ciudad / Municipio</label>
+              <select
+                v-if="departamentoSeleccionadoId"
+                v-model="modalEdicion.ciudad"
+                class="edit-input"
+                :disabled="cargandoCiudades"
+              >
+                <option value="">{{ cargandoCiudades ? 'Cargando municipios...' : 'Selecciona municipio...' }}</option>
+                <option v-for="ciu in ciudadesColombia" :key="ciu.id || ciu.name" :value="ciu.name">
+                  {{ ciu.name }}
+                </option>
+              </select>
+              <input v-else v-model="modalEdicion.ciudad" type="text" class="edit-input" readonly />
+            </div>
           </div>
 
           <div class="edit-password-box">
-            <label>Nueva Contraseña (opcional — dejar vacío para mantener la actual)</label>
-            <input
-              v-model="modalEdicion.nueva_contrasena"
-              type="password"
-              autocomplete="new-password"
-              class="edit-input"
-              placeholder="Mínimo 8 caracteres si deseas restablecerla"
-            />
+            <div class="edit-grid-2">
+              <div class="edit-field">
+                <label>Nueva Contraseña (opcional)</label>
+                <input
+                  v-model="modalEdicion.nueva_contrasena"
+                  type="password"
+                  autocomplete="new-password"
+                  class="edit-input"
+                  placeholder="Mín. 8 car., 1 mayús., 1 núm., 1 especial"
+                />
+              </div>
+              <div class="edit-field">
+                <label>Repetir Nueva Contraseña</label>
+                <input
+                  v-model="modalEdicion.confirmar_contrasena"
+                  type="password"
+                  autocomplete="new-password"
+                  class="edit-input"
+                  placeholder="Repite la nueva contraseña"
+                />
+              </div>
+            </div>
+            <div v-if="contrasenasCoinciden !== null" class="pwd-match-feedback" :class="contrasenasCoinciden ? 'match-ok' : 'match-err'">
+              {{ contrasenasCoinciden ? '✓ Las contraseñas coinciden' : '✕ Las contraseñas no coinciden' }}
+            </div>
           </div>
 
           <div v-if="modalEdicion.error" class="edit-error-box">
@@ -997,7 +1099,7 @@ onUnmounted(() => {
           </div>
 
           <footer class="edit-asp-footer">
-            <button type="button" class="btn-cancel" @click="cerrarModalEditarAspirante" :disabled="modalEdicion.procesando">
+            <button type="button" class="btn-cancel-asp" @click="cerrarModalEditarAspirante" :disabled="modalEdicion.procesando">
               Cancelar
             </button>
             <button type="submit" class="btn-save-asp" :disabled="modalEdicion.procesando">
@@ -1818,6 +1920,35 @@ onUnmounted(() => {
 
 .btn-save-asp:hover {
   background: #9b1d1c;
+}
+
+.btn-cancel-asp {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  padding: 9px 18px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-cancel-asp:hover:not(:disabled) {
+  background: #e2e8f0;
+}
+
+.pwd-match-feedback {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pwd-match-feedback.match-ok {
+  color: #16a34a;
+}
+
+.pwd-match-feedback.match-err {
+  color: #dc2626;
 }
 
 .confirm-icon-box {

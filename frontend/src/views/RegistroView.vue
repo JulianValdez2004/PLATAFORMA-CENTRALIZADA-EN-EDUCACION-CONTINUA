@@ -679,6 +679,12 @@ async function ejecutarRegistro() {
     return
   }
 
+  const regexPwd = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/
+  if (!regexPwd.test(formulario.password)) {
+    errorMensaje.value = 'La contraseña debe tener mínimo 8 caracteres, una mayúscula, un número y un carácter especial.'
+    return
+  }
+
   if (formulario.password !== formulario.password_confirmation) {
     errorMensaje.value = 'Las contraseñas ingresadas no coinciden. Por favor verifícalas antes de continuar.'
     return

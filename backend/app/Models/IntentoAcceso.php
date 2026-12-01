@@ -56,7 +56,6 @@ class IntentoAcceso extends Model
 
         if ($reiniciarIntentos && $correoNorm !== '') {
             self::where('identificador', $correoNorm)
-                ->orWhere('identificador', strtolower(trim($usuario->nombre_usuario ?? '')))
                 ->update([
                     'intentos_fallidos' => 0,
                     'bloqueado_hasta' => null,

@@ -41,8 +41,34 @@ const catalogoTiposAspirante = ref([])
 const modalidadPago = ref('contado')
 const numeroCuotas = ref(2)
 
-// Control menor de edad
-const esMenorEdad = ref(false)
+// Control automático de menor de edad según fecha de nacimiento del aspirante
+const esMenorEdad = computed(() => {
+  const fn = authStore.user?.aspirante?.fecha_nacimiento
+  if (!fn) return false
+  const nacimiento = new Date(fn)
+  if (isNaN(nacimiento.getTime())) return false
+  const hoy = new Date()
+  let edad = hoy.getFullYear() - nacimiento.getFullYear()
+  const m = hoy.getMonth() - nacimiento.getMonth()
+  if (m < 0 || (m === 0 && hoy.getDate() < nacimiento.getDate())) {
+    edad--
+  }
+  return edad < 18
+})
+
+const esCursoPreicfes = computed(() => {
+  const cat = (oferta.value?.categoria?.nombre || oferta.value?.nombre || '').toLowerCase()
+  return cat.includes('preicfes')
+})
+
+const plantillasVisibles = computed(() => {
+  return plantillas.value.filter((plt) => {
+    if (plt.tipo_soporte === 'ficha_inscripcion_preicfes') return esCursoPreicfes.value
+    if (plt.tipo_soporte === 'ficha_inscripcion') return !esCursoPreicfes.value
+    if (plt.solo_menor_edad && !esMenorEdad.value) return false
+    return true
+  })
+})
 const aceptoTerminos = ref(false)
 
 // Archivos seleccionados y errores individuales
@@ -168,6 +194,25 @@ async function cargarDatos() {
     const resOferta = await apiClient.get(`/ofertas/${ofertaId}`)
     oferta.value = resOferta.data?.data || resOferta.data?.oferta || resOferta.data
 
+    const estadoId = Number(oferta.value?.estado_oferta_id ?? 1)
+    let fechaVencida = false
+    if (oferta.value?.fecha_cierre_inscripciones) {
+      const limpia = String(oferta.value.fecha_cierre_inscripciones).split('T')[0]
+      const [y, m, d] = limpia.split('-').map(Number)
+      if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+        const hoy = new Date()
+        hoy.setHours(0, 0, 0, 0)
+        const cierre = new Date(y, m - 1, d)
+        cierre.setHours(0, 0, 0, 0)
+        fechaVencida = cierre < hoy
+      }
+    }
+    if (estadoId !== 1 || fechaVencida) {
+      errorCarga.value = 'Las inscripciones para este programa académico no están abiertas o han finalizado.'
+      cargando.value = false
+      return
+    }
+
     // Cargar información de contacto y soporte dinámica + refrescar usuario
     if (!soporteStore.infoSoporte.actualizado_en) {
       soporteStore.cargarConfiguracionSoporte()
@@ -263,7 +308,9 @@ const formularioValido = computed(() => {
   return true
 })
 
-// Enviar formulario a la API y Google Drive
+// Enviar formulario a la API
+const modalRolAdminVisible = ref(false)
+
 async function enviarInscripcion() {
   errorEnvio.value = ''
 
@@ -272,6 +319,11 @@ async function enviarInscripcion() {
       path: '/login',
       query: { redirect: `/inscripcion/${ofertaId}` }
     })
+    return
+  }
+
+  if (authStore.isAdmin) {
+    modalRolAdminVisible.value = true
     return
   }
 
@@ -485,8 +537,8 @@ onMounted(() => {
 
             <div class="templates-grid">
               <!-- Si hay plantillas de la BD -->
-              <template v-if="plantillas.length > 0">
-                <div v-for="plt in plantillas" :key="plt.plantilla_documento_id" class="template-item">
+              <template v-if="plantillasVisibles.length > 0">
+                <div v-for="plt in plantillasVisibles" :key="plt.plantilla_documento_id" class="template-item">
                   <div class="template-icon">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -685,16 +737,12 @@ onMounted(() => {
               </div>
             </div>
 
-            <!-- INTERRUPTOR MENOR DE EDAD -->
-            <div class="minor-toggle-box">
-              <label class="toggle-switch">
-                <input type="checkbox" v-model="esMenorEdad" />
-                <span class="slider"></span>
-              </label>
+            <!-- AVISO AUTOMÁTICO MENOR DE EDAD -->
+            <div v-if="esMenorEdad" class="minor-toggle-box">
               <div class="toggle-label-wrap">
-                <span class="toggle-title">¿El aspirante es menor de 18 años de edad?</span>
+                <span class="toggle-title">Aspirante menor de 18 años detectado automáticamente</span>
                 <span class="toggle-desc">
-                  Si activas esta opción, se habilitará y requerirá obligatoriamente el <strong>Consentimiento Informado</strong> firmado por el acudiente.
+                  Según tu fecha de nacimiento registrada, es obligatorio adjuntar el <strong>Consentimiento Informado</strong> firmado por tu acudiente.
                 </span>
               </div>
             </div>
@@ -991,6 +1039,52 @@ onMounted(() => {
             Volver a la Oferta Académica
           </button>
         </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE RESTRICCIÓN PARA ROL ADMINISTRADOR (DOBLE CLIC PARA SALIR, FONDO LEGIBLE) -->
+    <div
+      v-if="modalRolAdminVisible"
+      class="admin-block-backdrop"
+      @dblclick.self="modalRolAdminVisible = false"
+    >
+      <div class="admin-block-card" role="dialog" aria-modal="true" aria-labelledby="admin-block-title">
+        <header class="admin-block-header">
+          <div class="admin-block-title-wrap">
+            <span class="admin-block-chip">Restricción de Rol</span>
+            <h3 id="admin-block-title" class="admin-block-title">No puedes inscribirte con este rol</h3>
+          </div>
+          <button
+            type="button"
+            class="admin-block-close"
+            @click="modalRolAdminVisible = false"
+            aria-label="Cerrar"
+          >
+            &times;
+          </button>
+        </header>
+
+        <div class="admin-block-body">
+          <div class="admin-block-icon-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="8" x2="12" y2="12" />
+              <line x1="12" y1="16" x2="12.01" y2="16" />
+            </svg>
+          </div>
+          <p class="admin-block-text">
+            Tu sesión actual corresponde a una cuenta con rol <strong>Administrador</strong>. Puedes visualizar el flujo de inscripción, pero no es posible enviar solicitudes de matrícula desde este perfil.
+          </p>
+          <p class="admin-block-hint">
+            Si deseas inscribirte a un programa académico, inicia sesión con una cuenta de tipo <strong>Aspirante</strong>. (Haz doble clic fuera de este cuadro para cerrarlo).
+          </p>
+        </div>
+
+        <footer class="admin-block-footer">
+          <button type="button" class="btn-primary" @click="modalRolAdminVisible = false">
+            Entendido
+          </button>
+        </footer>
       </div>
     </div>
 
@@ -2454,5 +2548,116 @@ input:checked + .slider:before {
   .modal-success {
     padding: 1.35rem 1.1rem;
   }
+}
+/* Modal Restricción Rol Administrador */
+.admin-block-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(11, 28, 48, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1200;
+  padding: 16px;
+}
+
+.admin-block-card {
+  background: #ffffff;
+  border-radius: 14px;
+  width: 100%;
+  max-width: 480px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+
+.admin-block-header {
+  padding: 18px 22px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.admin-block-chip {
+  display: inline-block;
+  background: #fff2f4;
+  color: #c20e1a;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  text-transform: uppercase;
+}
+
+.admin-block-title {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: #0b1c30;
+}
+
+.admin-block-close {
+  background: none;
+  border: none;
+  font-size: 24px;
+  color: #64748b;
+  cursor: pointer;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-block-close:hover {
+  background: #f1f5f9;
+  color: #0b1c30;
+}
+
+.admin-block-body {
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+}
+
+.admin-block-icon-box {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #fef2f2;
+  color: #c20e1a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-block-icon-box svg {
+  width: 24px;
+  height: 24px;
+}
+
+.admin-block-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: #1e293b;
+  line-height: 1.5;
+}
+
+.admin-block-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: #64748b;
+  line-height: 1.45;
+}
+
+.admin-block-footer {
+  padding: 14px 22px;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: flex-end;
 }
 </style>

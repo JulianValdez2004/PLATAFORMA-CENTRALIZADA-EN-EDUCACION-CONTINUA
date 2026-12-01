@@ -48,9 +48,9 @@ class InscripcionSeeder extends Seeder
 
         $tipoEstId = $tipoEstudiante ? $tipoEstudiante->tipo_aspirante_id : 1;
         $tipoEgrId = $tipoEgresado ? $tipoEgresado->tipo_aspirante_id : 2;
-        $tipoDocId = $tipoDocente ? $tipoDocente->tipo_aspirante_id : 3;
         $tipoExtId = $tipoExterno ? $tipoExterno->tipo_aspirante_id : 4;
-        $tipoConId = $tipoConvenio ? $tipoConvenio->tipo_aspirante_id : 5;
+        $tipoDocId = $tipoDocente ? $tipoDocente->tipo_aspirante_id : $tipoExtId;
+        $tipoConId = $tipoConvenio ? $tipoConvenio->tipo_aspirante_id : $tipoExtId;
 
         // Directorio de aspirantes con perfiles completos
         $aspirantesBase = [
@@ -115,7 +115,6 @@ class InscripcionSeeder extends Seeder
                 ['correo' => $correo],
                 [
                     'rol_id' => $rolAspiranteId,
-                    'nombre_usuario' => "asp.demo{$i}",
                     'password_hash' => $passwordHash,
                     'estado_cuenta' => 'activo',
                     'creado_en' => now(),

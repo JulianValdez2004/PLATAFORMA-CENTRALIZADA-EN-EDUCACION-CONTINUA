@@ -2,10 +2,11 @@
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import apiClient from '../../services/api'
 import { suscribirTiempoReal, notificarCambio } from '../../services/realtime'
+import { obtenerDepartamentosColombia, obtenerCiudadesPorDepartamento } from '../../services/colombiaApi'
 import PaginacionInstitucional from '../common/PaginacionInstitucional.vue'
 
 // --- TABS ---
-const pestanaActiva = ref('inscripciones') // 'inscripciones' | 'plantillas'
+const pestanaActiva = ref('inscripciones') // 'inscripciones' | 'empresas' | 'plantillas'
 
 // --- ESTADOS DE INSCRIPCIONES ---
 const inscripciones = ref([])
@@ -151,6 +152,7 @@ const modalPlantilla = reactive({
   visible: false,
   esEdicion: false,
   plantillaId: null,
+  nombreArchivoActual: '',
   procesando: false,
   error: '',
   form: {
@@ -162,6 +164,8 @@ const modalPlantilla = reactive({
     archivo: null,
   },
 })
+
+const plantillaFileInputRef = ref(null)
 
 // Modal Revisión de Inscripción (Aprobar / Devolver)
 const modalRevision = reactive({
@@ -366,6 +370,7 @@ async function cargarPeriodos() {
       const actual = lista.find((p) => p.activo) || lista[0]
       if (actual) {
         filtroPeriodo.value = actual.periodo_academico_id
+        filtroPeriodoEmpresa.value = actual.periodo_academico_id
       }
     }
   } catch (err) {
@@ -476,16 +481,61 @@ async function guardarRevision() {
   }
 }
 
-// Abrir URL de documento en Google Drive
-function verDocumentoDrive(doc) {
+// Abrir documento (almacenamiento local o Google Drive) en modal dentro de la página
+async function verDocumentoDrive(doc) {
   if (!doc) return
-  if (doc.ruta_relativa) {
-    // Si es un ID de Google Drive
-    const driveUrl = `https://drive.google.com/file/d/${doc.ruta_relativa}/view`
-    window.open(driveUrl, '_blank')
-  } else {
-    alert('El documento no tiene un enlace de Google Drive asociado.')
+  if (!doc.url_drive_vista && !doc.ruta_relativa) {
+    mostrarNotificacion('El documento no tiene un archivo asociado.', 'error')
+    return
   }
+
+  if (visorArchivoEmpresa.url && visorArchivoEmpresa.url.startsWith('blob:')) {
+    window.URL.revokeObjectURL(visorArchivoEmpresa.url)
+  }
+
+  visorArchivoEmpresa.visible = true
+  visorArchivoEmpresa.cargando = true
+  visorArchivoEmpresa.modalTitulo = doc.tipo_soporte || doc.nombre || 'Documento de Soporte'
+  visorArchivoEmpresa.nombreArchivo = doc.nombre_archivo || doc.tipo_soporte || 'documento'
+  visorArchivoEmpresa.url = ''
+  visorArchivoEmpresa.esPdf = false
+  visorArchivoEmpresa.esImagen = false
+  visorArchivoEmpresa.esDrive = false
+  visorArchivoEmpresa.registro = null
+  visorArchivoEmpresa.doc = doc
+
+  if (doc.ruta_relativa) {
+    const rutaLower = String(doc.ruta_relativa).toLowerCase()
+    const esImgExt = /\.(png|jpe?g|webp|gif|bmp)$/i.test(rutaLower)
+    const esPdfExt = rutaLower.endsWith('.pdf')
+
+    try {
+      const res = await apiClient.get('/archivos/descargar', {
+        params: { path: doc.ruta_relativa },
+        responseType: 'blob',
+      })
+      const contentType = String(res.headers?.['content-type'] || '').toLowerCase()
+      visorArchivoEmpresa.esPdf = contentType.includes('pdf') || esPdfExt
+      visorArchivoEmpresa.esImagen = contentType.startsWith('image/') || esImgExt
+      const blob = new Blob([res.data], { type: contentType || 'application/octet-stream' })
+      visorArchivoEmpresa.url = window.URL.createObjectURL(blob)
+    } catch (err) {
+      cerrarVisorArchivoEmpresa()
+      mostrarNotificacion('No se pudo cargar la vista previa del documento.', 'error')
+    } finally {
+      visorArchivoEmpresa.cargando = false
+    }
+    return
+  }
+
+  // Documento alojado en Google Drive u otra URL externa
+  const rawUrl = String(doc.url_drive_vista)
+  visorArchivoEmpresa.esDrive = true
+  visorArchivoEmpresa.esPdf = true
+  visorArchivoEmpresa.url = rawUrl.includes('drive.google.com')
+    ? rawUrl.replace(/\/(view|edit)(\?.*)?$/, '/preview')
+    : rawUrl
+  visorArchivoEmpresa.cargando = false
 }
 
 // Gestión de Plantillas: Abrir modal Crear
@@ -504,6 +554,53 @@ function abrirModalPlantilla() {
   modalPlantilla.visible = true
 }
 
+// Gestión de Plantillas: Abrir modal Editar (solo documento y descripción)
+function abrirModalEditarPlantilla(plt) {
+  modalPlantilla.esEdicion = true
+  modalPlantilla.plantillaId = plt.plantilla_documento_id
+  modalPlantilla.nombreArchivoActual = plt.nombre_archivo_original || ''
+  modalPlantilla.error = ''
+  modalPlantilla.form = {
+    nombre: plt.nombre || '',
+    tipo_soporte: plt.tipo_soporte || '',
+    descripcion: plt.descripcion || '',
+    es_obligatorio: Boolean(plt.es_obligatorio),
+    solo_menor_edad: Boolean(plt.solo_menor_edad),
+    archivo: null,
+  }
+  if (plantillaFileInputRef.value) {
+    plantillaFileInputRef.value.value = ''
+  }
+  modalPlantilla.visible = true
+}
+
+function triggerArchivoPlantillaInput() {
+  if (plantillaFileInputRef.value) {
+    plantillaFileInputRef.value.click()
+  }
+}
+
+function quitarArchivoPlantilla() {
+  modalPlantilla.form.archivo = null
+  if (plantillaFileInputRef.value) {
+    plantillaFileInputRef.value.value = ''
+  }
+}
+
+function verPlantillaOficial(plt) {
+  const esArchivoLocal =
+    plt.ruta_drive_id &&
+    !String(plt.ruta_drive_id).startsWith('PLANTILLA_') &&
+    String(plt.url_drive_vista || '').includes('/archivos/descargar')
+
+  verDocumentoDrive({
+    ...plt,
+    tipo_soporte: plt.nombre,
+    nombre_archivo: plt.nombre_archivo_original || plt.nombre,
+    ruta_relativa: esArchivoLocal ? plt.ruta_drive_id : null,
+  })
+}
+
 function seleccionarArchivoPlantilla(event) {
   const input = event.target
   if (input.files && input.files[0]) {
@@ -511,16 +608,16 @@ function seleccionarArchivoPlantilla(event) {
   }
 }
 
-// Subir Plantilla a Google Drive
+// Subir / Actualizar Plantilla Oficial
 async function guardarPlantilla() {
   modalPlantilla.error = ''
 
-  if (!modalPlantilla.form.nombre.trim()) {
+  if (!modalPlantilla.esEdicion && !modalPlantilla.form.nombre.trim()) {
     modalPlantilla.error = 'El nombre del formato es obligatorio.'
     return
   }
   if (!modalPlantilla.esEdicion && !modalPlantilla.form.archivo) {
-    modalPlantilla.error = 'Debes seleccionar el archivo plantilla para subir a Google Drive.'
+    modalPlantilla.error = 'Debes seleccionar el archivo plantilla para subir.'
     return
   }
 
@@ -528,13 +625,15 @@ async function guardarPlantilla() {
 
   try {
     if (modalPlantilla.esEdicion) {
-      await apiClient.put(`/admin/plantillas-documentos/${modalPlantilla.plantillaId}`, {
-        nombre: modalPlantilla.form.nombre,
-        descripcion: modalPlantilla.form.descripcion,
-        es_obligatorio: modalPlantilla.form.es_obligatorio,
-        solo_menor_edad: modalPlantilla.form.solo_menor_edad,
+      const formData = new FormData()
+      formData.append('descripcion', modalPlantilla.form.descripcion || '')
+      if (modalPlantilla.form.archivo) {
+        formData.append('archivo', modalPlantilla.form.archivo)
+      }
+      await apiClient.post(`/admin/plantillas-documentos/${modalPlantilla.plantillaId}`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
       })
-      mostrarNotificacion('Metadatos de la plantilla actualizados exitosamente.')
+      mostrarNotificacion('Formato oficial actualizado exitosamente.')
     } else {
       const formData = new FormData()
       formData.append('nombre', modalPlantilla.form.nombre)
@@ -609,15 +708,508 @@ function formatearFecha(fechaStr) {
 let desuscribirRealtime = null
 
 onMounted(async () => {
-  await Promise.all([cargarInscripciones(), cargarOfertas(), cargarPeriodos(), cargarPlantillas()])
+  await Promise.all([
+    cargarInscripciones(),
+    cargarOfertas(),
+    cargarPeriodos(),
+    cargarPlantillas(),
+    cargarInscripcionesEmpresas(),
+  ])
 
   desuscribirRealtime = suscribirTiempoReal((evento) => {
     if (evento === 'manual_sync' || evento === 'server_change' || evento === 'inscripcion_creada') {
       cargarInscripciones(true)
       cargarPlantillas(true)
+      cargarInscripcionesEmpresas(true)
     }
   })
 })
+
+// --- INSCRIPCIONES GLOBALES DE EMPRESAS ---
+const inscripcionesEmpresas = ref([])
+const resumenEmpresas = ref({ total_empresas: 0, total_inscritos: 0, total_recaudado: 0 })
+const cargandoEmpresas = ref(false)
+const busquedaEmpresa = ref('')
+const filtroPeriodoEmpresa = ref('todos')
+const filtroOfertaEmpresa = ref('Todas')
+
+const departamentosColombia = ref([])
+const ciudadesColombia = ref([])
+const departamentoSeleccionadoId = ref('')
+const cargandoDepartamentos = ref(false)
+const cargandoCiudades = ref(false)
+
+const modalEmpresa = reactive({
+  visible: false,
+  guardando: false,
+  esEdicion: false,
+  inscripcionEmpresaId: null,
+  cantidadOriginal: 0,
+  ofertaOriginalId: null,
+  archivoActualNombre: '',
+  error: '',
+  form: {
+    oferta_academica_id: '',
+    nit: '',
+    nombre_empresa: '',
+    departamento: '',
+    ciudad: '',
+    direccion: '',
+    nombre_contacto: '',
+    correo_contacto: '',
+    telefono_contacto: '',
+    cantidad_inscritos: '',
+    monto_total_raw: 0,
+    monto_total_formatted: '',
+    archivo: null,
+    observaciones: '',
+  },
+})
+
+const empresaFileInputRef = ref(null)
+
+const confirmCupoEmpresa = reactive({
+  visible: false,
+  cantidad: 0,
+  disponibles: 0,
+  faltantes: 0,
+  cupoActual: 0,
+  cupoNuevo: 0,
+})
+
+const ofertasAbiertasEmpresa = computed(() => {
+  const hoy = new Date()
+  hoy.setHours(0, 0, 0, 0)
+  return ofertas.value.filter((of) => {
+    if (modalEmpresa.esEdicion && String(of.oferta_academica_id) === String(modalEmpresa.form.oferta_academica_id)) {
+      return true
+    }
+    if (Number(of.estado_oferta_id) !== 1) return false
+    if (of.fecha_cierre_inscripciones) {
+      const limpia = String(of.fecha_cierre_inscripciones).split('T')[0]
+      const [y, m, d] = limpia.split('-').map(Number)
+      if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+        const cierre = new Date(y, m - 1, d)
+        cierre.setHours(0, 0, 0, 0)
+        if (cierre < hoy) return false
+      }
+    }
+    return true
+  })
+})
+
+const ofertaEmpresaSeleccionada = computed(() => {
+  if (!modalEmpresa.form.oferta_academica_id) return null
+  return ofertas.value.find((o) => String(o.oferta_academica_id) === String(modalEmpresa.form.oferta_academica_id)) || null
+})
+
+const cuposDisponiblesEmpresa = computed(() => {
+  const of = ofertaEmpresaSeleccionada.value
+  if (!of) return 0
+  const base = Math.max(0, Number(of.cupo_maximo || 0) - Number(of.inscritos_confirmados || 0))
+  if (modalEmpresa.esEdicion && String(of.oferta_academica_id) === String(modalEmpresa.ofertaOriginalId)) {
+    return base + Number(modalEmpresa.cantidadOriginal || 0)
+  }
+  return base
+})
+
+const ofertasEmpresaFiltradasPorPeriodo = computed(() => {
+  if (filtroPeriodoEmpresa.value === 'todos') return ofertas.value
+  return ofertas.value.filter(
+    (of) => String(of.periodo_academico_id) === String(filtroPeriodoEmpresa.value)
+  )
+})
+
+const empresasPorPeriodo = computed(() => {
+  if (filtroPeriodoEmpresa.value === 'todos') return inscripcionesEmpresas.value
+  return inscripcionesEmpresas.value.filter(
+    (emp) => String(emp.oferta_academica?.periodo_academico_id) === String(filtroPeriodoEmpresa.value)
+  )
+})
+
+const metricasEmpresas = computed(() => {
+  const lista = empresasPorPeriodo.value
+  return {
+    total_empresas: lista.length,
+    total_inscritos: lista.reduce((acc, e) => acc + Number(e.cantidad_inscritos || 0), 0),
+    total_recaudado: lista.reduce((acc, e) => acc + Number(e.monto_total || 0), 0),
+  }
+})
+
+const empresasFiltradas = computed(() => {
+  const q = busquedaEmpresa.value.toLowerCase().trim()
+  return empresasPorPeriodo.value.filter((emp) => {
+    const matchOferta = filtroOfertaEmpresa.value === 'Todas' ||
+      String(emp.oferta_academica_id) === String(filtroOfertaEmpresa.value)
+    const matchQ = !q ||
+      (emp.nombre_empresa || '').toLowerCase().includes(q) ||
+      (emp.nit || '').toLowerCase().includes(q) ||
+      (emp.ciudad || '').toLowerCase().includes(q) ||
+      (emp.correo_contacto || '').toLowerCase().includes(q)
+    return matchOferta && matchQ
+  })
+})
+
+async function cargarInscripcionesEmpresas(silencioso = false) {
+  if (!silencioso) cargandoEmpresas.value = true
+  try {
+    const res = await apiClient.get('/admin/inscripciones-empresas')
+    if (res.data) {
+      inscripcionesEmpresas.value = res.data.data || []
+      resumenEmpresas.value = res.data.resumen || { total_empresas: 0, total_inscritos: 0, total_recaudado: 0 }
+    }
+  } catch (err) {
+    console.error('Error cargando inscripciones de empresas:', err)
+  } finally {
+    cargandoEmpresas.value = false
+  }
+}
+
+async function cargarDepartamentosSiNecesario() {
+  if (departamentosColombia.value.length > 0) return
+  cargandoDepartamentos.value = true
+  try {
+    departamentosColombia.value = await obtenerDepartamentosColombia()
+  } finally {
+    cargandoDepartamentos.value = false
+  }
+}
+
+async function alCambiarDepartamentoEmpresa() {
+  modalEmpresa.form.ciudad = ''
+  ciudadesColombia.value = []
+  const dep = departamentosColombia.value.find((d) => String(d.id) === String(departamentoSeleccionadoId.value))
+  modalEmpresa.form.departamento = dep ? dep.name : ''
+  if (!departamentoSeleccionadoId.value) return
+  cargandoCiudades.value = true
+  try {
+    ciudadesColombia.value = await obtenerCiudadesPorDepartamento(departamentoSeleccionadoId.value)
+  } finally {
+    cargandoCiudades.value = false
+  }
+}
+
+async function abrirModalEmpresa() {
+  modalEmpresa.error = ''
+  modalEmpresa.esEdicion = false
+  modalEmpresa.inscripcionEmpresaId = null
+  modalEmpresa.cantidadOriginal = 0
+  modalEmpresa.ofertaOriginalId = null
+  modalEmpresa.archivoActualNombre = ''
+  departamentoSeleccionadoId.value = ''
+  ciudadesColombia.value = []
+  modalEmpresa.form = {
+    oferta_academica_id: '',
+    nit: '',
+    nombre_empresa: '',
+    departamento: '',
+    ciudad: '',
+    direccion: '',
+    nombre_contacto: '',
+    correo_contacto: '',
+    telefono_contacto: '',
+    cantidad_inscritos: '',
+    monto_total_raw: 0,
+    monto_total_formatted: '',
+    archivo: null,
+    observaciones: '',
+  }
+  modalEmpresa.visible = true
+  await cargarDepartamentosSiNecesario()
+}
+
+async function abrirModalEditarEmpresa(emp) {
+  modalEmpresa.error = ''
+  modalEmpresa.esEdicion = true
+  modalEmpresa.inscripcionEmpresaId = emp.inscripcion_empresa_id
+  modalEmpresa.cantidadOriginal = Number(emp.cantidad_inscritos || 0)
+  modalEmpresa.ofertaOriginalId = emp.oferta_academica_id
+  modalEmpresa.archivoActualNombre = emp.archivo_nombre || ''
+  departamentoSeleccionadoId.value = ''
+  ciudadesColombia.value = []
+
+  const montoNum = Math.round(Number(emp.monto_total || 0))
+  modalEmpresa.form = {
+    oferta_academica_id: emp.oferta_academica_id || '',
+    nit: emp.nit || '',
+    nombre_empresa: emp.nombre_empresa || '',
+    departamento: emp.departamento || '',
+    ciudad: emp.ciudad || '',
+    direccion: emp.direccion || '',
+    nombre_contacto: emp.nombre_contacto || '',
+    correo_contacto: emp.correo_contacto || '',
+    telefono_contacto: emp.telefono_contacto || '',
+    cantidad_inscritos: String(emp.cantidad_inscritos || ''),
+    monto_total_raw: montoNum,
+    monto_total_formatted: montoNum > 0 ? formatMoney(montoNum) : '',
+    archivo: null,
+    observaciones: emp.observaciones || '',
+  }
+  modalEmpresa.visible = true
+
+  await cargarDepartamentosSiNecesario()
+  const depNombre = String(emp.departamento || '').trim().toLowerCase()
+  const depMatch = departamentosColombia.value.find(
+    (d) => String(d.name || '').trim().toLowerCase() === depNombre
+  )
+  if (depMatch) {
+    departamentoSeleccionadoId.value = depMatch.id
+    cargandoCiudades.value = true
+    try {
+      ciudadesColombia.value = await obtenerCiudadesPorDepartamento(depMatch.id)
+    } finally {
+      cargandoCiudades.value = false
+    }
+  }
+}
+
+function onInputMontoEmpresa(e) {
+  const digits = String(e.target.value || '').replace(/\D/g, '')
+  const num = digits ? parseInt(digits, 10) : 0
+  modalEmpresa.form.monto_total_raw = num
+  modalEmpresa.form.monto_total_formatted = num > 0 ? formatMoney(num) : ''
+  e.target.value = modalEmpresa.form.monto_total_formatted
+}
+
+function onArchivoEmpresaChange(e) {
+  const file = e.target.files?.[0] || null
+  modalEmpresa.form.archivo = file
+}
+
+function triggerArchivoEmpresaInput() {
+  if (empresaFileInputRef.value) {
+    empresaFileInputRef.value.click()
+  }
+}
+
+function quitarArchivoEmpresa() {
+  modalEmpresa.form.archivo = null
+  if (empresaFileInputRef.value) {
+    empresaFileInputRef.value.value = ''
+  }
+}
+
+async function confirmarAmpliacionYGuardarEmpresa() {
+  confirmCupoEmpresa.visible = false
+  await guardarInscripcionEmpresa(true)
+}
+
+async function guardarInscripcionEmpresa(ampliarCupo = false) {
+  modalEmpresa.error = ''
+  const f = modalEmpresa.form
+
+  if (!f.oferta_academica_id) {
+    modalEmpresa.error = 'Selecciona el programa académico.'
+    return
+  }
+  if (!f.nit.trim() || !f.nombre_empresa.trim()) {
+    modalEmpresa.error = 'El NIT y la razón social de la empresa son obligatorios.'
+    return
+  }
+  if (!f.departamento || !f.ciudad) {
+    modalEmpresa.error = 'Selecciona el departamento y la ciudad de la empresa.'
+    return
+  }
+  if (!f.nombre_contacto.trim() || !f.correo_contacto.trim() || !f.telefono_contacto.trim()) {
+    modalEmpresa.error = 'Completa los datos de contacto de la empresa.'
+    return
+  }
+  if (!f.cantidad_inscritos || Number(f.cantidad_inscritos) < 1) {
+    modalEmpresa.error = 'La cantidad de inscritos debe ser al menos 1.'
+    return
+  }
+  if (f.monto_total_raw === '' || Number(f.monto_total_raw) < 0) {
+    modalEmpresa.error = 'Ingresa el valor total pactado con la empresa.'
+    return
+  }
+
+  const cantSolicitada = Number(f.cantidad_inscritos)
+  const of = ofertaEmpresaSeleccionada.value
+  if (!ampliarCupo && of) {
+    const disp = cuposDisponiblesEmpresa.value
+    if (cantSolicitada > disp) {
+      const falt = cantSolicitada - disp
+      confirmCupoEmpresa.cantidad = cantSolicitada
+      confirmCupoEmpresa.disponibles = disp
+      confirmCupoEmpresa.faltantes = falt
+      confirmCupoEmpresa.cupoActual = Number(of.cupo_maximo || 0)
+      confirmCupoEmpresa.cupoNuevo = Number(of.cupo_maximo || 0) + falt
+      confirmCupoEmpresa.visible = true
+      return
+    }
+  }
+
+  modalEmpresa.guardando = true
+  try {
+    const fd = new FormData()
+    fd.append('oferta_academica_id', Number(f.oferta_academica_id))
+    fd.append('nit', f.nit.trim())
+    fd.append('nombre_empresa', f.nombre_empresa.trim())
+    fd.append('departamento', f.departamento)
+    fd.append('ciudad', f.ciudad)
+    if (f.direccion.trim()) fd.append('direccion', f.direccion.trim())
+    fd.append('nombre_contacto', f.nombre_contacto.trim())
+    fd.append('correo_contacto', f.correo_contacto.trim().toLowerCase())
+    fd.append('telefono_contacto', f.telefono_contacto.trim())
+    fd.append('cantidad_inscritos', cantSolicitada)
+    fd.append('monto_total', Number(f.monto_total_raw))
+    if (ampliarCupo) fd.append('ampliar_cupo', '1')
+    if (f.observaciones.trim()) fd.append('observaciones', f.observaciones.trim())
+    if (f.archivo) fd.append('archivo', f.archivo)
+
+    const endpoint = modalEmpresa.esEdicion && modalEmpresa.inscripcionEmpresaId
+      ? `/admin/inscripciones-empresas/${modalEmpresa.inscripcionEmpresaId}`
+      : '/admin/inscripciones-empresas'
+
+    await apiClient.post(endpoint, fd, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+
+    modalEmpresa.visible = false
+    if (modalEmpresa.esEdicion) {
+      mostrarNotificacion(
+        ampliarCupo
+          ? 'Inscripción de empresa actualizada y cupo del programa ampliado exitosamente.'
+          : 'Inscripción de empresa actualizada correctamente.'
+      )
+    } else {
+      mostrarNotificacion(
+        ampliarCupo
+          ? 'Inscripción de empresa registrada y cupo del programa ampliado exitosamente.'
+          : 'Inscripción global de empresa registrada exitosamente.'
+      )
+    }
+    await Promise.all([cargarInscripcionesEmpresas(), cargarOfertas()])
+    notificarCambio('inscripcion_creada')
+  } catch (err) {
+    if (err.response?.data?.requiere_ampliacion_cupo) {
+      const d = err.response.data
+      confirmCupoEmpresa.cantidad = cantSolicitada
+      confirmCupoEmpresa.disponibles = Number(d.cupos_restantes || 0)
+      confirmCupoEmpresa.faltantes = Number(d.cupos_faltantes || 0)
+      confirmCupoEmpresa.cupoActual = Number(d.cupo_actual || 0)
+      confirmCupoEmpresa.cupoNuevo = Number(d.cupo_nuevo || 0)
+      confirmCupoEmpresa.visible = true
+    } else if (err.response?.data?.errors) {
+      const firstErr = Object.values(err.response.data.errors)[0]
+      modalEmpresa.error = Array.isArray(firstErr) ? firstErr[0] : firstErr
+    } else {
+      modalEmpresa.error = err.response?.data?.error || err.response?.data?.message || 'Error al registrar la inscripción de la empresa.'
+    }
+  } finally {
+    modalEmpresa.guardando = false
+  }
+}
+
+const visorArchivoEmpresa = reactive({
+  visible: false,
+  cargando: false,
+  modalTitulo: '',
+  titulo: '',
+  nombreArchivo: '',
+  url: '',
+  esPdf: false,
+  esImagen: false,
+  esDrive: false,
+  registro: null,
+  doc: null,
+})
+
+function cerrarVisorArchivoEmpresa() {
+  if (visorArchivoEmpresa.url && visorArchivoEmpresa.url.startsWith('blob:')) {
+    window.URL.revokeObjectURL(visorArchivoEmpresa.url)
+  }
+  visorArchivoEmpresa.visible = false
+  visorArchivoEmpresa.url = ''
+  visorArchivoEmpresa.esPdf = false
+  visorArchivoEmpresa.esImagen = false
+  visorArchivoEmpresa.esDrive = false
+  visorArchivoEmpresa.registro = null
+  visorArchivoEmpresa.doc = null
+}
+
+async function verArchivoEmpresa(emp) {
+  if (visorArchivoEmpresa.url && visorArchivoEmpresa.url.startsWith('blob:')) {
+    window.URL.revokeObjectURL(visorArchivoEmpresa.url)
+  }
+  visorArchivoEmpresa.visible = true
+  visorArchivoEmpresa.cargando = true
+  visorArchivoEmpresa.modalTitulo = `Listado de Trabajadores — ${emp.nombre_empresa}`
+  visorArchivoEmpresa.titulo = emp.nombre_empresa
+  visorArchivoEmpresa.nombreArchivo = emp.archivo_nombre || `trabajadores_${emp.nit}`
+  visorArchivoEmpresa.url = ''
+  visorArchivoEmpresa.esImagen = false
+  visorArchivoEmpresa.esDrive = false
+  visorArchivoEmpresa.registro = emp
+  visorArchivoEmpresa.doc = null
+  const nombreLower = String(emp.archivo_nombre || '').toLowerCase()
+  visorArchivoEmpresa.esPdf = nombreLower.endsWith('.pdf')
+
+  try {
+    const res = await apiClient.get(`/admin/inscripciones-empresas/${emp.inscripcion_empresa_id}/archivo`, {
+      responseType: 'blob',
+    })
+    const contentType = res.headers?.['content-type'] || (visorArchivoEmpresa.esPdf ? 'application/pdf' : 'application/octet-stream')
+    if (contentType.includes('pdf')) {
+      visorArchivoEmpresa.esPdf = true
+    }
+    const blob = new Blob([res.data], { type: contentType })
+    visorArchivoEmpresa.url = window.URL.createObjectURL(blob)
+  } catch (err) {
+    cerrarVisorArchivoEmpresa()
+    mostrarNotificacion('No se pudo cargar el archivo adjunto.', 'error')
+  } finally {
+    visorArchivoEmpresa.cargando = false
+  }
+}
+
+async function descargarArchivoEmpresa(emp) {
+  try {
+    const res = await apiClient.get(`/admin/inscripciones-empresas/${emp.inscripcion_empresa_id}/archivo?download=1`, {
+      responseType: 'blob',
+    })
+    const url = window.URL.createObjectURL(new Blob([res.data]))
+    const link = document.createElement('a')
+    link.href = url
+    link.setAttribute('download', emp.archivo_nombre || `trabajadores_${emp.nit}`)
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    window.URL.revokeObjectURL(url)
+  } catch (err) {
+    mostrarNotificacion('No se pudo descargar el archivo adjunto.', 'error')
+  }
+}
+
+async function descargarDocumentoVisor() {
+  if (visorArchivoEmpresa.registro) {
+    await descargarArchivoEmpresa(visorArchivoEmpresa.registro)
+    return
+  }
+  const doc = visorArchivoEmpresa.doc
+  if (!doc) return
+  if (doc.ruta_relativa) {
+    try {
+      const res = await apiClient.get('/archivos/descargar', {
+        params: { path: doc.ruta_relativa, download: 1 },
+        responseType: 'blob',
+      })
+      const url = window.URL.createObjectURL(new Blob([res.data]))
+      const link = document.createElement('a')
+      link.href = url
+      const nombreDescarga = doc.nombre_archivo || doc.ruta_relativa.split('/').pop() || 'documento'
+      link.setAttribute('download', nombreDescarga)
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(url)
+    } catch (err) {
+      mostrarNotificacion('No se pudo descargar el documento.', 'error')
+    }
+  } else if (doc.url_drive_vista) {
+    window.open(doc.url_drive_vista, '_blank', 'noopener,noreferrer')
+  }
+}
 
 onUnmounted(() => {
   if (desuscribirRealtime) desuscribirRealtime()
@@ -634,22 +1226,6 @@ onUnmounted(() => {
         <p class="section-subtitle">
           Control de postulaciones, revisión de soportes digitales y administración de plantillas de inscripción (Seccional Palmira).
         </p>
-      </div>
-
-      <!-- BOTÓN DE ACCIÓN SEGÚN PESTAÑA -->
-      <div class="header-action-wrap">
-        <button
-          v-if="pestanaActiva === 'plantillas'"
-          type="button"
-          class="btn-primary-action"
-          @click="abrirModalPlantilla"
-        >
-          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-          <span>Nueva Plantilla Oficial</span>
-        </button>
       </div>
     </div>
 
@@ -668,6 +1244,21 @@ onUnmounted(() => {
         </svg>
         <span>Inscripciones Recibidas</span>
         <span class="tab-badge">{{ metricas.total }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="tab-btn"
+        :class="{ active: pestanaActiva === 'empresas' }"
+        @click="pestanaActiva = 'empresas'"
+      >
+        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 21h18" />
+          <path d="M5 21V7l8-4v18" />
+          <path d="M19 21V11l-6-4" />
+        </svg>
+        <span>Inscripción Empresas</span>
+        <span class="tab-badge">{{ inscripcionesEmpresas.length }}</span>
       </button>
 
       <button
@@ -983,7 +1574,201 @@ onUnmounted(() => {
     </div>
 
     <!-- ============================================================== -->
-    <!-- PESTAÑA 2: FORMATOS Y PLANTILLAS DE INSCRIPCIÓN                 -->
+    <!-- PESTAÑA 2: INSCRIPCIONES GLOBALES DE EMPRESAS                   -->
+    <!-- ============================================================== -->
+    <div v-else-if="pestanaActiva === 'empresas'" class="tab-content">
+      <div class="templates-admin-header">
+        <div>
+          <h3 class="templates-title">Inscripción Global de Empresas</h3>
+          <p class="templates-sub">
+            Registre convenios o inscripciones grupales de empresas sin crear cuentas individuales. Se suman automáticamente a los cupos y al balance del programa.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          class="btn-primary-action"
+          @click="abrirModalEmpresa"
+        >
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          <span>Nueva Inscripción Empresa</span>
+        </button>
+      </div>
+
+      <!-- 3 KPI CARDS ESTANDARIZADAS -->
+      <div class="metricas-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+        <div class="metric-card card-total">
+          <div class="metric-icon-box icon-red">
+            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 21h18" />
+              <path d="M5 21V7l8-4v18" />
+              <path d="M19 21V11l-6-4" />
+            </svg>
+          </div>
+          <div class="metric-body">
+            <span class="metric-label">Empresas Registradas</span>
+            <strong class="metric-val">{{ metricasEmpresas.total_empresas }}</strong>
+            <span class="metric-sub">Convenios en el periodo</span>
+          </div>
+        </div>
+
+        <div class="metric-card card-pending">
+          <div class="metric-icon-box icon-blue">
+            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+          </div>
+          <div class="metric-body">
+            <span class="metric-label">Total Trabajadores Inscritos</span>
+            <strong class="metric-val">{{ metricasEmpresas.total_inscritos }}</strong>
+            <span class="metric-sub">Cupos empresariales asignados</span>
+          </div>
+        </div>
+
+        <div class="metric-card card-approved">
+          <div class="metric-icon-box icon-emerald">
+            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" x2="12" y1="2" y2="22" />
+              <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+            </svg>
+          </div>
+          <div class="metric-body">
+            <span class="metric-label">Total Pactado</span>
+            <strong class="metric-val">{{ formatMoney(metricasEmpresas.total_recaudado) }}</strong>
+            <span class="metric-sub">Recaudo empresarial del periodo</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- BARRA DE FILTROS ESTANDARIZADA -->
+      <div class="filters-bar-unified">
+        <div class="search-wrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            type="text"
+            v-model="busquedaEmpresa"
+            class="input-search"
+            placeholder="Buscar por empresa, NIT, ciudad o correo..."
+          />
+          <button v-if="busquedaEmpresa" type="button" class="btn-clear-search" @click="busquedaEmpresa = ''">&times;</button>
+        </div>
+
+        <div class="selects-row">
+          <div class="select-group">
+            <label class="select-label">Periodo:</label>
+            <select v-model="filtroPeriodoEmpresa" class="filter-select" @change="filtroOfertaEmpresa = 'Todas'">
+              <option value="todos">Todos los periodos</option>
+              <option v-for="p in periodos" :key="p.periodo_academico_id" :value="p.periodo_academico_id">
+                {{ p.anio }}-{{ p.periodo }}{{ p.activo ? ' (Actual)' : '' }}
+              </option>
+            </select>
+          </div>
+
+          <div class="select-group">
+            <label class="select-label">Programa:</label>
+            <select v-model="filtroOfertaEmpresa" class="filter-select">
+              <option value="Todas">Todos los programas</option>
+              <option v-for="of in ofertasEmpresaFiltradasPorPeriodo" :key="of.oferta_academica_id" :value="of.oferta_academica_id">
+                {{ of.nombre }}
+              </option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div v-if="cargandoEmpresas" class="table-loading-box">
+          <div class="spinner-sm"></div>
+          <span>Cargando inscripciones de empresas...</span>
+        </div>
+
+        <div v-else-if="empresasFiltradas.length === 0" class="table-empty-box">
+          <p>No hay inscripciones globales de empresas registradas.</p>
+        </div>
+
+        <div v-else class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Empresa / NIT</th>
+                <th>Programa Académico</th>
+                <th>Ubicación</th>
+                <th>Contacto</th>
+                <th class="text-center">Inscritos</th>
+                <th class="text-right">Monto Pactado</th>
+                <th class="text-center">Listado</th>
+                <th class="text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="emp in empresasFiltradas" :key="emp.inscripcion_empresa_id">
+                <td>
+                  <div class="user-cell">
+                    <div>
+                      <strong>{{ emp.nombre_empresa }}</strong>
+                      <span class="text-muted text-xs" style="display:block;">NIT: {{ emp.nit }}</span>
+                    </div>
+                  </div>
+                </td>
+                <td>{{ emp.oferta_academica?.nombre || 'Programa' }}</td>
+                <td>{{ emp.ciudad }}, {{ emp.departamento }}</td>
+                <td>
+                  <div>
+                    <span style="display:block;font-weight:600;">{{ emp.nombre_contacto }}</span>
+                    <span class="text-muted text-xs">{{ emp.correo_contacto }} · {{ emp.telefono_contacto }}</span>
+                  </div>
+                </td>
+                <td class="text-center"><strong>{{ emp.cantidad_inscritos }}</strong></td>
+                <td class="text-right"><strong>{{ formatMoney(emp.monto_total) }}</strong></td>
+                <td class="text-center">
+                  <button
+                    v-if="emp.archivo_ruta"
+                    type="button"
+                    class="btn-open-drive"
+                    @click="verArchivoEmpresa(emp)"
+                    :title="emp.archivo_nombre || 'Ver archivo en línea'"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                      <polyline points="15 3 21 3 21 9" />
+                      <line x1="10" y1="14" x2="21" y2="3" />
+                    </svg>
+                    <span>Ver Archivo</span>
+                  </button>
+                  <span v-else class="text-muted text-xs">Sin archivo</span>
+                </td>
+                <td class="text-right">
+                  <button
+                    type="button"
+                    class="btn-table-action btn-edit"
+                    style="margin-left: auto;"
+                    @click="abrirModalEditarEmpresa(emp)"
+                    title="Editar inscripción de empresa"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                    </svg>
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- PESTAÑA 3: FORMATOS Y PLANTILLAS DE INSCRIPCIÓN                 -->
     <!-- ============================================================== -->
     <div v-else class="tab-content">
       <div class="templates-admin-header">
@@ -993,18 +1778,6 @@ onUnmounted(() => {
             Estos formatos se gestionan en el repositorio oficial y aparecen automáticamente en el formulario de inscripción para que los aspirantes los descarguen, diligencien y firmen.
           </p>
         </div>
-
-        <button
-          type="button"
-          class="btn-primary-action"
-          @click="abrirModalPlantilla"
-        >
-          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-          <span>Subir Formato Oficial</span>
-        </button>
       </div>
 
       <div class="table-card">
@@ -1014,7 +1787,7 @@ onUnmounted(() => {
         </div>
 
         <div v-else-if="plantillas.length === 0" class="table-empty-box">
-          <p>No hay plantillas de documentos registradas. Haz clic en "Subir Formato Oficial".</p>
+          <p>No hay plantillas de documentos registradas.</p>
         </div>
 
         <div v-else class="table-responsive">
@@ -1048,12 +1821,11 @@ onUnmounted(() => {
                 </td>
 
                 <td>
-                  <a
-                    :href="plt.url_drive_vista || 'https://drive.google.com'"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="btn-drive-link"
-                    title="Abrir archivo de soporte"
+                  <button
+                    type="button"
+                    class="btn-open-drive"
+                    @click="verPlantillaOficial(plt)"
+                    title="Ver archivo de soporte"
                   >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
@@ -1061,7 +1833,7 @@ onUnmounted(() => {
                       <line x1="10" y1="14" x2="21" y2="3" />
                     </svg>
                     <span>Ver Documento</span>
-                  </a>
+                  </button>
                 </td>
 
                 <td>
@@ -1078,31 +1850,18 @@ onUnmounted(() => {
                 </td>
 
                 <td class="text-right">
-                  <div class="row-actions">
-                    <button
-                      type="button"
-                      class="btn-icon-action"
-                      @click="toggleEstadoPlantilla(plt)"
-                      :title="plt.activo ? 'Desactivar plantilla' : 'Activar plantilla'"
-                    >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
-                        <line x1="12" y1="2" x2="12" y2="12" />
-                      </svg>
-                    </button>
-
-                    <button
-                      type="button"
-                      class="btn-icon-action btn-danger"
-                      @click="eliminarPlantilla(plt)"
-                      title="Eliminar formato"
-                    >
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <polyline points="3 6 5 6 21 6" />
-                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                      </svg>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    class="btn-table-action btn-edit"
+                    style="margin-left: auto;"
+                    @click="abrirModalEditarPlantilla(plt)"
+                    title="Editar documento y descripción"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                    </svg>
+                  </button>
                 </td>
               </tr>
             </tbody>
@@ -1117,6 +1876,322 @@ onUnmounted(() => {
           etiqueta="formatos institucionales"
           :opcionesPorPagina="[5, 10, 20]"
         />
+      </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- MODAL NUEVA INSCRIPCIÓN GLOBAL DE EMPRESA (DISEÑO INSTITUCIONAL)-->
+    <!-- ============================================================== -->
+    <div v-if="modalEmpresa.visible" class="modal-backdrop" @dblclick.self="modalEmpresa.visible = false">
+      <div class="modal-card modal-empresa-card" role="dialog" aria-modal="true">
+        <header class="modal-header emp-modal-header">
+          <div class="emp-header-left">
+            <div class="emp-modal-icon-badge">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M3 21h18" />
+                <path d="M5 21V7l8-4v18" />
+                <path d="M19 21V11l-6-4" />
+              </svg>
+            </div>
+            <div>
+              <h3 class="modal-title">{{ modalEmpresa.esEdicion ? 'Editar Inscripción de Empresa' : 'Inscripción Global de Empresa' }}</h3>
+              <p class="emp-modal-sub">{{ modalEmpresa.esEdicion ? 'Actualización de convenio corporativo • Seccional Palmira' : 'Registro de convenio corporativo • Seccional Palmira' }}</p>
+            </div>
+          </div>
+          <button type="button" class="btn-close-modal" @click="modalEmpresa.visible = false">&times;</button>
+        </header>
+
+        <form @submit.prevent="guardarInscripcionEmpresa(false)" class="modal-body emp-modal-body">
+          <div v-if="modalEmpresa.error" class="alert-error" style="margin-bottom: 16px;">
+            {{ modalEmpresa.error }}
+          </div>
+
+          <!-- Bloque 1: Empresa y Contacto -->
+          <div class="emp-section-box">
+            <div class="emp-section-tag">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+                <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+              </svg>
+              <span>1. Información de la Empresa y Contacto</span>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label">NIT de la Empresa <span class="req">*</span></label>
+                <input v-model="modalEmpresa.form.nit" type="text" class="form-input" placeholder="Ej: 900123456-7" required />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Razón Social / Nombre <span class="req">*</span></label>
+                <input v-model="modalEmpresa.form.nombre_empresa" type="text" class="form-input" placeholder="Ej: Ingenio del Valle S.A." required />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Departamento <span class="req">*</span></label>
+                <select
+                  v-model="departamentoSeleccionadoId"
+                  class="form-input"
+                  @change="alCambiarDepartamentoEmpresa"
+                  required
+                >
+                  <option value="" disabled>{{ cargandoDepartamentos ? 'Cargando departamentos...' : 'Selecciona un departamento' }}</option>
+                  <option v-for="dep in departamentosColombia" :key="dep.id" :value="dep.id">
+                    {{ dep.name }}
+                  </option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Ciudad <span class="req">*</span></label>
+                <select
+                  v-model="modalEmpresa.form.ciudad"
+                  class="form-input"
+                  :disabled="!departamentoSeleccionadoId || cargandoCiudades"
+                  required
+                >
+                  <option value="" disabled>{{ cargandoCiudades ? 'Cargando ciudades...' : 'Selecciona una ciudad' }}</option>
+                  <option v-for="ciu in ciudadesColombia" :key="ciu.id || ciu.name" :value="ciu.name">
+                    {{ ciu.name }}
+                  </option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Nombre del Contacto <span class="req">*</span></label>
+                <input v-model="modalEmpresa.form.nombre_contacto" type="text" class="form-input" placeholder="Ej: María Fernanda López" required />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Correo de Contacto <span class="req">*</span></label>
+                <input v-model="modalEmpresa.form.correo_contacto" type="email" class="form-input" placeholder="talento@empresa.com" required />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Teléfono de Contacto <span class="req">*</span></label>
+                <input
+                  :value="modalEmpresa.form.telefono_contacto"
+                  @input="modalEmpresa.form.telefono_contacto = $event.target.value.replace(/\D/g, '')"
+                  type="tel"
+                  inputmode="numeric"
+                  maxlength="15"
+                  class="form-input"
+                  placeholder="Ej: 3157891234"
+                  required
+                />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Dirección (Opcional)</label>
+                <input v-model="modalEmpresa.form.direccion" type="text" class="form-input" placeholder="Ej: Calle 45 # 12-30" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Bloque 2: Programa, Cupos, Precio y Archivo -->
+          <div class="emp-section-box" style="margin-top: 16px;">
+            <div class="emp-section-tag">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="12" x2="12" y1="2" y2="22" />
+                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+              </svg>
+              <span>2. Programa Académico, Cupos y Pacto Financiero</span>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-group" style="grid-column: 1 / -1;">
+                <label class="form-label">Programa Académico <span class="req">*</span></label>
+                <select v-model="modalEmpresa.form.oferta_academica_id" class="form-input" required>
+                  <option value="" disabled>Selecciona un programa académico</option>
+                  <option v-for="of in ofertasAbiertasEmpresa" :key="of.oferta_academica_id" :value="of.oferta_academica_id">
+                    {{ of.nombre }} ({{ of.modalidad }} — Disponibles: {{ Math.max(0, (of.cupo_maximo || 0) - (of.inscritos_confirmados || 0)) }} / {{ of.cupo_maximo }} cupos)
+                  </option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Cantidad de Trabajadores a Inscribir <span class="req">*</span></label>
+                <input
+                  :value="modalEmpresa.form.cantidad_inscritos"
+                  @input="modalEmpresa.form.cantidad_inscritos = $event.target.value.replace(/\D/g, '')"
+                  type="text"
+                  inputmode="numeric"
+                  class="form-input"
+                  placeholder="Ej: 15"
+                  required
+                />
+                <span v-if="ofertaEmpresaSeleccionada" class="emp-cupo-hint">
+                  Cupos disponibles actualmente: <strong>{{ cuposDisponiblesEmpresa }}</strong>
+                </span>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Precio Total Pactado ($ COP) <span class="req">*</span></label>
+                <input
+                  :value="modalEmpresa.form.monto_total_formatted"
+                  @input="onInputMontoEmpresa"
+                  type="text"
+                  inputmode="numeric"
+                  class="form-input"
+                  placeholder="Ej: $ 4.500.000"
+                  required
+                />
+              </div>
+
+              <!-- Dropzone con ícono para PDF o Excel -->
+              <div class="form-group" style="grid-column: 1 / -1;">
+                <label class="form-label">Listado de Trabajadores (PDF o Excel - Opcional)</label>
+                <input
+                  ref="empresaFileInputRef"
+                  type="file"
+                  accept=".pdf,.xlsx,.xls"
+                  style="display: none;"
+                  @change="onArchivoEmpresaChange"
+                />
+
+                <div v-if="modalEmpresa.form.archivo" class="emp-file-selected-box">
+                  <div class="emp-file-info">
+                    <div class="emp-dropzone-icon-box">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                        <polyline points="14 2 14 8 20 8" />
+                        <line x1="16" y1="13" x2="8" y2="13" />
+                        <line x1="16" y1="17" x2="8" y2="17" />
+                      </svg>
+                    </div>
+                    <div>
+                      <strong class="emp-dropzone-title">{{ modalEmpresa.form.archivo.name }}</strong>
+                      <span class="emp-dropzone-desc">{{ Math.round(modalEmpresa.form.archivo.size / 1024) }} KB • Listo para adjuntar</span>
+                    </div>
+                  </div>
+                  <div class="emp-file-actions">
+                    <button type="button" class="btn-sm-outline" @click="triggerArchivoEmpresaInput">Cambiar</button>
+                    <button type="button" class="btn-sm-danger" @click="quitarArchivoEmpresa">Quitar</button>
+                  </div>
+                </div>
+
+                <div v-else class="emp-upload-dropzone" @click="triggerArchivoEmpresaInput">
+                  <div class="emp-dropzone-icon-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                  </div>
+                  <div class="emp-dropzone-text">
+                    <strong class="emp-dropzone-title">
+                      {{ modalEmpresa.esEdicion && modalEmpresa.archivoActualNombre ? 'Haz clic para reemplazar el archivo actual' : 'Haz clic para adjuntar el listado de trabajadores' }}
+                    </strong>
+                    <span class="emp-dropzone-desc">
+                      {{ modalEmpresa.esEdicion && modalEmpresa.archivoActualNombre
+                        ? `Archivo guardado: ${modalEmpresa.archivoActualNombre} • PDF o Excel (.pdf, .xlsx, .xls)`
+                        : 'Formatos admitidos: PDF o Excel (.pdf, .xlsx, .xls) • Máximo 5 MB (Opcional)' }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-group" style="grid-column: 1 / -1;">
+                <label class="form-label">Observaciones (Opcional)</label>
+                <textarea v-model="modalEmpresa.form.observaciones" rows="2" class="form-input" placeholder="Acuerdo de pago o notas del convenio..."></textarea>
+              </div>
+            </div>
+          </div>
+
+          <footer class="modal-footer emp-modal-footer">
+            <span class="modal-hint-text">Doble clic en el fondo para salir sin guardar</span>
+            <div class="emp-footer-btns">
+              <button type="button" class="btn-secondary" @click="modalEmpresa.visible = false" :disabled="modalEmpresa.guardando">
+                Cancelar
+              </button>
+              <button type="submit" class="btn-primary-action" :disabled="modalEmpresa.guardando">
+                <span>
+                  {{ modalEmpresa.guardando
+                    ? 'Guardando...'
+                    : (modalEmpresa.esEdicion ? 'Actualizar Inscripción' : 'Registrar Inscripción Empresa') }}
+                </span>
+              </button>
+            </div>
+          </footer>
+        </form>
+      </div>
+    </div>
+
+    <!-- MODAL VISOR DE DOCUMENTOS Y ARCHIVOS (VER EN LÍNEA Y DESCARGAR) -->
+    <div v-if="visorArchivoEmpresa.visible" class="modal-backdrop" style="z-index: 1200;" @dblclick.self="cerrarVisorArchivoEmpresa">
+      <div class="modal-card" style="max-width: 920px; width: 95%;" role="dialog" aria-modal="true">
+        <header class="modal-header emp-modal-header">
+          <div class="emp-header-left">
+            <div>
+              <h3 class="modal-title">{{ visorArchivoEmpresa.modalTitulo || visorArchivoEmpresa.titulo }}</h3>
+              <p class="emp-modal-sub">{{ visorArchivoEmpresa.nombreArchivo }}</p>
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <button
+              v-if="visorArchivoEmpresa.registro || visorArchivoEmpresa.doc"
+              type="button"
+              class="btn-primary-action"
+              @click="descargarDocumentoVisor"
+            >
+              {{ visorArchivoEmpresa.esDrive ? 'Abrir / Descargar' : 'Descargar Archivo' }}
+            </button>
+            <button type="button" class="btn-close-modal" @click="cerrarVisorArchivoEmpresa">&times;</button>
+          </div>
+        </header>
+
+        <div class="modal-body" style="padding: 16px;">
+          <div v-if="visorArchivoEmpresa.cargando" class="table-loading-box">
+            <div class="spinner-sm"></div>
+            <span>Cargando vista previa...</span>
+          </div>
+          <div v-else-if="visorArchivoEmpresa.esImagen && visorArchivoEmpresa.url" style="text-align: center;">
+            <img
+              :src="visorArchivoEmpresa.url"
+              :alt="visorArchivoEmpresa.nombreArchivo"
+              style="max-width: 100%; max-height: 70vh; object-fit: contain; border-radius: 8px; border: 1px solid #e2e8f0;"
+            />
+          </div>
+          <iframe
+            v-else-if="visorArchivoEmpresa.esPdf && visorArchivoEmpresa.url"
+            :src="visorArchivoEmpresa.url"
+            style="width: 100%; height: 70vh; border: 1px solid #e2e8f0; border-radius: 8px;"
+            title="Vista previa del documento"
+          ></iframe>
+          <div v-else class="table-empty-box" style="padding: 36px 20px;">
+            <strong>Vista previa directa no disponible para este formato</strong>
+            <p>El archivo ({{ visorArchivoEmpresa.nombreArchivo }}) no puede previsualizarse directamente. Puedes descargarlo desde el botón superior <strong>Descargar Archivo</strong>.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL DE CONFIRMACIÓN DE AMPLIACIÓN DE CUPO -->
+    <div v-if="confirmCupoEmpresa.visible" class="modal-backdrop" @dblclick.self="confirmCupoEmpresa.visible = false">
+      <div class="confirm-dialog-card" role="alertdialog" aria-modal="true">
+        <div class="confirm-icon-box icon-warn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="12" />
+            <line x1="12" y1="16" x2="12.01" y2="16" />
+          </svg>
+        </div>
+        <h4 class="confirm-heading">¿Ampliar el cupo máximo del curso?</h4>
+        <p class="confirm-text">
+          El número de trabajadores a inscribir (<strong>{{ confirmCupoEmpresa.cantidad }}</strong>) supera los cupos disponibles actuales (<strong>{{ confirmCupoEmpresa.disponibles }}</strong>).
+          <br />
+          ¿Deseas confirmar esta inscripción y ampliar el cupo del programa en <strong>{{ confirmCupoEmpresa.faltantes }}</strong> cupo(s) adicionales (de {{ confirmCupoEmpresa.cupoActual }} a {{ confirmCupoEmpresa.cupoNuevo }})?
+        </p>
+        <div class="confirm-actions-row">
+          <button type="button" class="btn-secondary" @click="confirmCupoEmpresa.visible = false">
+            Cancelar
+          </button>
+          <button type="button" class="btn-primary-action" @click="confirmarAmpliacionYGuardarEmpresa">
+            Sí, ampliar cupo y registrar
+          </button>
+        </div>
       </div>
     </div>
 
@@ -1253,7 +2328,7 @@ onUnmounted(() => {
                 <!-- OBSERVACIÓN INDIVIDUAL CUANDO EL SOPORTE ES RECHAZADO -->
                 <div v-if="doc.estado === 'rechazado'" class="doc-obs-box">
                   <label class="doc-obs-label">
-                    <span class="obs-icon">✍</span> Observación individual para este documento (el aspirante deberá corregirlo):
+                    <span class="obs-icon"></span> Observación individual para este documento (el aspirante deberá corregirlo):
                   </label>
                   <input
                     v-model="doc.observacion"
@@ -1558,16 +2633,17 @@ onUnmounted(() => {
 
         <div class="modal-body">
           <div class="form-group">
-            <label class="form-label">Nombre del Formato / Documento: *</label>
+            <label class="form-label">Nombre del Formato / Documento:</label>
             <input
               type="text"
               v-model="modalPlantilla.form.nombre"
               class="form-input"
+              :disabled="modalPlantilla.esEdicion"
               placeholder="Ej: Ficha de Inscripción Institucional 2026"
             />
           </div>
 
-          <div class="form-group">
+          <div v-if="!modalPlantilla.esEdicion" class="form-group">
             <label class="form-label">Tipo de Soporte: *</label>
             <select v-model="modalPlantilla.form.tipo_soporte" class="form-input">
               <option value="ficha_inscripcion">Ficha de Inscripción</option>
@@ -1588,19 +2664,62 @@ onUnmounted(() => {
             ></textarea>
           </div>
 
-          <!-- ARCHIVO A SUBIR A GOOGLE DRIVE -->
-          <div v-if="!modalPlantilla.esEdicion" class="form-group">
-            <label class="form-label">Archivo de la Plantilla (PDF, Word o Excel): *</label>
+          <!-- ARCHIVO DEL FORMATO OFICIAL -->
+          <div class="form-group">
+            <label class="form-label">
+              {{ modalPlantilla.esEdicion ? 'Documento del Formato (PDF, Word o Excel - Opcional)' : 'Archivo de la Plantilla (PDF, Word o Excel) *' }}
+            </label>
             <input
+              ref="plantillaFileInputRef"
               type="file"
-              accept=".pdf,.docx,.doc,.xlsx"
-              class="form-input"
+              accept=".pdf,.doc,.docx,.xls,.xlsx"
+              style="display: none;"
               @change="seleccionarArchivoPlantilla"
             />
-            <span class="field-hint">Se cargará en el repositorio institucional de formatos oficiales.</span>
+
+            <div v-if="modalPlantilla.form.archivo" class="emp-file-selected-box">
+              <div class="emp-file-info">
+                <div class="emp-dropzone-icon-box">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="16" y1="13" x2="8" y2="13" />
+                    <line x1="16" y1="17" x2="8" y2="17" />
+                  </svg>
+                </div>
+                <div>
+                  <strong class="emp-dropzone-title">{{ modalPlantilla.form.archivo.name }}</strong>
+                  <span class="emp-dropzone-desc">{{ Math.round(modalPlantilla.form.archivo.size / 1024) }} KB • Listo para guardar</span>
+                </div>
+              </div>
+              <div class="emp-file-actions">
+                <button type="button" class="btn-sm-outline" @click="triggerArchivoPlantillaInput">Cambiar</button>
+                <button type="button" class="btn-sm-danger" @click="quitarArchivoPlantilla">Quitar</button>
+              </div>
+            </div>
+
+            <div v-else class="emp-upload-dropzone" @click="triggerArchivoPlantillaInput">
+              <div class="emp-dropzone-icon-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
+                </svg>
+              </div>
+              <div class="emp-dropzone-text">
+                <strong class="emp-dropzone-title">
+                  {{ modalPlantilla.esEdicion && modalPlantilla.nombreArchivoActual ? 'Haz clic para reemplazar el archivo actual' : 'Haz clic para adjuntar el documento oficial' }}
+                </strong>
+                <span class="emp-dropzone-desc">
+                  {{ modalPlantilla.esEdicion && modalPlantilla.nombreArchivoActual
+                    ? `Archivo actual: ${modalPlantilla.nombreArchivoActual} • PDF, Word o Excel`
+                    : 'Formatos admitidos: PDF, Word o Excel (.pdf, .doc, .docx, .xls, .xlsx) • Máximo 10 MB' }}
+                </span>
+              </div>
+            </div>
           </div>
 
-          <div class="checkbox-row">
+          <div v-if="!modalPlantilla.esEdicion" class="checkbox-row">
             <label class="checkbox-label">
               <input type="checkbox" v-model="modalPlantilla.form.es_obligatorio" />
               <span>Es obligatorio para todos los aspirantes</span>
@@ -1627,8 +2746,8 @@ onUnmounted(() => {
             @click="guardarPlantilla"
             :disabled="modalPlantilla.procesando"
           >
-            <span v-if="!modalPlantilla.procesando">Subir a Google Drive</span>
-            <span v-else>Transfiriendo a Google Drive...</span>
+            <span v-if="!modalPlantilla.procesando">{{ modalPlantilla.esEdicion ? 'Guardar Cambios' : 'Subir Formato' }}</span>
+            <span v-else>Guardando...</span>
           </button>
         </footer>
       </div>
@@ -1666,16 +2785,19 @@ onUnmounted(() => {
 }
 
 .section-title {
-  font-size: 1.35rem;
+  font-size: 22px;
   font-weight: 800;
-  color: #0b1c30;
-  margin-bottom: 0.25rem;
+  color: #0f172a;
+  letter-spacing: -0.4px;
+  line-height: 1.2;
+  margin: 0;
 }
 
 .section-subtitle {
-  font-size: 0.88rem;
+  font-size: 13.5px;
   color: #64748b;
   line-height: 1.4;
+  margin: 4px 0 0;
 }
 
 .btn-primary-action {
@@ -1818,6 +2940,16 @@ onUnmounted(() => {
 .icon-green {
   background: #dcfce7;
   color: #16a34a;
+}
+
+.icon-blue {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.icon-emerald {
+  background: #d1fae5;
+  color: #059669;
 }
 
 .metric-body {
@@ -3032,5 +4164,340 @@ onUnmounted(() => {
   color: #c20e1a;
   flex-shrink: 0;
   margin-top: 2px;
+}
+
+/* Inscripción Global de Empresas */
+.empresas-kpis-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.emp-kpi-pill {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #475569;
+}
+
+.emp-kpi-pill strong {
+  color: #0f172a;
+  font-weight: 800;
+}
+
+.emp-kpi-pill.emp-kpi-money {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+
+.emp-kpi-pill.emp-kpi-money strong {
+  color: #059669;
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.btn-table-action {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #64748b;
+  transition: all 0.16s ease;
+}
+
+.btn-table-action svg {
+  width: 15px;
+  height: 15px;
+}
+
+.btn-edit:hover {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1e40af;
+}
+
+.btn-sm-outline {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #1e293b;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-sm-outline:hover {
+  background: #f1f5f9;
+}
+
+.btn-sm-danger {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #dc2626;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-sm-danger:hover {
+  background: #fee2e2;
+}
+
+@media (max-width: 640px) {
+  .form-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Diseño Institucional Modal Empresa & Dropzone */
+.modal-empresa-card {
+  max-width: 780px;
+  width: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.emp-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 24px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.emp-header-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.emp-modal-icon-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #c20e1a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.emp-modal-icon-badge svg {
+  width: 22px;
+  height: 22px;
+}
+
+.emp-modal-sub {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: #64748b;
+}
+
+.emp-modal-body {
+  padding: 20px 24px;
+  max-height: 75vh;
+  overflow-y: auto;
+}
+
+.emp-section-box {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+
+.emp-section-tag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #0b1c30;
+  margin-bottom: 14px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed #e2e8f0;
+}
+
+.emp-section-tag svg {
+  width: 16px;
+  height: 16px;
+  color: #c20e1a;
+}
+
+.emp-cupo-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: #475569;
+}
+
+.emp-upload-dropzone {
+  border: 2px dashed #cbd5e1;
+  border-radius: 12px;
+  padding: 18px 20px;
+  background: #f8fafc;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.emp-upload-dropzone:hover {
+  border-color: #c20e1a;
+  background: #fff5f5;
+}
+
+.emp-dropzone-icon-box {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  color: #c20e1a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.emp-dropzone-icon-box svg {
+  width: 22px;
+  height: 22px;
+}
+
+.emp-dropzone-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.emp-dropzone-title {
+  font-size: 13.5px;
+  color: #0f172a;
+}
+
+.emp-dropzone-desc {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.emp-file-selected-box {
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 12px 16px;
+  background: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.emp-file-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.emp-file-info > div:last-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.emp-file-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.emp-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid #e2e8f0;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.emp-footer-btns {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.confirm-dialog-card {
+  background: #ffffff;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 440px;
+  padding: 26px 24px 22px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.confirm-icon-box {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #fef2f2;
+  color: #dc2626;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.confirm-icon-box svg {
+  width: 26px;
+  height: 26px;
+}
+
+.confirm-heading {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 800;
+  color: #0b1c30;
+}
+
+.confirm-text {
+  margin: 0 0 18px;
+  font-size: 13.5px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.confirm-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
 }
 </style>

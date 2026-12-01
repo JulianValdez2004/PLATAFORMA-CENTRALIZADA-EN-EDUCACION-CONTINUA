@@ -18,7 +18,6 @@ class Usuario extends Authenticatable
 
     protected $fillable = [
         'rol_id',
-        'nombre_usuario',
         'correo',
         'password_hash',
         'estado_cuenta',

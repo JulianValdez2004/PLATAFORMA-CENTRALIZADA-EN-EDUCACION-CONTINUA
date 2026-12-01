@@ -86,7 +86,7 @@ export const useOfertasStore = defineStore('ofertas', () => {
     error.value = null
     try {
       const response = await apiClient.get('/ofertas')
-      if (response.data?.data && response.data.data.length > 0) {
+      if (Array.isArray(response.data?.data)) {
         ofertas.value = response.data.data
       }
     } catch (err) {
@@ -105,7 +105,29 @@ export const useOfertasStore = defineStore('ofertas', () => {
   }
 
   const ofertasFiltradas = computed(() => {
+    const hoy = new Date()
+    hoy.setHours(0, 0, 0, 0)
+
     return ofertas.value.filter((item) => {
+      // Solo mostrar programas con inscripción abierta vigente
+      if (item.estado_oferta_id !== undefined && item.estado_oferta_id !== null && Number(item.estado_oferta_id) !== 1) {
+        return false
+      }
+      if (item.estado && item.estado !== 'Inscripción Abierta') {
+        return false
+      }
+      if (item.fecha_cierre_inscripciones) {
+        const limpia = String(item.fecha_cierre_inscripciones).split('T')[0]
+        const [y, m, d] = limpia.split('-').map(Number)
+        if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+          const cierre = new Date(y, m - 1, d)
+          cierre.setHours(0, 0, 0, 0)
+          if (cierre < hoy) {
+            return false
+          }
+        }
+      }
+
       // Filtro modalidad
       if (filtroModalidad.value !== 'Todas' && item.modalidad?.toLowerCase() !== filtroModalidad.value.toLowerCase()) {
         return false

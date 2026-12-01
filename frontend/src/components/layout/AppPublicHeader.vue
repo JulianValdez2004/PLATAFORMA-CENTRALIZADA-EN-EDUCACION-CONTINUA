@@ -22,7 +22,7 @@
       <!-- Navegación Principal Unificada -->
       <nav class="main-nav" aria-label="Navegación principal">
         <router-link to="/" class="nav-link" :class="{ active: route.path === '/' }">
-          Oferta Académica
+          {{ idiomaStore.t('nav_ofertas') }}
           <span v-if="route.path === '/'" class="active-indicator" aria-hidden="true"></span>
         </router-link>
 
@@ -32,24 +32,30 @@
           class="nav-link"
           :class="{ active: route.path === '/mis-inscripciones' }"
         >
-          Mis Inscripciones
+          {{ idiomaStore.t('nav_mis_inscripciones') }}
           <span v-if="route.path === '/mis-inscripciones'" class="active-indicator" aria-hidden="true"></span>
         </router-link>
 
         <a href="#ayuda" class="nav-link" @click.prevent="emitirAyuda">
-          Ayuda y Soporte
+          {{ idiomaStore.t('nav_ayuda') }}
         </a>
       </nav>
 
-      <!-- Selector de Idioma / Accesibilidad -->
-      <div class="lang-selector" title="Idioma: Español">
-        <svg class="globe-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <!-- Selector de Idioma (ES / EN, solo cliente) -->
+      <button
+        type="button"
+        class="lang-selector"
+        :title="idiomaStore.t('lang_tooltip')"
+        @click="idiomaStore.alternarIdioma()"
+        id="btn-cambiar-idioma"
+      >
+        <svg class="globe-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="10" />
           <line x1="2" y1="12" x2="22" y2="12" />
-          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1 4-10z" />
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
         </svg>
-        <span class="lang-text">ES</span>
-      </div>
+        <span class="lang-text">{{ idiomaStore.t('lang_label') }}</span>
+      </button>
 
       <!-- Acciones de Usuario (Iniciar sesión / Registrarme o Sesión activa) -->
       <div class="header-actions">
@@ -61,7 +67,7 @@
             @click="router.push('/login')"
             id="btn-iniciar-sesion"
           >
-            INICIAR SESIÓN
+            {{ idiomaStore.t('nav_iniciar_sesion') }}
           </button>
           <button
             type="button"
@@ -70,7 +76,7 @@
             @click="router.push('/registro')"
             id="btn-registrarse"
           >
-            REGISTRARME
+            {{ idiomaStore.t('nav_registrarme') }}
           </button>
         </template>
 
@@ -176,7 +182,7 @@
                 <div v-if="mostrarMenuUsuario" class="user-dropdown-panel" role="menu">
                   <div class="user-dropdown-identity">
                     <span class="dropdown-user-title">{{ nombreCompletoUsuario }}</span>
-                    <span class="dropdown-user-subtitle">{{ authStore.user?.correo || authStore.user?.email || authStore.user?.nombre_usuario }}</span>
+                    <span class="dropdown-user-subtitle">{{ authStore.user?.correo || authStore.user?.email }}</span>
                   </div>
 
                   <div class="panel-divider"></div>
@@ -303,7 +309,7 @@
             </div>
             <div class="mobile-user-meta">
               <strong class="mobile-user-name">{{ nombreCompletoUsuario }}</strong>
-              <span class="mobile-user-email">{{ authStore.user?.correo || authStore.user?.email || authStore.user?.nombre_usuario }}</span>
+              <span class="mobile-user-email">{{ authStore.user?.correo || authStore.user?.email }}</span>
               <div class="mobile-user-badges">
                 <span class="user-role-chip">{{ etiquetaRol }}</span>
                 <span v-if="tipoAspiranteEtiqueta" class="mobile-type-chip">{{ tipoAspiranteEtiqueta }}</span>
@@ -442,6 +448,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
+import { useIdiomaStore } from '../../stores/idioma'
 import { useSoporteStore } from '../../stores/soporte'
 import { useNotificacionesStore } from '../../stores/notificaciones'
 
@@ -457,6 +464,7 @@ const emit = defineEmits(['ayuda'])
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
+const idiomaStore = useIdiomaStore()
 const soporteStore = useSoporteStore()
 const notificacionesStore = useNotificacionesStore()
 
@@ -547,7 +555,7 @@ function emitirAyudaMovil() {
 
 // Helpers de identidad (unificados con CatalogoView para evitar saltos de layout)
 const inicialesUsuario = computed(() => {
-  const nombre = authStore.user?.nombres_apellidos || authStore.user?.nombre_usuario || authStore.user?.correo || 'UN'
+  const nombre = authStore.user?.nombres_apellidos || authStore.user?.correo || 'UN'
   const partes = nombre.trim().split(/\s+/).filter(Boolean)
   if (partes.length === 0) return 'UN'
   if (partes.length === 1) {
@@ -557,7 +565,7 @@ const inicialesUsuario = computed(() => {
 })
 
 const nombreCortoUsuario = computed(() => {
-  const nombre = authStore.user?.nombres_apellidos || authStore.user?.nombre_usuario || 'Aspirante'
+  const nombre = authStore.user?.nombres_apellidos || authStore.user?.correo || 'Aspirante'
   const partes = nombre.trim().split(/\s+/).filter(Boolean)
   if (partes.length >= 2) {
     return `${partes[0]} ${partes[1]}`
@@ -566,12 +574,13 @@ const nombreCortoUsuario = computed(() => {
 })
 
 const nombreCompletoUsuario = computed(() => {
-  return authStore.user?.nombres_apellidos || authStore.user?.nombre_usuario || 'Aspirante Univalle'
+  return authStore.user?.nombres_apellidos || authStore.user?.correo || 'Aspirante Univalle'
 })
 
 const etiquetaRol = computed(() => {
-  const r = authStore.user?.rol?.nombre || authStore.userRole || 'ASPIRANTE'
-  return String(r).toUpperCase()
+  if (authStore.isMonitor) return 'Monitor de Apoyo'
+  if (authStore.isAdmin) return 'Administrador'
+  return 'Aspirante'
 })
 
 const tipoAspiranteEtiqueta = computed(() => {

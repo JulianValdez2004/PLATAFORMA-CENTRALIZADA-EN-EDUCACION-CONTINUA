@@ -46,7 +46,6 @@ class UsuarioAdminController extends Controller
             $query->where(function ($q) use ($busqueda) {
                 $term = "%{$busqueda}%";
                 $q->where('correo', 'ILIKE', $term)
-                  ->orWhere('nombre_usuario', 'ILIKE', $term)
                   ->orWhereHas('administrador', function ($qa) use ($term) {
                       $qa->where('nombres', 'ILIKE', $term)
                          ->orWhere('apellidos', 'ILIKE', $term)
@@ -97,7 +96,6 @@ class UsuarioAdminController extends Controller
             return [
                 'usuario_id' => $u->usuario_id,
                 'correo' => $u->correo,
-                'nombre_usuario' => $u->nombre_usuario,
                 'rol' => $esAdmin ? 'administrador' : 'monitor',
                 'rol_sistema' => $u->rol->nombre ?? '',
                 'estado_cuenta' => $u->estado_cuenta,
@@ -145,7 +143,7 @@ class UsuarioAdminController extends Controller
             'apellidos' => 'required|string|max:100',
             'correo' => 'required|email|max:150|unique:usuarios,correo',
             'telefono' => 'required|regex:/^[0-9]+$/|max:30',
-            'password' => 'required|string|min:8',
+            'password' => ['required', 'string', 'min:8', 'regex:/^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/'],
 
             // Específico Administrador
             'cargo' => 'required_if:rol,administrador|nullable|string|max:150',
@@ -163,6 +161,23 @@ class UsuarioAdminController extends Controller
             'semestre_actual' => 'nullable|required_if:es_estudiante,true|integer|min:1|max:10',
             'permisos' => 'nullable|array',
             'permisos.*' => 'string|in:resumen,programas,inscripciones,aspirantes,docentes,devoluciones',
+        ], [
+            'rol.required' => 'Debes seleccionar un rol para el usuario.',
+            'rol.in' => 'El rol seleccionado no es válido.',
+            'nombres.required' => 'Los nombres son obligatorios.',
+            'apellidos.required' => 'Los apellidos son obligatorios.',
+            'correo.required' => 'El correo electrónico es obligatorio.',
+            'correo.email' => 'Ingresa un correo electrónico con formato válido.',
+            'correo.unique' => 'Este correo electrónico ya está registrado en el sistema.',
+            'telefono.required' => 'El número de teléfono es obligatorio.',
+            'telefono.regex' => 'El teléfono debe contener únicamente dígitos numéricos.',
+            'password.required' => 'La contraseña es obligatoria.',
+            'password.min' => 'La contraseña debe tener al menos 8 caracteres, una mayúscula, un número y un carácter especial.',
+            'password.regex' => 'La contraseña debe incluir al menos una letra mayúscula, un número y un carácter especial (ej. @, #, *, $, !).',
+            'cargo.required_if' => 'El cargo institucional es obligatorio para el rol Administrador.',
+            'codigo_estudiante.required_if' => 'El código de estudiante es obligatorio si el monitor es estudiante activo.',
+            'codigo_estudiante.regex' => 'El código de estudiante debe contener solo números.',
+            'semestre_actual.required_if' => 'El semestre actual es obligatorio si el monitor es estudiante activo.',
         ]);
 
         $tipoRol = strtolower($validated['rol']);
@@ -199,20 +214,9 @@ class UsuarioAdminController extends Controller
                 ], Response::HTTP_INTERNAL_SERVER_ERROR);
             }
 
-            // Generar nombre_usuario único a partir del correo
-            $correoPrefix = explode('@', strtolower(trim($validated['correo'])))[0];
-            $baseUsername = Str::slug($correoPrefix, '.');
-            $username = $baseUsername;
-            $counter = 1;
-            while (Usuario::where('nombre_usuario', $username)->exists()) {
-                $username = "{$baseUsername}.{$counter}";
-                $counter++;
-            }
-
             // Crear Usuario principal
             $usuario = Usuario::create([
                 'rol_id' => $rolModel->rol_id,
-                'nombre_usuario' => $username,
                 'correo' => strtolower(trim($validated['correo'])),
                 'password_hash' => Hash::make($validated['password']),
                 'estado_cuenta' => 'activo',
@@ -233,7 +237,6 @@ class UsuarioAdminController extends Controller
                 $respuestaData = [
                     'usuario_id' => $usuario->usuario_id,
                     'correo' => $usuario->correo,
-                    'nombre_usuario' => $usuario->nombre_usuario,
                     'rol' => 'administrador',
                     'estado_cuenta' => $usuario->estado_cuenta,
                     'nombres' => $admin->nombres,
@@ -272,7 +275,6 @@ class UsuarioAdminController extends Controller
                 $respuestaData = [
                     'usuario_id' => $usuario->usuario_id,
                     'correo' => $usuario->correo,
-                    'nombre_usuario' => $usuario->nombre_usuario,
                     'rol' => 'monitor',
                     'estado_cuenta' => $usuario->estado_cuenta,
                     'nombres' => $monitor->nombres,
@@ -319,7 +321,7 @@ class UsuarioAdminController extends Controller
             'apellidos' => 'required|string|max:100',
             'correo' => "required|email|max:150|unique:usuarios,correo,{$usuario->usuario_id},usuario_id",
             'telefono' => 'required|regex:/^[0-9]+$/|max:30',
-            'password' => 'nullable|string|min:8',
+            'password' => ['nullable', 'string', 'min:8', 'regex:/^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/'],
 
             // Específico Administrador
             'cargo' => $esAdmin ? 'required|string|max:150' : 'nullable|string',
@@ -339,6 +341,23 @@ class UsuarioAdminController extends Controller
                 : 'nullable|integer',
             'permisos' => 'nullable|array',
             'permisos.*' => 'string|in:resumen,programas,inscripciones,aspirantes,docentes,devoluciones',
+        ], [
+            'rol.required' => 'Debes seleccionar un rol para el usuario.',
+            'rol.in' => 'El rol seleccionado no es válido.',
+            'nombres.required' => 'Los nombres son obligatorios.',
+            'apellidos.required' => 'Los apellidos son obligatorios.',
+            'correo.required' => 'El correo electrónico es obligatorio.',
+            'correo.email' => 'Ingresa un correo electrónico con formato válido.',
+            'correo.unique' => 'Este correo electrónico ya está registrado en el sistema.',
+            'telefono.required' => 'El número de teléfono es obligatorio.',
+            'telefono.regex' => 'El teléfono debe contener únicamente dígitos numéricos.',
+            'password.required' => 'La contraseña es obligatoria.',
+            'password.min' => 'La contraseña debe tener al menos 8 caracteres, una mayúscula, un número y un carácter especial.',
+            'password.regex' => 'La contraseña debe incluir al menos una letra mayúscula, un número y un carácter especial (ej. @, #, *, $, !).',
+            'cargo.required_if' => 'El cargo institucional es obligatorio para el rol Administrador.',
+            'codigo_estudiante.required_if' => 'El código de estudiante es obligatorio si el monitor es estudiante activo.',
+            'codigo_estudiante.regex' => 'El código de estudiante debe contener solo números.',
+            'semestre_actual.required_if' => 'El semestre actual es obligatorio si el monitor es estudiante activo.',
         ]);
 
         if (!$esAdmin) {

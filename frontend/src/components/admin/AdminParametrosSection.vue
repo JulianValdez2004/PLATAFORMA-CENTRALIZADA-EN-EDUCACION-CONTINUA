@@ -293,12 +293,18 @@
                   <!-- Toggle Habilitar/Inhabilitar -->
                   <button
                     type="button"
-                    class="btn-toggle"
-                    :class="{ 'btn-toggle-on': per.activo }"
+                    class="btn-action-icon"
+                    :class="per.activo ? 'btn-inactivate' : 'btn-activate'"
                     @click="alternarEstadoPeriodo(per)"
                     :title="per.activo ? 'Inhabilitar para nuevas ofertas e inscripciones' : 'Habilitar periodo'"
                   >
-                    <span>{{ per.activo ? 'Desactivar' : 'Habilitar' }}</span>
+                    <svg v-if="per.activo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                    </svg>
+                    <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
                   </button>
 
                   <!-- Editar Fechas/Notas -->
@@ -311,6 +317,20 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                       <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                    </svg>
+                  </button>
+
+                  <!-- Eliminar (solo si no tiene programas asociados) -->
+                  <button
+                    type="button"
+                    class="btn-action-icon btn-delete"
+                    :disabled="per.ofertas_count > 0"
+                    @click="eliminarPeriodo(per)"
+                    :title="per.ofertas_count > 0 ? 'No se puede eliminar porque tiene programas asociados' : 'Eliminar periodo académico'"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polyline points="3 6 5 6 21 6" />
+                      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
                     </svg>
                   </button>
                 </div>
@@ -432,12 +452,18 @@
                   <!-- Toggle Visibilidad -->
                   <button
                     type="button"
-                    class="btn-toggle"
-                    :class="{ 'btn-toggle-on': area.activo }"
+                    class="btn-action-icon"
+                    :class="area.activo ? 'btn-inactivate' : 'btn-activate'"
                     @click="alternarEstadoArea(area)"
-                    :title="area.activo ? 'Ocultar esta categoría de los filtros' : 'Hacer visible en catálogo'"
+                    :title="area.activo ? 'Ocultar esta categoría de los filtros' : 'Habilitar visibilidad en catálogo'"
                   >
-                    <span>{{ area.activo ? 'Ocultar' : 'Mostrar' }}</span>
+                    <svg v-if="area.activo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="12" r="10" />
+                      <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                    </svg>
+                    <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
                   </button>
 
                   <!-- Editar -->
@@ -561,12 +587,18 @@
                   <div class="action-buttons-wrap">
                     <button
                       type="button"
-                      class="btn-toggle"
-                      :class="{ 'btn-toggle-on': d.activo }"
+                      class="btn-action-icon"
+                      :class="d.activo ? 'btn-inactivate' : 'btn-activate'"
                       @click="alternarEstadoDescuento(d)"
                       :title="d.activo ? 'Inhabilitar beneficio para nuevas inscripciones' : 'Habilitar beneficio para este rol'"
                     >
-                      <span>{{ d.activo ? 'Desactivar' : 'Activar' }}</span>
+                      <svg v-if="d.activo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10" />
+                        <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                      </svg>
+                      <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
                     </button>
 
                     <button
@@ -836,12 +868,58 @@
         </div>
       </div>
     </transition>
+
+    <!-- MODAL DE CONFIRMACIÓN PARA DESHABILITAR / HABILITAR / ELIMINAR -->
+    <transition name="modal-fade">
+      <div
+        v-if="modalConfirmacion.visible"
+        class="modal-backdrop-nodrop"
+        @dblclick.self="modalConfirmacion.visible = false"
+      >
+        <div class="confirm-dialog-card" role="alertdialog" aria-modal="true">
+          <div class="confirm-icon-box" :class="modalConfirmacion.esInactivar ? 'icon-warn' : 'icon-info'">
+            <svg v-if="modalConfirmacion.esInactivar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </div>
+
+          <h4 class="confirm-heading">{{ modalConfirmacion.titulo }}</h4>
+          <p class="confirm-text">{{ modalConfirmacion.mensaje }}</p>
+
+          <div class="confirm-actions-row">
+            <button
+              type="button"
+              class="btn-cancel"
+              :disabled="modalConfirmacion.procesando"
+              @click="modalConfirmacion.visible = false"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              class="btn-confirm-action"
+              :class="modalConfirmacion.esInactivar ? 'btn-danger-confirm' : 'btn-success-confirm'"
+              :disabled="modalConfirmacion.procesando"
+              @click="ejecutarConfirmacion"
+            >
+              <span v-if="modalConfirmacion.procesando" class="btn-spinner"></span>
+              <span v-else>{{ modalConfirmacion.textoBoton }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </transition>
   </div>
 </template>
 
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import apiClient from '../../services/api'
+import { notificarCambio } from '../../services/realtime'
 import PaginacionInstitucional from '../common/PaginacionInstitucional.vue'
 
 // Pestaña activa ('periodos' o 'areas')
@@ -1000,9 +1078,18 @@ async function guardarDescuento(d) {
   }
 }
 
-async function alternarEstadoDescuento(d) {
-  d.activo = !d.activo
-  await guardarDescuento(d)
+function alternarEstadoDescuento(d) {
+  const accionTexto = d.activo ? 'desactivar' : 'activar'
+  solicitarConfirmacion({
+    titulo: d.activo ? '¿Desactivar descuento?' : '¿Activar descuento?',
+    mensaje: `¿Estás seguro de ${accionTexto} el descuento para "${d.tipo_aspirante}"?`,
+    textoBoton: d.activo ? 'Sí, desactivar' : 'Sí, activar',
+    esInactivar: Boolean(d.activo),
+    accion: async () => {
+      d.activo = !d.activo
+      await guardarDescuento(d)
+    },
+  })
 }
 
 // Filtros Reactivos Periodos
@@ -1133,16 +1220,76 @@ async function guardarPeriodo() {
   }
 }
 
-async function alternarEstadoPeriodo(periodo) {
+const modalConfirmacion = reactive({
+  visible: false,
+  titulo: '',
+  mensaje: '',
+  textoBoton: 'Confirmar',
+  esInactivar: true,
+  procesando: false,
+  accion: null,
+})
+
+function solicitarConfirmacion({ titulo, mensaje, textoBoton = 'Confirmar', esInactivar = true, accion }) {
+  modalConfirmacion.titulo = titulo
+  modalConfirmacion.mensaje = mensaje
+  modalConfirmacion.textoBoton = textoBoton
+  modalConfirmacion.esInactivar = esInactivar
+  modalConfirmacion.accion = accion
+  modalConfirmacion.procesando = false
+  modalConfirmacion.visible = true
+}
+
+async function ejecutarConfirmacion() {
+  if (!modalConfirmacion.accion || modalConfirmacion.procesando) return
+  modalConfirmacion.procesando = true
   try {
-    const res = await apiClient.patch(`/admin/parametros/periodos/${periodo.periodo_academico_id}/toggle-estado`)
-    notificarExito(res.data.message)
-    periodo.activo = !periodo.activo
-    metricasPeriodos.value.activos = periodos.value.filter(p => p.activo).length
-    metricasPeriodos.value.inactivos = periodos.value.filter(p => !p.activo).length
-  } catch (err) {
-    notificarError('No se pudo cambiar el estado del periodo.')
+    await modalConfirmacion.accion()
+    modalConfirmacion.visible = false
+  } finally {
+    modalConfirmacion.procesando = false
   }
+}
+
+function alternarEstadoPeriodo(periodo) {
+  const accionTexto = periodo.activo ? 'deshabilitar' : 'habilitar'
+  solicitarConfirmacion({
+    titulo: periodo.activo ? '¿Deshabilitar periodo académico?' : '¿Habilitar periodo académico?',
+    mensaje: `¿Estás seguro de ${accionTexto} el periodo ${periodo.anio}-${periodo.periodo}?`,
+    textoBoton: periodo.activo ? 'Sí, deshabilitar' : 'Sí, habilitar',
+    esInactivar: Boolean(periodo.activo),
+    accion: async () => {
+      try {
+        const res = await apiClient.patch(`/admin/parametros/periodos/${periodo.periodo_academico_id}/toggle-estado`)
+        notificarExito(res.data.message)
+        periodo.activo = !periodo.activo
+        metricasPeriodos.value.activos = periodos.value.filter(p => p.activo).length
+        metricasPeriodos.value.inactivos = periodos.value.filter(p => !p.activo).length
+      } catch (err) {
+        notificarError('No se pudo cambiar el estado del periodo.')
+      }
+    },
+  })
+}
+
+function eliminarPeriodo(periodo) {
+  if (periodo.ofertas_count > 0) return
+  solicitarConfirmacion({
+    titulo: '¿Eliminar periodo académico?',
+    mensaje: `¿Estás seguro de eliminar permanentemente el periodo ${periodo.anio}-${periodo.periodo}?`,
+    textoBoton: 'Sí, eliminar',
+    esInactivar: true,
+    accion: async () => {
+      try {
+        const res = await apiClient.delete(`/admin/parametros/periodos/${periodo.periodo_academico_id}`)
+        notificarExito(res.data.message || 'Periodo académico eliminado.')
+        await cargarDatos()
+        notificarCambio('periodos_actualizados')
+      } catch (err) {
+        notificarError(err.response?.data?.message || 'No se pudo eliminar el periodo académico.')
+      }
+    },
+  })
 }
 
 // Acciones Área
@@ -1200,6 +1347,7 @@ async function guardarArea() {
 
     modalArea.visible = false
     await cargarDatos()
+    notificarCambio('areas_actualizadas')
   } catch (err) {
     console.error('Error guardando categoría:', err)
     modalArea.error = err.response?.data?.message || 'Error al guardar la categoría.'
@@ -1208,29 +1356,45 @@ async function guardarArea() {
   }
 }
 
-async function alternarEstadoArea(area) {
-  try {
-    const res = await apiClient.patch(`/admin/parametros/areas/${area.tipo_inscripcion_id}/toggle-estado`)
-    notificarExito(res.data.message)
-    area.activo = !area.activo
-    metricasAreas.value.visibles = areas.value.filter(a => a.activo).length
-    metricasAreas.value.ocultas = areas.value.filter(a => !a.activo).length
-  } catch (err) {
-    notificarError('No se pudo modificar la visibilidad de la categoría.')
-  }
+function alternarEstadoArea(area) {
+  const accionTexto = area.activo ? 'deshabilitar' : 'habilitar'
+  solicitarConfirmacion({
+    titulo: area.activo ? '¿Deshabilitar categoría?' : '¿Habilitar categoría?',
+    mensaje: `¿Estás seguro de ${accionTexto} la categoría "${area.nombre}"?`,
+    textoBoton: area.activo ? 'Sí, deshabilitar' : 'Sí, habilitar',
+    esInactivar: Boolean(area.activo),
+    accion: async () => {
+      try {
+        const res = await apiClient.patch(`/admin/parametros/areas/${area.tipo_inscripcion_id}/toggle-estado`)
+        notificarExito(res.data.message)
+        area.activo = !area.activo
+        metricasAreas.value.visibles = areas.value.filter(a => a.activo).length
+        metricasAreas.value.ocultas = areas.value.filter(a => !a.activo).length
+        notificarCambio('areas_actualizadas')
+      } catch (err) {
+        notificarError('No se pudo modificar la visibilidad de la categoría.')
+      }
+    },
+  })
 }
 
-async function eliminarArea(area) {
+function eliminarArea(area) {
   if (area.ofertas_count > 0) return
-  if (!confirm(`¿Estás seguro de eliminar la categoría '${area.nombre}'?`)) return
-
-  try {
-    const res = await apiClient.delete(`/admin/parametros/areas/${area.tipo_inscripcion_id}`)
-    notificarExito(res.data.message)
-    await cargarDatos()
-  } catch (err) {
-    notificarError(err.response?.data?.message || 'No se pudo eliminar la categoría.')
-  }
+  solicitarConfirmacion({
+    titulo: 'Eliminar categoría',
+    mensaje: `¿Estás seguro de eliminar permanentemente la categoría "${area.nombre}"?`,
+    textoBoton: 'Sí, eliminar',
+    accion: async () => {
+      try {
+        const res = await apiClient.delete(`/admin/parametros/areas/${area.tipo_inscripcion_id}`)
+        notificarExito(res.data.message)
+        await cargarDatos()
+        notificarCambio('areas_actualizadas')
+      } catch (err) {
+        notificarError(err.response?.data?.message || 'No se pudo eliminar la categoría.')
+      }
+    },
+  })
 }
 
 onMounted(() => {
@@ -1272,19 +1436,20 @@ onMounted(() => {
 }
 
 .page-title {
-  font-size: 1.65rem;
+  font-size: 22px;
   font-weight: 800;
-  color: #0b1c30;
-  margin: 0.2rem 0 0.35rem;
-  letter-spacing: -0.02em;
+  color: #0f172a;
+  margin: 0;
+  letter-spacing: -0.4px;
+  line-height: 1.2;
 }
 
 .page-subtitle {
-  font-size: 0.9rem;
+  font-size: 13.5px;
   color: #64748b;
   max-width: 760px;
-  line-height: 1.5;
-  margin: 0;
+  line-height: 1.45;
+  margin: 4px 0 0;
 }
 
 .header-actions {
@@ -1801,6 +1966,109 @@ onMounted(() => {
 .btn-delete:disabled {
   opacity: 0.4;
   cursor: not-allowed;
+}
+
+.btn-inactivate:hover {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #dc2626;
+}
+
+.btn-activate:hover {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #059669;
+}
+
+.confirm-dialog-card {
+  background: #ffffff;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 420px;
+  padding: 1.75rem 1.5rem 1.5rem;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.confirm-icon-box {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 1rem;
+}
+
+.confirm-icon-box svg {
+  width: 26px;
+  height: 26px;
+}
+
+.confirm-icon-box.icon-warn {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.confirm-icon-box.icon-info {
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.confirm-heading {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: #0b1c30;
+}
+
+.confirm-text {
+  margin: 0 0 1.4rem;
+  font-size: 0.88rem;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.confirm-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.btn-confirm-action {
+  border: none;
+  border-radius: 8px;
+  padding: 0.6rem 1.15rem;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #ffffff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  transition: all 0.2s ease;
+}
+
+.btn-danger-confirm {
+  background: #dc2626;
+}
+
+.btn-danger-confirm:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.btn-success-confirm {
+  background: #059669;
+}
+
+.btn-success-confirm:hover:not(:disabled) {
+  background: #047857;
 }
 
 /* ÁREAS CELL */

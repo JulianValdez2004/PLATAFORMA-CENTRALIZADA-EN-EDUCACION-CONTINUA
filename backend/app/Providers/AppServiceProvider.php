@@ -19,7 +19,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $driver = env('FILESYSTEM_REPOSITORIO_DRIVER', 'local');
+        if ($driver === 'local') {
+            $this->app->bind(\App\Services\GoogleDriveService::class, \App\Services\LocalStorageService::class);
+        }
     }
 
     /**

@@ -20,7 +20,7 @@ class AuthController extends Controller
     public function login(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'login' => 'required|string|max:150', // Correo o nombre_usuario
+            'login' => 'required|string|max:150', // Correo institucional
             'password' => 'required|string',
             'rol' => 'required|string|in:administrador,monitor,aspirante',
         ]);
@@ -28,10 +28,9 @@ class AuthController extends Controller
         $loginInput = trim($validated['login']);
         $identificador = strtolower($loginInput);
 
-        // 1. Buscar usuario por correo o por nombre_usuario (insensible a mayúsculas/minúsculas)
+        // 1. Buscar usuario por correo (insensible a mayúsculas/minúsculas)
         $usuario = Usuario::with('rol')
             ->whereRaw('LOWER(correo) = ?', [$identificador])
-            ->orWhereRaw('LOWER(nombre_usuario) = ?', [$identificador])
             ->first();
 
         // 2. Obtener o inicializar un único registro en tbl_intentos_acceso (priorizando usuario_id si existe)
@@ -226,7 +225,7 @@ class AuthController extends Controller
             'ciudad' => 'nullable|string|max:100',
             'direccion' => 'nullable|string|max:180',
             'password_actual' => 'nullable|string|min:8',
-            'password_nuevo' => 'nullable|string|min:8|different:password_actual',
+            'password_nuevo' => ['nullable', 'string', 'min:8', 'different:password_actual', 'regex:/^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/'],
         ], [
             'correo.email' => 'Ingresa un correo electrónico válido.',
             'correo.unique' => 'Este correo electrónico ya está registrado en otra cuenta.',
@@ -234,6 +233,7 @@ class AuthController extends Controller
             'telefono.unique' => 'Este número de teléfono ya está registrado en otra cuenta.',
             'password_nuevo.min' => 'La nueva contraseña debe tener al menos 8 caracteres.',
             'password_nuevo.different' => 'La nueva contraseña debe ser diferente a la actual.',
+            'password_nuevo.regex' => 'La nueva contraseña debe tener mínimo 8 caracteres, al menos 1 letra mayúscula, 1 número y 1 carácter especial (ej. @, #, *, !).',
         ]);
 
         // Cambio de contraseña si se proporciona
@@ -300,7 +300,7 @@ class AuthController extends Controller
      */
     private function formatearUsuarioRespuesta(Usuario $usuario, ?string $perfilActivo = null): array
     {
-        $nombresApellidos = $usuario->nombre_usuario;
+        $nombresApellidos = $usuario->correo;
         if ($usuario->aspirante) {
             $nombresApellidos = trim("{$usuario->aspirante->nombres} {$usuario->aspirante->apellidos}");
         } elseif ($usuario->administrador) {
@@ -311,7 +311,6 @@ class AuthController extends Controller
 
         return [
             'usuario_id' => $usuario->usuario_id,
-            'nombre_usuario' => $usuario->nombre_usuario,
             'nombres_apellidos' => $nombresApellidos,
             'correo' => $usuario->correo,
             'rol' => $usuario->rol ? $usuario->rol->nombre : null,

@@ -164,19 +164,6 @@
         <button
           type="button"
           class="nav-item"
-          :class="{ active: seccionActiva === 'reportes' }"
-          @click="navegar('reportes')"
-        >
-          <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M3 3v18h18" />
-            <path d="m19 9-5 5-4-4-3 3" />
-          </svg>
-          <span class="nav-label">Reportes</span>
-        </button>
-
-        <button
-          type="button"
-          class="nav-item"
           :class="{ active: seccionActiva === 'configuracion' }"
           @click="navegar('configuracion')"
         >
@@ -474,7 +461,7 @@ const usuarioActual = computed(() => {
 })
 
 const nombreCompletoAdmin = computed(() => {
-  return usuarioActual.value.nombres_apellidos || usuarioActual.value.nombre_usuario || 'Administrador Palmira'
+  return usuarioActual.value.nombres_apellidos || usuarioActual.value.correo || 'Administrador Palmira'
 })
 
 const nombreCortoAdmin = computed(() => {

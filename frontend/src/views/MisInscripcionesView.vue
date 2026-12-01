@@ -338,14 +338,8 @@ onMounted(() => {
     <!-- CUERPO PRINCIPAL -->
     <main class="main-content">
       <div class="content-wrapper">
-        <!-- BANNER DE ENCABEZADO Y BREADCRUMB -->
+        <!-- BANNER DE ENCABEZADO -->
         <section class="page-intro">
-          <nav class="breadcrumb-trail" aria-label="Ruta de navegación">
-            <span class="breadcrumb-item link" @click="irAlCatalogo">Oferta Académica</span>
-            <span class="breadcrumb-sep">/</span>
-            <span class="breadcrumb-item active">Mis Inscripciones</span>
-          </nav>
-
           <div class="intro-headline-row">
             <div>
               <h1 class="page-title">Mis Solicitudes de Inscripción</h1>
@@ -1012,7 +1006,7 @@ onMounted(() => {
   background-color: #f8fafc;
   display: flex;
   flex-direction: column;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   color: #1e293b;
 }
 
@@ -1191,18 +1185,20 @@ onMounted(() => {
 }
 
 .page-title {
-  font-size: 1.75rem;
+  font-size: 22px;
   font-weight: 800;
-  color: #0b1c30;
-  margin: 0 0 0.4rem;
+  color: #0f172a;
+  letter-spacing: -0.4px;
+  line-height: 1.2;
+  margin: 0;
 }
 
 .page-subtitle {
-  font-size: 0.95rem;
-  color: #475569;
+  font-size: 13.5px;
+  color: #64748b;
   max-width: 780px;
-  line-height: 1.5;
-  margin: 0;
+  line-height: 1.45;
+  margin: 4px 0 0;
 }
 
 .btn-new-inscription {

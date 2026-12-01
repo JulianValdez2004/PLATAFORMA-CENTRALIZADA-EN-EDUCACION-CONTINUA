@@ -43,15 +43,12 @@ return new class extends Migration
         ];
         DB::table('tbl_tipos_inscripciones')->insert($tiposInscripcionBase);
 
-        $periodosBase = [
-            ['periodo_academico_id' => 1, 'anio' => 2025, 'periodo' => 1],
-            ['periodo_academico_id' => 2, 'anio' => 2025, 'periodo' => 2],
-            ['periodo_academico_id' => 3, 'anio' => 2026, 'periodo' => 1],
-            ['periodo_academico_id' => 4, 'anio' => 2026, 'periodo' => 2],
-            ['periodo_academico_id' => 5, 'anio' => 2027, 'periodo' => 1],
-            ['periodo_academico_id' => 6, 'anio' => 2027, 'periodo' => 2],
-        ];
-        DB::table('tbl_periodos_academicos')->insert($periodosBase);
+        if (DB::table('tbl_ofertas_academicas')->exists()) {
+            $periodosBase = [
+                ['periodo_academico_id' => 3, 'anio' => 2026, 'periodo' => 1],
+            ];
+            DB::table('tbl_periodos_academicos')->insert($periodosBase);
+        }
 
         $estadosBase = [
             [

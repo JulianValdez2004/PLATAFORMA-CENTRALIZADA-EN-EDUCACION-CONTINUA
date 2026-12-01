@@ -49,6 +49,19 @@ class PlantillaDocumentoSeeder extends Seeder
                 'solo_menor_edad' => false,
                 'activo' => true,
             ],
+            [
+                'nombre' => 'Ficha de inscripción institucional PREICFES',
+                'tipo_soporte' => 'ficha_inscripcion_preicfes',
+                'descripcion' => 'Formato oficial de inscripción institucional para aspirantes al programa PREICFES - Seccional Palmira.',
+                'ruta_drive_id' => 'PLANTILLA_FICHA_INSCRIPCION_PREICFES',
+                'url_drive_vista' => 'https://drive.google.com',
+                'nombre_archivo_original' => 'Ficha_Inscripcion_PREICFES_Univalle.pdf',
+                'mime_type' => 'application/pdf',
+                'tamanio_bytes' => 150000,
+                'es_obligatorio' => true,
+                'solo_menor_edad' => false,
+                'activo' => true,
+            ],
         ];
 
         foreach ($plantillas as $item) {

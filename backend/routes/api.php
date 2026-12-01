@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\ConfiguracionSoporteController;
 use App\Http\Controllers\Api\DocenteAdminController;
 use App\Http\Controllers\Api\DocumentoInscripcionController;
 use App\Http\Controllers\Api\InscripcionController;
+use App\Http\Controllers\Api\InscripcionEmpresaController;
 use App\Http\Controllers\Api\NotificacionController;
 use App\Http\Controllers\Api\OfertaAcademicaController;
 use App\Http\Controllers\Api\ReporteExcelOfertaController;
@@ -62,10 +63,10 @@ Route::get('/catalogos', function () {
         'tipos_aspirantes' => TipoAspirante::all(),
         'tipos_documento' => TipoDocumentoIdentidad::all(),
         'carreras' => CarreraUnivalle::orderBy('nombre')->get(),
-        'tipos_inscripcion' => TipoInscripcion::orderBy('nombre')->get(),
+        'tipos_inscripcion' => TipoInscripcion::where('activo', true)->orderBy('nombre')->get(),
         'periodos_academicos' => PeriodoAcademico::orderBy('anio', 'desc')->orderBy('periodo', 'desc')->get(),
         'estados_oferta' => EstadoOferta::orderBy('estado_oferta_id')->get(),
-        'categorias_ofertas' => CategoriaOferta::all(),
+        'categorias_ofertas' => CategoriaOferta::orderBy('nombre')->get(),
         'descuentos' => Descuento::with('tipoAspirante')->where('activo', true)->get(),
         'docentes' => Docente::orderBy('nombres_apellidos')->get([
             'docente_id',
@@ -131,10 +132,17 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
     Route::get('/devoluciones', [InscripcionController::class, 'listarDevoluciones']);
     Route::post('/devoluciones/{id}/completar', [InscripcionController::class, 'completarDevolucion']);
 
+    // Gestión de Inscripciones Globales de Empresas
+    Route::get('/inscripciones-empresas', [InscripcionEmpresaController::class, 'index']);
+    Route::post('/inscripciones-empresas', [InscripcionEmpresaController::class, 'store']);
+    Route::post('/inscripciones-empresas/{id}', [InscripcionEmpresaController::class, 'update']);
+    Route::get('/inscripciones-empresas/{id}/archivo', [InscripcionEmpresaController::class, 'descargarArchivo']);
+
     // Gestión de Plantillas Documentales de Inscripción
     Route::get('/plantillas-documentos', [PlantillaDocumentoController::class, 'index']);
     Route::post('/plantillas-documentos', [PlantillaDocumentoController::class, 'store']);
     Route::put('/plantillas-documentos/{id}', [PlantillaDocumentoController::class, 'update']);
+    Route::post('/plantillas-documentos/{id}', [PlantillaDocumentoController::class, 'update']);
     Route::patch('/plantillas-documentos/{id}/toggle-estado', [PlantillaDocumentoController::class, 'toggleEstado']);
     Route::delete('/plantillas-documentos/{id}', [PlantillaDocumentoController::class, 'destroy']);
 
@@ -146,6 +154,7 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
 
     // Gestión de Docentes
     Route::get('/docentes', [DocenteAdminController::class, 'index']);
+    Route::get('/docentes/pagos-por-periodo', [DocenteAdminController::class, 'pagosPorPeriodo']);
     Route::get('/docentes/{id}', [DocenteAdminController::class, 'show']);
     Route::post('/docentes', [DocenteAdminController::class, 'store']);
     Route::put('/docentes/{id}', [DocenteAdminController::class, 'update']);
@@ -173,6 +182,7 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
         Route::post('/periodos', [ParametrosAcademicosController::class, 'storePeriodo']);
         Route::put('/periodos/{id}', [ParametrosAcademicosController::class, 'updatePeriodo']);
         Route::patch('/periodos/{id}/toggle-estado', [ParametrosAcademicosController::class, 'toggleEstadoPeriodo']);
+        Route::delete('/periodos/{id}', [ParametrosAcademicosController::class, 'destroyPeriodo']);
 
         // Categorías y Áreas de Cursos
         Route::get('/areas', [ParametrosAcademicosController::class, 'indexAreas']);
@@ -194,4 +204,22 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
         Route::get('/soporte', [ConfiguracionSoporteController::class, 'show']);
         Route::put('/soporte', [ConfiguracionSoporteController::class, 'update']);
     });
+});
+
+// Descarga / visualización de archivos en almacenamiento local
+Route::get('/archivos/descargar', function (\Illuminate\Http\Request $request) {
+    $path = trim(str_replace(['\\', '..'], ['/', ''], (string) $request->query('path', '')), '/');
+    $disk = \Illuminate\Support\Facades\Storage::disk('repositorio');
+
+    if ($path === '' || !$disk->exists($path)) {
+        return response()->json(['message' => 'Archivo no encontrado'], 404);
+    }
+
+    if ($request->boolean('download')) {
+        return $disk->download($path);
+    }
+
+    return $disk->response($path, basename($path), [
+        'Content-Disposition' => 'inline; filename="' . basename($path) . '"',
+    ]);
 });

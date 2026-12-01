@@ -2,10 +2,13 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class OfertaAcademica extends Model
 {
@@ -60,6 +63,7 @@ class OfertaAcademica extends Model
         'periodo_academico',
         'estado',
         'inscritos_confirmados',
+        'dinero_recaudado',
     ];
 
     protected static function booted(): void
@@ -73,6 +77,36 @@ class OfertaAcademica extends Model
                 \Illuminate\Support\Facades\Log::warning("Drive: No se pudo auto-crear carpeta para oferta {$oferta->nombre}: " . $e->getMessage());
             }
         });
+    }
+
+    /**
+     * Sincroniza a "Inscripción Finalizada" las ofertas abiertas cuya fecha límite de inscripciones ya venció.
+     */
+    public static function sincronizarEstadosVencidos(): int
+    {
+        return static::where('estado_oferta_id', EstadoOferta::INSCRIPCION_ABIERTA)
+            ->whereNotNull('fecha_cierre_inscripciones')
+            ->whereDate('fecha_cierre_inscripciones', '<', now()->toDateString())
+            ->update(['estado_oferta_id' => EstadoOferta::INSCRIPCION_FINALIZADA]);
+    }
+
+    /**
+     * Determina si la oferta académica tiene inscripciones abiertas vigentes.
+     */
+    public function estaInscripcionAbierta(): bool
+    {
+        if ((int) $this->estado_oferta_id !== EstadoOferta::INSCRIPCION_ABIERTA) {
+            return false;
+        }
+
+        if ($this->fecha_cierre_inscripciones) {
+            $cierre = Carbon::parse($this->fecha_cierre_inscripciones)->endOfDay();
+            if ($cierre->isPast()) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -129,15 +163,52 @@ class OfertaAcademica extends Model
      */
     public function getInscritosConfirmadosAttribute(): int
     {
+        $individuales = 0;
         if (array_key_exists('inscritos_confirmados', $this->attributes)) {
-            return (int) $this->attributes['inscritos_confirmados'];
+            $individuales = (int) $this->attributes['inscritos_confirmados'];
+        } elseif ($this->relationLoaded('inscripciones')) {
+            $individuales = $this->inscripciones->count();
+        } else {
+            $individuales = $this->inscripciones()->count();
         }
 
-        if ($this->relationLoaded('inscripciones')) {
-            return $this->inscripciones->count();
+        $empresas = 0;
+        if (array_key_exists('empresas_inscritos_sum', $this->attributes)) {
+            $empresas = (int) $this->attributes['empresas_inscritos_sum'];
+        } elseif (Schema::hasTable('tbl_inscripciones_empresas')) {
+            if ($this->relationLoaded('inscripcionesEmpresas')) {
+                $empresas = (int) $this->inscripcionesEmpresas->sum('cantidad_inscritos');
+            } else {
+                $empresas = (int) $this->inscripcionesEmpresas()->sum('cantidad_inscritos');
+            }
         }
 
-        return $this->inscripciones()->count();
+        return $individuales + $empresas;
+    }
+
+    /**
+     * Suma de los montos validados (valor_confirmado) en inscripciones aceptadas/aprobadas + inscripciones de empresas.
+     */
+    public function getDineroRecaudadoAttribute(): float
+    {
+        if (array_key_exists('dinero_recaudado', $this->attributes)) {
+            return (float) $this->attributes['dinero_recaudado'];
+        }
+
+        $total = DB::table('tbl_cuotas_inscripcion as c')
+            ->join('tbl_liquidaciones_inscripcion as l', 'l.liquidacion_id', '=', 'c.liquidacion_id')
+            ->join('tbl_inscripciones as i', 'i.inscripcion_id', '=', 'l.inscripcion_id')
+            ->where('i.oferta_academica_id', $this->oferta_academica_id)
+            ->whereIn(DB::raw('LOWER(i.estado_inscripcion)'), ['aprobada', 'aceptada', 'pagada', 'confirmada'])
+            ->where('c.estado_pago', 'pagada')
+            ->whereNotNull('c.valor_confirmado')
+            ->sum('c.valor_confirmado');
+
+        $empresasTotal = Schema::hasTable('tbl_inscripciones_empresas')
+            ? (float) $this->inscripcionesEmpresas()->sum('monto_total')
+            : 0.0;
+
+        return round((float) $total + $empresasTotal, 2);
     }
 
     public function categoria(): BelongsTo
@@ -174,5 +245,10 @@ class OfertaAcademica extends Model
     public function inscripciones(): HasMany
     {
         return $this->hasMany(Inscripcion::class, 'oferta_academica_id', 'oferta_academica_id');
+    }
+
+    public function inscripcionesEmpresas(): HasMany
+    {
+        return $this->hasMany(InscripcionEmpresa::class, 'oferta_academica_id', 'oferta_academica_id');
     }
 }

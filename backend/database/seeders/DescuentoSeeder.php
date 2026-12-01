@@ -14,10 +14,11 @@ class DescuentoSeeder extends Seeder
         $reglas = [
             ['match' => 'Estudiante', 'nombre' => 'Descuento Estudiante Activo Univalle', 'porcentaje' => 20.00],
             ['match' => 'Egresado', 'nombre' => 'Descuento Egresado Graduado Univalle', 'porcentaje' => 15.00],
-            ['match' => 'Docente', 'nombre' => 'Descuento Docente y Funcionario Univalle', 'porcentaje' => 25.00],
             ['match' => 'General', 'nombre' => 'Tarifa Plena Comunidad General (Externo)', 'porcentaje' => 0.00],
-            ['match' => 'Convenio', 'nombre' => 'Descuento Beneficiario de Convenio Interinstitucional', 'porcentaje' => 10.00],
         ];
+
+        $tiposPermitidosIds = TipoAspirante::whereIn('tipo_aspirante_id', [1, 2, 4])->pluck('tipo_aspirante_id');
+        Descuento::whereNotIn('tipo_aspirante_id', $tiposPermitidosIds)->delete();
 
         foreach ($reglas as $regla) {
             $tipo = TipoAspirante::where('nombre', 'ilike', '%' . $regla['match'] . '%')->first();

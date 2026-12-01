@@ -7,7 +7,7 @@
       <template #subheader-actions>
         <div class="category-tabs">
           <button
-            v-for="cat in ['Todos', 'Cursos', 'Diplomados', 'Talleres', 'Preicfes']"
+            v-for="cat in categoriasTabs"
             :key="cat"
             type="button"
             class="cat-tab"
@@ -127,7 +127,7 @@
             <h4 class="filter-subheading">Área de interés</h4>
             <div class="radio-options">
               <label
-                v-for="area in ['Todas', 'Tecnología', 'Negocios', 'Diseño', 'Salud']"
+                v-for="area in areasFiltro"
                 :key="area"
                 class="radio-label"
                 :class="{ selected: ofertasStore.filtroArea === area }"
@@ -565,7 +565,7 @@
           <div class="config-fields-grid">
             <div class="config-item">
               <span class="config-label">Nombre de usuario:</span>
-              <strong class="config-val">{{ authStore.user?.nombre_usuario || 'aspirante.demo' }}</strong>
+              <strong class="config-val">{{ authStore.user?.correo || 'aspirante@correounivalle.edu.co' }}</strong>
             </div>
             <div class="config-item">
               <span class="config-label">Correo electrónico:</span>
@@ -604,51 +604,9 @@
     </div>
 
     <!-- ============================================================== -->
-    <!-- FOOTER INSTITUCIONAL OFICIAL                                   -->
+    <!-- FOOTER INSTITUCIONAL OFICIAL UNIFICADO                         -->
     <!-- ============================================================== -->
-    <footer class="official-footer">
-      <div class="footer-container">
-        <div class="footer-col brand-col">
-          <div class="footer-brand">
-            <img src="/logo-univalle-seccional-palmira.png" alt="Univalle Palmira" class="footer-logo" />
-            <div>
-              <h3>Universidad del Valle</h3>
-              <span>SECCIONAL PALMIRA</span>
-            </div>
-          </div>
-          <p class="footer-subtext">
-            Plataforma Centralizada de Gestión Académica y Liquidación de Educación Continua.
-          </p>
-        </div>
-
-        <div class="footer-col">
-          <h4>Seccional Palmira</h4>
-          <address>
-            {{ soporteStore.infoSoporte.direccion }}<br />
-            PBX: {{ soporteStore.infoSoporte.telefono_pbx }}<br />
-            {{ soporteStore.infoSoporte.correo_soporte }}
-          </address>
-        </div>
-
-        <div class="footer-col">
-          <h4>Educación Continua</h4>
-          <p>Cursos de Actualización</p>
-          <p>Diplomados Profesionales</p>
-          <p>Talleres y Certificaciones</p>
-        </div>
-
-        <div class="footer-col">
-          <h4>Acceso Rápido</h4>
-          <router-link to="/login" class="footer-link">Portal de Usuarios (Login)</router-link>
-          <a href="#ayuda" class="footer-link" @click.prevent="soporteStore.abrirModalAyuda()">Centro de Soporte</a>
-          <span class="cert-status">Vigilada Mineducación</span>
-        </div>
-      </div>
-
-      <div class="footer-bottom-line">
-        <p>© 2026 Universidad del Valle - Seccional Palmira. Todos los derechos reservados.</p>
-      </div>
-    </footer>
+    <AppPublicFooter />
   </div>
 </template>
 
@@ -658,15 +616,18 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useOfertasStore } from '../stores/ofertas'
 import { useSoporteStore } from '../stores/soporte'
+import { useIdiomaStore } from '../stores/idioma'
 import { useNotificacionesStore } from '../stores/notificaciones'
 import apiClient from '../services/api'
 import AppPublicHeader from '../components/layout/AppPublicHeader.vue'
+import AppPublicFooter from '../components/layout/AppPublicFooter.vue'
 import PaginacionInstitucional from '../components/common/PaginacionInstitucional.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
 const ofertasStore = useOfertasStore()
 const soporteStore = useSoporteStore()
+const idiomaStore = useIdiomaStore()
 const notificacionesStore = useNotificacionesStore()
 
 const misInscripcionesMap = ref(new Map())
@@ -706,6 +667,22 @@ function irAMisInscripciones() {
 }
 
 const categoriaActiva = ref('Todos')
+const categoriasTabs = ref(['Todos', 'Cursos', 'Diplomados', 'Talleres', 'Preicfes'])
+const areasFiltro = ref(['Todas', 'Tecnología', 'Negocios', 'Diseño', 'Salud'])
+
+async function cargarCatalogosFiltro() {
+  try {
+    const res = await apiClient.get('/catalogos')
+    if (Array.isArray(res.data?.categorias_ofertas) && res.data.categorias_ofertas.length > 0) {
+      categoriasTabs.value = ['Todos', ...res.data.categorias_ofertas.map((c) => c.nombre)]
+    }
+    if (Array.isArray(res.data?.tipos_inscripcion) && res.data.tipos_inscripcion.length > 0) {
+      areasFiltro.value = ['Todas', ...res.data.tipos_inscripcion.map((t) => t.nombre)]
+    }
+  } catch {
+    // Mantiene valores por defecto si falla la carga
+  }
+}
 const cursoSeleccionado = ref(null)
 const mostrarAyuda = ref(false)
 const mostrarFiltrosMovil = ref(false)
@@ -732,7 +709,7 @@ const listaNotificaciones = computed(() => notificacionesStore.notificaciones)
 const notificacionesNoLeidas = computed(() => notificacionesStore.noLeidas)
 
 const inicialesUsuario = computed(() => {
-  const nombre = authStore.user?.nombres_apellidos || authStore.user?.nombre_usuario || 'Aspirante'
+  const nombre = authStore.user?.nombres_apellidos || authStore.user?.correo || 'Aspirante'
   const partes = nombre.trim().split(/\s+/).filter(Boolean)
   if (partes.length === 0) return 'UN'
   if (partes.length === 1) {
@@ -742,7 +719,7 @@ const inicialesUsuario = computed(() => {
 })
 
 const nombreCortoUsuario = computed(() => {
-  const nombre = authStore.user?.nombres_apellidos || authStore.user?.nombre_usuario || 'Aspirante'
+  const nombre = authStore.user?.nombres_apellidos || authStore.user?.correo || 'Aspirante'
   const partes = nombre.trim().split(/\s+/).filter(Boolean)
   if (partes.length >= 2) {
     return `${partes[0]} ${partes[1]}`
@@ -751,7 +728,7 @@ const nombreCortoUsuario = computed(() => {
 })
 
 const nombreCompletoUsuario = computed(() => {
-  return authStore.user?.nombres_apellidos || authStore.user?.nombre_usuario || 'Aspirante Univalle'
+  return authStore.user?.nombres_apellidos || authStore.user?.correo || 'Aspirante Univalle'
 })
 
 const etiquetaRol = computed(() => {
@@ -826,6 +803,7 @@ function handlePageShow(event) {
 onMounted(async () => {
   await Promise.all([
     ofertasStore.cargarOfertas(),
+    cargarCatalogosFiltro(),
     cargarMisInscripciones(),
     !soporteStore.infoSoporte.actualizado_en ? soporteStore.cargarConfiguracionSoporte() : Promise.resolve(),
     authStore.isAuthenticated ? notificacionesStore.cargarNotificaciones() : Promise.resolve(),

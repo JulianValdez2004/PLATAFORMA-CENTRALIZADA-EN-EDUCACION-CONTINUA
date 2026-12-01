@@ -3,7 +3,7 @@
     <div
       v-if="soporteStore.mostrarModalAyuda"
       class="modal-backdrop-soporte"
-      @click.self="soporteStore.cerrarModalAyuda()"
+      @dblclick.self="soporteStore.cerrarModalAyuda()"
       role="dialog"
       aria-modal="true"
       aria-labelledby="modal-soporte-title"
@@ -83,8 +83,7 @@ onUnmounted(() => {
   position: fixed;
   inset: 0;
   z-index: 9999;
-  background-color: rgba(11, 28, 48, 0.7);
-  backdrop-filter: blur(4px);
+  background-color: rgba(11, 28, 48, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;

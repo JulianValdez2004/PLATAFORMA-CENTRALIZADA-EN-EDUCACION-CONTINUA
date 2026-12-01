@@ -42,6 +42,7 @@ class ReporteExcelOfertaService
             'inscripciones.aspirante.usuario',
             'inscripciones.liquidacion.descuento',
             'inscripciones.liquidacion.cuotas.comprobanteDocumento',
+            'inscripcionesEmpresas',
         ])->findOrFail($ofertaId);
 
         $spreadsheet = new Spreadsheet();
@@ -66,6 +67,11 @@ class ReporteExcelOfertaService
         $sheet3 = $spreadsheet->createSheet();
         $sheet3->setTitle('Control de Cuotas');
         $this->construirHoja3Cuotas($sheet3, $oferta);
+
+        // Hoja 4: Inscripciones Globales de Empresas
+        $sheet4 = $spreadsheet->createSheet();
+        $sheet4->setTitle('Empresas (Global)');
+        $this->construirHoja4Empresas($sheet4, $oferta);
 
         // Seleccionar la primera hoja por defecto
         $spreadsheet->setActiveSheetIndex(0);
@@ -326,12 +332,21 @@ class ReporteExcelOfertaService
             }
         }
 
-        $costoOperativoTotal = $totalHonorariosDoc + $totalGastos;
+        $empresasInscritos = (int) ($oferta->inscripcionesEmpresas?->sum('cantidad_inscritos') ?? 0);
+        $empresasRecaudo = (float) ($oferta->inscripcionesEmpresas?->sum('monto_total') ?? 0);
+
+        $recaudoBrutoPleno += $empresasRecaudo;
+        $recaudoNetoLiquidado += $empresasRecaudo;
+        $totalPagadoConfirmado += $empresasRecaudo;
+        $totalParticipantesGlobal = $inscripcionesActivas->count() + $empresasInscritos;
+
+        $imprevistos = round(((int) $oferta->cupo_maximo * (float) $oferta->precio_base) * 0.05, 2);
+        $costoOperativoTotal = $totalHonorariosDoc + $totalGastos + $imprevistos;
         $margenReal = $totalPagadoConfirmado - $costoOperativoTotal;
         $viabilidadAlcanzada = ($totalPagadoConfirmado >= (float) $oferta->recaudacion_minima) && ($totalPagadoConfirmado >= $costoOperativoTotal);
 
         $itemsBalance = [
-            ['Total Participantes Registrados:', $inscripcionesActivas->count() . ' inscritos', 'Recaudo Bruto Pleno:', $recaudoBrutoPleno],
+            ['Total Participantes Registrados:', $totalParticipantesGlobal . ' inscritos (Ind: ' . $inscripcionesActivas->count() . ' / Emp: ' . $empresasInscritos . ')', 'Recaudo Bruto Pleno:', $recaudoBrutoPleno],
             ['Meta de Inscritos Mínimos:', ($oferta->minimo_inscritos ?: 0) . ' participantes', '(-) Total Descuentos Institucionales:', $totalDescuentos],
             ['Total Recaudado Efectivo (Caja):', $totalPagadoConfirmado, '(=) Recaudo Neto Facturado (Total):', $recaudoNetoLiquidado],
             ['Meta de Recaudación Mínima:', (float) $oferta->recaudacion_minima, '(-) Costo Operativo Total (Docentes + Gastos):', $costoOperativoTotal],
@@ -717,6 +732,73 @@ class ReporteExcelOfertaService
         }
 
         foreach (range('A', 'J') as $c) {
+            $sheet->getColumnDimension($c)->setAutoSize(true);
+        }
+    }
+
+    /**
+     * HOJA 4: INSCRIPCIONES GLOBALES DE EMPRESAS
+     */
+    private function construirHoja4Empresas(Worksheet $sheet, OfertaAcademica $oferta): void
+    {
+        $sheet->setShowGridLines(true);
+
+        $sheet->mergeCells('A1:I1');
+        $sheet->setCellValue('A1', 'INSCRIPCIONES GLOBALES DE EMPRESAS — ' . strtoupper($oferta->nombre));
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(12)->getColor()->setRGB('FFFFFF');
+        $sheet->getStyle('A1')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+        $sheet->getStyle('A1')->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(self::COLOR_ROJO_UNIVALLE);
+        $sheet->getRowDimension(1)->setRowHeight(28);
+
+        $headers = ['Empresa / Razón Social', 'NIT', 'Departamento', 'Ciudad', 'Contacto', 'Correo', 'Teléfono', 'Inscritos', 'Monto Pactado'];
+        $row = 3;
+        foreach ($headers as $idx => $titulo) {
+            $col = Coordinate::stringFromColumnIndex($idx + 1);
+            $sheet->setCellValue("{$col}{$row}", $titulo);
+        }
+        $this->estilarCabeceraTabla($sheet, "A{$row}:I{$row}");
+        $sheet->getRowDimension($row)->setRowHeight(24);
+
+        $empresas = $oferta->inscripcionesEmpresas ?? collect();
+        if ($empresas->isEmpty()) {
+            $row++;
+            $sheet->mergeCells("A{$row}:I{$row}");
+            $sheet->setCellValue("A{$row}", 'No hay inscripciones globales de empresas registradas para este programa.');
+            $sheet->getStyle("A{$row}")->getFont()->setItalic(true)->getColor()->setRGB('64748B');
+            $sheet->getStyle("A{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        } else {
+            $totalInscritosEmp = 0;
+            $totalMontoEmp = 0.0;
+            foreach ($empresas as $emp) {
+                $row++;
+                $sheet->setCellValue("A{$row}", $emp->nombre_empresa);
+                $sheet->setCellValue("B{$row}", $emp->nit);
+                $sheet->setCellValue("C{$row}", $emp->departamento);
+                $sheet->setCellValue("D{$row}", $emp->ciudad);
+                $sheet->setCellValue("E{$row}", $emp->nombre_contacto);
+                $sheet->setCellValue("F{$row}", $emp->correo_contacto);
+                $sheet->setCellValue("G{$row}", $emp->telefono_contacto);
+                $sheet->setCellValue("H{$row}", (int) $emp->cantidad_inscritos);
+                $sheet->setCellValue("I{$row}", (float) $emp->monto_total);
+                $sheet->getStyle("I{$row}")->getNumberFormat()->setFormatCode('"$"#,##0');
+                $sheet->getStyle("H{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+                $totalInscritosEmp += (int) $emp->cantidad_inscritos;
+                $totalMontoEmp += (float) $emp->monto_total;
+            }
+
+            $row++;
+            $sheet->mergeCells("A{$row}:G{$row}");
+            $sheet->setCellValue("A{$row}", 'TOTAL EMPRESAS:');
+            $sheet->setCellValue("H{$row}", $totalInscritosEmp);
+            $sheet->setCellValue("I{$row}", $totalMontoEmp);
+            $sheet->getStyle("A{$row}:I{$row}")->getFont()->setBold(true);
+            $sheet->getStyle("A{$row}:I{$row}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(self::COLOR_GRIS_ZEBRA);
+            $sheet->getStyle("H{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            $sheet->getStyle("I{$row}")->getNumberFormat()->setFormatCode('"$"#,##0');
+        }
+
+        foreach (range('A', 'I') as $c) {
             $sheet->getColumnDimension($c)->setAutoSize(true);
         }
     }

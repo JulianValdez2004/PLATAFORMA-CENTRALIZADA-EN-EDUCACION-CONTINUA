@@ -7,6 +7,7 @@ use App\Models\PlantillaDocumento;
 use App\Services\GoogleDriveService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
@@ -44,82 +45,61 @@ class PlantillaDocumentoController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'nombre' => 'required|string|max:200',
-            'tipo_soporte' => 'required|string|max:100',
-            'descripcion' => 'nullable|string|max:1000',
-            'archivo' => 'required|file|mimes:pdf,docx,doc,xlsx|max:5120', // Máx 5MB para plantillas
-            'es_obligatorio' => 'nullable|boolean',
-            'solo_menor_edad' => 'nullable|boolean',
-        ]);
-
-        $archivo = $request->file('archivo');
-        $usuario = $request->user();
-
-        try {
-            $nombreRemoto = sprintf(
-                'PLANTILLA_%s_%s.%s',
-                strtoupper(preg_replace('/[^A-Za-z0-9_]/', '', $validated['tipo_soporte'])),
-                time(),
-                $archivo->getClientOriginalExtension()
-            );
-
-            // Obtener o crear la carpeta institucional "documentos de inscripcion"
-            $carpetaPlantillasId = $this->driveService->obtenerCarpetaDocumentosInscripcion();
-
-            // Subir a la carpeta "documentos de inscripcion" en Google Drive
-            $uploaded = $this->driveService->uploadFile($archivo, $nombreRemoto, $carpetaPlantillasId);
-
-            $plantilla = PlantillaDocumento::create([
-                'nombre' => $validated['nombre'],
-                'tipo_soporte' => $validated['tipo_soporte'],
-                'descripcion' => $validated['descripcion'] ?? null,
-                'ruta_drive_id' => $uploaded['id'],
-                'url_drive_vista' => $uploaded['webViewLink'] ?? "https://drive.google.com/file/d/{$uploaded['id']}/view",
-                'nombre_archivo_original' => $archivo->getClientOriginalName(),
-                'mime_type' => $uploaded['mime_type'] ?? $archivo->getMimeType(),
-                'tamanio_bytes' => $archivo->getSize(),
-                'es_obligatorio' => $request->boolean('es_obligatorio', true),
-                'solo_menor_edad' => $request->boolean('solo_menor_edad', false),
-                'activo' => true,
-                'subido_por' => $usuario ? $usuario->usuario_id : null,
-                'creado_en' => now(),
-                'actualizado_en' => now(),
-            ]);
-
-            return response()->json([
-                'status' => 'success',
-                'mensaje' => 'Plantilla de documento almacenada y sincronizada con Google Drive exitosamente.',
-                'data' => $plantilla,
-            ], Response::HTTP_CREATED);
-        } catch (Throwable $e) {
-            return response()->json([
-                'status' => 'error',
-                'mensaje' => 'Error al subir la plantilla a Google Drive: ' . $e->getMessage(),
-            ], Response::HTTP_INTERNAL_SERVER_ERROR);
-        }
+        return response()->json([
+            'error' => 'No está permitido subir nuevos formatos oficiales; solo se mantienen los formatos institucionales existentes.'
+        ], Response::HTTP_FORBIDDEN);
     }
 
     /**
-     * Actualizar metadatos de una plantilla.
+     * Actualizar únicamente la descripción y/o el documento de una plantilla oficial.
      */
     public function update(Request $request, int $id): JsonResponse
     {
         $plantilla = PlantillaDocumento::findOrFail($id);
 
         $validated = $request->validate([
-            'nombre' => 'sometimes|required|string|max:200',
             'descripcion' => 'nullable|string|max:1000',
-            'es_obligatorio' => 'nullable|boolean',
-            'solo_menor_edad' => 'nullable|boolean',
-            'activo' => 'nullable|boolean',
+            'archivo' => 'nullable|file|mimes:pdf,doc,docx,xls,xlsx|max:10240',
+        ], [
+            'archivo.mimes' => 'El documento debe ser PDF, Word (.doc, .docx) o Excel (.xls, .xlsx).',
+            'archivo.max' => 'El archivo no debe superar los 10 MB.',
         ]);
 
-        $plantilla->update(array_merge($validated, ['actualizado_en' => now()]));
+        if (array_key_exists('descripcion', $validated)) {
+            $plantilla->descripcion = $validated['descripcion'] !== null
+                ? trim($validated['descripcion'])
+                : null;
+        }
+
+        if ($request->hasFile('archivo')) {
+            $diskName = config('filesystems.repositorio_disk', 'repositorio');
+            $disk = Storage::disk($diskName);
+
+            if (
+                $plantilla->ruta_drive_id &&
+                !str_starts_with($plantilla->ruta_drive_id, 'PLANTILLA_') &&
+                $disk->exists($plantilla->ruta_drive_id)
+            ) {
+                $disk->delete($plantilla->ruta_drive_id);
+            }
+
+            $file = $request->file('archivo');
+            $rutaRelativa = $file->store('plantillas', $diskName);
+
+            $plantilla->ruta_drive_id = $rutaRelativa;
+            $plantilla->url_drive_vista = url('/api/archivos/descargar') . '?path=' . urlencode($rutaRelativa);
+            $plantilla->nombre_archivo_original = $file->getClientOriginalName();
+            $plantilla->mime_type = $file->getClientMimeType();
+            $plantilla->tamanio_bytes = $file->getSize();
+            $plantilla->subido_por = $request->user()?->usuario_id;
+        }
+
+        $plantilla->actualizado_en = now();
+        $plantilla->save();
 
         return response()->json([
             'status' => 'success',
-            'mensaje' => 'Plantilla actualizada exitosamente.',
+            'mensaje' => 'Formato oficial actualizado exitosamente.',
             'data' => $plantilla,
         ]);
     }

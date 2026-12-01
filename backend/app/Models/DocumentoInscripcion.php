@@ -36,6 +36,9 @@ class DocumentoInscripcion extends Model
         if (str_starts_with($this->ruta_relativa, 'http')) {
             return $this->ruta_relativa;
         }
+        if (env('FILESYSTEM_REPOSITORIO_DRIVER', 'local') === 'local') {
+            return url('/api/archivos/descargar?path=' . urlencode($this->ruta_relativa));
+        }
         return "https://drive.google.com/file/d/{$this->ruta_relativa}/view";
     }
 

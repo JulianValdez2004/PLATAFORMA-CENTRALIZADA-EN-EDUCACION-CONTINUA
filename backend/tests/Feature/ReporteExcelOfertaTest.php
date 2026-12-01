@@ -35,6 +35,7 @@ class ReporteExcelOfertaTest extends TestCase
             \Illuminate\Support\Facades\DB::statement("SELECT setval(pg_get_serial_sequence('tbl_liquidaciones_inscripcion', 'liquidacion_id'), coalesce(max(liquidacion_id), 1)) FROM tbl_liquidaciones_inscripcion;");
             \Illuminate\Support\Facades\DB::statement("SELECT setval(pg_get_serial_sequence('tbl_cuotas_inscripcion', 'cuota_id'), coalesce(max(cuota_id), 1)) FROM tbl_cuotas_inscripcion;");
             \Illuminate\Support\Facades\DB::statement("SELECT setval(pg_get_serial_sequence('tbl_docentes', 'docente_id'), coalesce(max(docente_id), 1)) FROM tbl_docentes;");
+            \Illuminate\Support\Facades\DB::statement("SELECT setval(pg_get_serial_sequence('tbl_categorias_ofertas', 'categoria_id'), coalesce(max(categoria_id), 1)) FROM tbl_categorias_ofertas;");
         }
     }
 
@@ -75,7 +76,7 @@ class ReporteExcelOfertaTest extends TestCase
     {
         $admin = $this->crearAdmin();
 
-        $cat = CategoriaOferta::firstOrCreate(['nombre' => 'Diplomado']);
+        $cat = CategoriaOferta::first() ?: CategoriaOferta::create(['nombre' => 'Diplomados']);
         $tipo = TipoInscripcion::firstOrCreate(['nombre' => 'Tecnología']);
         $periodo = PeriodoAcademico::firstOrCreate(
             ['anio' => 2026, 'periodo' => 1],
@@ -127,7 +128,7 @@ class ReporteExcelOfertaTest extends TestCase
 
         // Crear aspirante con inscripción y liquidación en cuotas
         $rolAspirante = Rol::firstOrCreate(['nombre' => 'aspirante'], ['descripcion' => 'Aspirante']);
-        $tipoAsp = TipoAspirante::firstOrCreate(['nombre' => 'Estudiante Activo']);
+        $tipoAsp = TipoAspirante::first() ?: TipoAspirante::create(['nombre' => 'Estudiante Activo Univalle']);
         $tipoDoc = TipoDocumentoIdentidad::first() ?: TipoDocumentoIdentidad::create(['nombre' => 'Cédula de Ciudadanía', 'codigo' => 'CC']);
         
         $random = Str::random(5);
@@ -155,7 +156,7 @@ class ReporteExcelOfertaTest extends TestCase
         $inscripcion = Inscripcion::create([
             'aspirante_id' => $aspirante->aspirante_id,
             'oferta_academica_id' => $oferta->oferta_academica_id,
-            'codigo_inscripcion' => 'INS-2026-001',
+            'codigo_inscripcion' => 'INS-2026-XLS-' . $random,
             'estado_inscripcion' => 'aprobada',
             'fecha_inscripcion' => now()->toDateString(),
         ]);

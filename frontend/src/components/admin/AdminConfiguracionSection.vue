@@ -14,7 +14,7 @@
           </p>
         </div>
 
-        <div class="header-actions">
+        <div v-if="tabActiva !== 'credenciales'" class="header-actions">
           <button
             type="button"
             class="btn-primary-action"
@@ -307,7 +307,7 @@
           </p>
         </div>
 
-        <div class="header-actions">
+        <div v-if="tabActiva !== 'credenciales'" class="header-actions">
           <button
             type="button"
             class="btn-primary-action"
@@ -375,6 +375,19 @@
             <line x1="12" y1="17" x2="12" y2="21" />
           </svg>
           <span>Parámetros de la Sede Palmira</span>
+        </button>
+
+        <button
+          type="button"
+          class="tab-btn"
+          :class="{ active: tabActiva === 'credenciales' }"
+          @click="tabActiva = 'credenciales'"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+          <span>Mis Credenciales</span>
         </button>
       </div>
 
@@ -625,6 +638,160 @@
           </div>
         </div>
       </div>
+
+      <!-- TAB 3 ADMIN: CAMBIO DE CREDENCIALES DEL ADMINISTRADOR -->
+      <div v-else-if="tabActiva === 'credenciales'" class="config-grid">
+        <div class="config-card form-card">
+          <div class="card-header">
+            <div class="card-title-group">
+              <h2 class="card-title">Credenciales de Acceso del Administrador</h2>
+              <p class="card-subtitle">
+                Actualice su correo de acceso, teléfono de contacto o contraseña institucional siguiendo las políticas de seguridad.
+              </p>
+            </div>
+          </div>
+
+          <form @submit.prevent="guardarCredencialesAdmin" class="config-form">
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label" for="admin-cred-correo">Correo de Acceso <span class="required">*</span></label>
+                <input
+                  id="admin-cred-correo"
+                  v-model="formAdminCred.correo"
+                  type="email"
+                  class="form-input"
+                  placeholder="ejemplo@correounivalle.edu.co"
+                  required
+                />
+              </div>
+
+              <div class="form-group col-6">
+                <label class="form-label" for="admin-cred-tel">Teléfono de Contacto</label>
+                <input
+                  id="admin-cred-tel"
+                  :value="formAdminCred.telefono"
+                  @input="formAdminCred.telefono = $event.target.value.replace(/\D/g, '')"
+                  type="tel"
+                  inputmode="numeric"
+                  maxlength="15"
+                  class="form-input"
+                  placeholder="Ej: 3157891234"
+                />
+              </div>
+            </div>
+
+            <div class="divider-line"></div>
+
+            <div class="form-section-header">
+              <span class="sub-heading">Cambio de Contraseña (Opcional)</span>
+              <p class="section-hint-text">Complete estos campos únicamente si desea cambiar su clave de acceso actual.</p>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="admin-pass-act">Contraseña Actual:</label>
+              <div class="password-input-wrap">
+                <input
+                  id="admin-pass-act"
+                  v-model="formAdminCred.password_actual"
+                  :type="verPassAdmin.actual ? 'text' : 'password'"
+                  autocomplete="current-password"
+                  class="form-input has-eye-btn"
+                  placeholder="Ingrese su contraseña actual para verificar su identidad"
+                />
+                <button
+                  type="button"
+                  class="btn-toggle-eye"
+                  @click="verPassAdmin.actual = !verPassAdmin.actual"
+                  :title="verPassAdmin.actual ? 'Ocultar contraseña' : 'Ver contraseña'"
+                >
+                  <svg v-if="verPassAdmin.actual" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                    <line x1="1" y1="1" x2="23" y2="23" />
+                  </svg>
+                  <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="form-group col-6">
+                <label class="form-label" for="admin-pass-new">Nueva Contraseña:</label>
+                <div class="password-input-wrap">
+                  <input
+                    id="admin-pass-new"
+                    v-model="formAdminCred.password_nuevo"
+                    :type="verPassAdmin.nueva ? 'text' : 'password'"
+                    autocomplete="new-password"
+                    class="form-input has-eye-btn"
+                    placeholder="Ej: Univalle2026*"
+                  />
+                  <button
+                    type="button"
+                    class="btn-toggle-eye"
+                    @click="verPassAdmin.nueva = !verPassAdmin.nueva"
+                    :title="verPassAdmin.nueva ? 'Ocultar contraseña' : 'Ver contraseña'"
+                  >
+                    <svg v-if="verPassAdmin.nueva" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                    <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  </button>
+                </div>
+                <span class="field-hint">Mínimo 8 caracteres, 1 mayúscula, 1 número y 1 carácter especial (ej. @, #, *, !).</span>
+              </div>
+
+              <div class="form-group col-6">
+                <label class="form-label" for="admin-pass-conf">Repetir Nueva Contraseña:</label>
+                <div class="password-input-wrap">
+                  <input
+                    id="admin-pass-conf"
+                    v-model="formAdminCred.password_confirmacion"
+                    :type="verPassAdmin.conf ? 'text' : 'password'"
+                    autocomplete="new-password"
+                    class="form-input has-eye-btn"
+                    placeholder="Repita la nueva contraseña"
+                  />
+                  <button
+                    type="button"
+                    class="btn-toggle-eye"
+                    @click="verPassAdmin.conf = !verPassAdmin.conf"
+                    :title="verPassAdmin.conf ? 'Ocultar contraseña' : 'Ver contraseña'"
+                  >
+                    <svg v-if="verPassAdmin.conf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                    <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  </button>
+                </div>
+                <span v-if="estadoPassAdmin === 'coincide'" class="match-hint match-ok">✓ Las contraseñas coinciden</span>
+                <span v-else-if="estadoPassAdmin === 'no_coincide'" class="match-hint match-err">✕ Las contraseñas no coinciden</span>
+              </div>
+            </div>
+
+            <div class="form-actions-footer">
+              <button
+                type="submit"
+                class="btn-primary-action"
+                :disabled="guardandoCredenciales"
+              >
+                <span v-if="guardandoCredenciales" class="spinner-micro"></span>
+                <span>{{ guardandoCredenciales ? 'Actualizando...' : 'Actualizar Credenciales' }}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
     </template>
   </div>
 </template>
@@ -669,6 +836,27 @@ const formMonitor = reactive({
 const guardandoMonitor = ref(false)
 const mensajeExitoMonitor = ref('')
 const mensajeErrorMonitor = ref('')
+
+// Credenciales de Administrador
+const formAdminCred = reactive({
+  correo: '',
+  telefono: '',
+  password_actual: '',
+  password_nuevo: '',
+  password_confirmacion: '',
+})
+const guardandoCredenciales = ref(false)
+const verPassAdmin = reactive({
+  actual: false,
+  nueva: false,
+  conf: false,
+})
+const regexPassSegura = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/
+const estadoPassAdmin = computed(() => {
+  if (!formAdminCred.password_nuevo && !formAdminCred.password_confirmacion) return ''
+  if (!formAdminCred.password_confirmacion) return 'pendiente'
+  return formAdminCred.password_nuevo === formAdminCred.password_confirmacion ? 'coincide' : 'no_coincide'
+})
 
 const usuarioActual = computed(() => {
   return authStore.user || JSON.parse(localStorage.getItem('sia_user') || '{}')
@@ -741,8 +929,69 @@ function sincronizarFormulario() {
   form.whatsapp = d.whatsapp || ''
   form.enlace_preguntas_frecuentes = d.enlace_preguntas_frecuentes || ''
 
-  // Sincronizar datos de monitor
+  // Sincronizar datos de monitor y admin
   formMonitor.telefono = monitorInfo.value.numero_telefono || usuarioActual.value.telefono || ''
+  formAdminCred.correo = usuarioActual.value.correo || ''
+  formAdminCred.telefono = usuarioActual.value.administrador?.telefono || usuarioActual.value.telefono || ''
+}
+
+async function guardarCredencialesAdmin() {
+  mensajeExito.value = ''
+  mensajeError.value = ''
+
+  if (!formAdminCred.correo.trim()) {
+    mensajeError.value = 'El correo de acceso es obligatorio.'
+    return
+  }
+
+  if (formAdminCred.password_nuevo) {
+    if (!formAdminCred.password_actual) {
+      mensajeError.value = 'Debe ingresar su contraseña actual para establecer una nueva contraseña.'
+      return
+    }
+    if (!regexPassSegura.test(formAdminCred.password_nuevo)) {
+      mensajeError.value = 'La nueva contraseña no cumple con el formato: mínimo 8 caracteres, al menos 1 letra mayúscula, 1 número y 1 carácter especial (ej. @, #, *, !).'
+      return
+    }
+    if (formAdminCred.password_nuevo !== formAdminCred.password_confirmacion) {
+      mensajeError.value = 'Las contraseñas no coinciden. Verifica que ambas sean iguales.'
+      return
+    }
+  }
+
+  guardandoCredenciales.value = true
+  try {
+    const payload = {
+      correo: formAdminCred.correo.trim().toLowerCase(),
+      telefono: formAdminCred.telefono.trim() || null,
+    }
+    if (formAdminCred.password_nuevo) {
+      payload.password_actual = formAdminCred.password_actual
+      payload.password_nuevo = formAdminCred.password_nuevo
+    }
+
+    const res = await apiClient.put('/auth/perfil', payload)
+    if (res.data?.usuario && authStore.user) {
+      authStore.user = res.data.usuario
+      localStorage.setItem('sia_user', JSON.stringify(res.data.usuario))
+    }
+    formAdminCred.password_actual = ''
+    formAdminCred.password_nuevo = ''
+    formAdminCred.password_confirmacion = ''
+    mensajeExito.value = res.data?.mensaje || 'Credenciales actualizadas exitosamente.'
+    setTimeout(() => {
+      mensajeExito.value = ''
+    }, 5000)
+  } catch (err) {
+    if (err.response?.data?.errors) {
+      const firstErr = Object.values(err.response.data.errors)[0]
+      mensajeError.value = Array.isArray(firstErr) ? firstErr[0] : firstErr
+    } else {
+      mensajeError.value = err.response?.data?.error || err.response?.data?.message || 'Error al actualizar las credenciales.'
+    }
+  } finally {
+    guardandoCredenciales.value = false
+  }
 }
 
 function restablecerPredeterminados() {
@@ -865,14 +1114,16 @@ onMounted(async () => {
 }
 
 .page-title {
-  font-size: 1.5rem;
-  font-weight: 700;
+  font-size: 22px;
+  font-weight: 800;
   color: #0F172A;
+  letter-spacing: -0.4px;
+  line-height: 1.2;
   margin: 0;
 }
 
 .page-subtitle {
-  font-size: 0.875rem;
+  font-size: 13.5px;
   color: #64748B;
   margin: 4px 0 0;
 }
@@ -1489,5 +1740,53 @@ onMounted(async () => {
     flex-direction: column;
     gap: 12px;
   }
+}
+
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.form-input.has-eye-btn {
+  padding-right: 40px;
+}
+
+.btn-toggle-eye {
+  position: absolute;
+  right: 10px;
+  background: transparent;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.btn-toggle-eye:hover {
+  color: #0b1c30;
+}
+
+.btn-toggle-eye svg {
+  width: 17px;
+  height: 17px;
+}
+
+.match-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.match-hint.match-ok {
+  color: #059669;
+}
+
+.match-hint.match-err {
+  color: #dc2626;
 }
 </style>

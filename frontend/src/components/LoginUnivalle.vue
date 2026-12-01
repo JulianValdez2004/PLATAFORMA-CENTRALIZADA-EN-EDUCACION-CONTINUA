@@ -100,7 +100,7 @@
               <h3>¡Sesión Activa en el SIA!</h3>
             </div>
             <p class="auth-user-info">
-              Has iniciado sesión correctamente como <strong>{{ authStore.user?.nombre_usuario }}</strong>
+              Has iniciado sesión correctamente como <strong>{{ authStore.user?.correo }}</strong>
               <span class="user-role-pill">{{ authStore.user?.rol }}</span>
             </p>
             <p class="auth-email">{{ authStore.user?.correo }}</p>
@@ -340,7 +340,7 @@ async function handleLogin() {
 }
 
 function handleContinue() {
-  alert(`Bienvenido, ${authStore.user?.nombre_usuario}. Redirigiendo al panel de ${authStore.user?.perfil_activo}...`)
+  alert(`Bienvenido, ${authStore.user?.correo}. Redirigiendo al panel de ${authStore.user?.perfil_activo}...`)
 }
 
 function notifyAction(action) {

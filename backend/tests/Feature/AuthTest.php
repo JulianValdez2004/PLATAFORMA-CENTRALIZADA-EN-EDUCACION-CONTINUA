@@ -181,6 +181,21 @@ class AuthTest extends TestCase
 
     public function test_aspirante_actualiza_contacto_correo_y_password_sin_modificar_identidad(): void
     {
+        $userDemo = \App\Models\Usuario::where('nombre_usuario', 'aspirante.demo')->first();
+        if ($userDemo && !$userDemo->aspirante) {
+            \App\Models\Aspirante::create([
+                'usuario_id' => $userDemo->usuario_id,
+                'tipo_aspirante_id' => \App\Models\TipoAspirante::first()?->tipo_aspirante_id ?? 1,
+                'tipo_documento_id' => \App\Models\TipoDocumentoIdentidad::first()?->tipo_documento_id ?? 1,
+                'numero_documento' => '1144000999',
+                'nombres' => 'Aspirante',
+                'apellidos' => 'Demo',
+                'fecha_nacimiento' => '1995-05-10',
+                'ciudad' => 'Palmira',
+                'genero' => 'Otro',
+            ]);
+        }
+
         $loginRes = $this->postJson('/api/auth/login', [
             'login' => 'aspirante.demo',
             'password' => 'Aspirante2026*',

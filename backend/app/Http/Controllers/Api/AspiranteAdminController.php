@@ -73,8 +73,7 @@ class AspiranteAdminController extends Controller
                   ->orWhere('apellidos', 'ILIKE', $term)
                   ->orWhere('numero_documento', 'ILIKE', $term)
                   ->orWhereHas('usuario', function ($qu) use ($term) {
-                      $qu->where('correo', 'ILIKE', $term)
-                         ->orWhere('nombre_usuario', 'ILIKE', $term);
+                      $qu->where('correo', 'ILIKE', $term);
                   });
             });
         }
@@ -159,7 +158,6 @@ class AspiranteAdminController extends Controller
                 'apellidos' => $asp->apellidos,
                 'nombres_apellidos' => trim("{$asp->nombres} {$asp->apellidos}"),
                 'correo' => $asp->usuario->correo ?? null,
-                'nombre_usuario' => $asp->usuario->nombre_usuario ?? null,
                 'estado_cuenta' => $asp->usuario->estado_cuenta ?? 'activo',
                 'ciudad' => $asp->ciudad ?? 'Palmira',
                 'genero' => $asp->genero ?? 'No especificado',
@@ -300,7 +298,6 @@ class AspiranteAdminController extends Controller
                 'apellidos' => $asp->apellidos,
                 'nombres_apellidos' => trim("{$asp->nombres} {$asp->apellidos}"),
                 'correo' => $asp->usuario->correo ?? null,
-                'nombre_usuario' => $asp->usuario->nombre_usuario ?? null,
                 'estado_cuenta' => $asp->usuario->estado_cuenta ?? 'activo',
                 'ciudad' => $asp->ciudad ?? 'Palmira',
                 'genero' => $asp->genero ?? 'No especificado',
@@ -410,12 +407,12 @@ class AspiranteAdminController extends Controller
             'tipo_documento_id' => 'required|integer|exists:tbl_tipos_documento_identidad,tipo_documento_id',
             'numero_documento' => "required|string|max:30|unique:tbl_aspirantes,numero_documento,{$asp->aspirante_id},aspirante_id",
             'correo' => "required|email|max:150|unique:usuarios,correo,{$usuario->usuario_id},usuario_id",
-            'tipo_aspirante_id' => 'required|integer|exists:tbl_tipos_aspirante,tipo_aspirante_id',
+            'tipo_aspirante_id' => 'required|integer|exists:tbl_tipos_aspirantes,tipo_aspirante_id',
             'ciudad' => 'nullable|string|max:100',
             'telefono' => 'nullable|string|max:30',
             'direccion' => 'nullable|string|max:200',
             'fecha_nacimiento' => 'nullable|date',
-            'nueva_contrasena' => 'nullable|string|min:8',
+            'nueva_contrasena' => ['nullable', 'string', 'min:8', 'regex:/^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/'],
         ]);
 
         DB::transaction(function () use ($asp, $usuario, $validated) {

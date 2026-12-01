@@ -49,6 +49,8 @@ const modalModo = ref('crear') // 'crear' | 'editar'
 const usuarioEditandoId = ref(null)
 const guardando = ref(false)
 const errorModal = ref('')
+const mostrarPassword = ref(false)
+const mostrarPasswordConfirmacion = ref(false)
 
 const formInicial = () => ({
   rol: 'administrador',
@@ -57,6 +59,7 @@ const formInicial = () => ({
   correo: '',
   telefono: '',
   password: '',
+  password_confirmacion: '',
   cargo: '',
   es_estudiante: true,
   carrera_id: null,
@@ -215,6 +218,8 @@ function abrirModalCrear() {
     formUsuario.carrera = carreras.value[0].nombre
   }
   errorModal.value = ''
+  mostrarPassword.value = false
+  mostrarPasswordConfirmacion.value = false
   modalAbierto.value = true
 }
 
@@ -227,6 +232,9 @@ function abrirModalEditar(u) {
   formUsuario.correo = u.correo || ''
   formUsuario.telefono = u.telefono || ''
   formUsuario.password = '' // Opcional en edición
+  formUsuario.password_confirmacion = ''
+  mostrarPassword.value = false
+  mostrarPasswordConfirmacion.value = false
   formUsuario.cargo = u.cargo || ''
   formUsuario.es_estudiante = Boolean(u.es_estudiante)
   formUsuario.carrera_id = u.carrera_id || (carreras.value[0]?.carrera_id || null)
@@ -256,6 +264,14 @@ function filtrarSoloNumeros(campo, e) {
   formUsuario[campo] = limpio
 }
 
+const regexPasswordSegura = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/
+
+const estadoConfirmacionPassword = computed(() => {
+  if (!formUsuario.password && !formUsuario.password_confirmacion) return ''
+  if (!formUsuario.password_confirmacion) return 'pendiente'
+  return formUsuario.password === formUsuario.password_confirmacion ? 'coincide' : 'no_coincide'
+})
+
 async function enviarFormulario() {
   errorModal.value = ''
 
@@ -265,9 +281,16 @@ async function enviarFormulario() {
     return
   }
 
-  if (modalModo.value === 'crear' && (!formUsuario.password || formUsuario.password.trim().length < 8)) {
-    errorModal.value = 'Debes ingresar una contraseña de al menos 8 caracteres.'
-    return
+  const passwordIngresada = formUsuario.password || ''
+  if (modalModo.value === 'crear' || passwordIngresada.length > 0) {
+    if (!regexPasswordSegura.test(passwordIngresada)) {
+      errorModal.value = 'La contraseña no cumple con el formato requerido: debe tener mínimo 8 caracteres, al menos una letra mayúscula, un número y un carácter especial (ej. @, #, *, $, !).'
+      return
+    }
+    if (passwordIngresada !== formUsuario.password_confirmacion) {
+      errorModal.value = 'Las contraseñas no coinciden. Verifica que ambos campos tengan exactamente la misma contraseña.'
+      return
+    }
   }
 
   guardando.value = true
@@ -393,6 +416,24 @@ onUnmounted(() => {
 
 <template>
   <div class="admin-usuarios-container">
+    <!-- Header de sección estandarizado -->
+    <div class="section-top-header">
+      <div class="title-block">
+        <h2 class="section-title">Directorio de Administradores y Monitores</h2>
+        <p class="section-subtitle">
+          Gestiona el personal con acceso a funciones operativas y directivas (excluye aspirantes).
+        </p>
+      </div>
+
+      <button type="button" class="btn-primary-create" @click="abrirModalCrear" id="btn-nuevo-usuario">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+        <span>Crear nuevo usuario</span>
+      </button>
+    </div>
+
     <!-- 1. MÉTRICAS CLAVE SUPERIORES (ESTILO ESTANDARIZADO ASPIRANTES) -->
     <div class="metricas-grid">
       <!-- Total Personal -->
@@ -479,22 +520,6 @@ onUnmounted(() => {
 
     <!-- 2. BARRA DE HERRAMIENTAS Y CONTROL -->
     <section class="toolbar-box">
-      <div class="toolbar-header-row">
-        <div>
-          <h2 class="section-title">Directorio de Administradores y Monitores</h2>
-          <p class="section-description">
-            Gestiona el personal con acceso a funciones operativas y directivas (excluye aspirantes).
-          </p>
-        </div>
-
-        <button type="button" class="btn-primary-create" @click="abrirModalCrear" id="btn-nuevo-usuario">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <line x1="12" y1="5" x2="12" y2="19" />
-            <line x1="5" y1="12" x2="19" y2="12" />
-          </svg>
-          <span>Crear nuevo usuario</span>
-        </button>
-      </div>
 
       <!-- Fila de Filtros y Búsqueda -->
       <div class="filters-action-row">
@@ -730,7 +755,8 @@ onUnmounted(() => {
                   title="Editar datos del usuario"
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                   </svg>
                 </button>
 
@@ -742,15 +768,14 @@ onUnmounted(() => {
                   @click="solicitarToggleEstado(u)"
                   :title="u.estado_cuenta === 'activo' ? 'Bloquear / Inactivar usuario' : 'Desbloquear / Activar usuario'"
                 >
-                  <!-- Ícono si está activo: candado para bloquear -->
+                  <!-- Inhabilitar Icon -->
                   <svg v-if="u.estado_cuenta === 'activo'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
                   </svg>
-                  <!-- Ícono si está bloqueado: candado abierto para activar -->
+                  <!-- Habilitar Icon -->
                   <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-                    <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+                    <polyline points="20 6 9 17 4 12" />
                   </svg>
                 </button>
               </div>
@@ -931,15 +956,75 @@ onUnmounted(() => {
                 <label class="field-label">
                   {{ modalModo === 'crear' ? 'Contraseña Temporal *' : 'Nueva Contraseña (Opcional)' }}
                 </label>
-                <input
-                  type="password"
-                  v-model="formUsuario.password"
-                  autocomplete="new-password"
-                  class="field-text-input"
-                  :placeholder="modalModo === 'crear' ? 'Mínimo 8 caracteres' : 'Dejar en blanco para conservar la actual'"
-                  :required="modalModo === 'crear'"
-                />
+                <div class="password-input-wrap">
+                  <input
+                    :type="mostrarPassword ? 'text' : 'password'"
+                    v-model="formUsuario.password"
+                    autocomplete="new-password"
+                    class="field-text-input has-eye-btn"
+                    :placeholder="modalModo === 'crear' ? 'Ej: Univalle2026*' : 'Dejar en blanco para conservar la actual'"
+                    :required="modalModo === 'crear'"
+                  />
+                  <button
+                    type="button"
+                    class="btn-toggle-eye"
+                    @click="mostrarPassword = !mostrarPassword"
+                    :title="mostrarPassword ? 'Ocultar contraseña' : 'Ver contraseña'"
+                  >
+                    <svg v-if="mostrarPassword" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                    <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  </button>
+                </div>
+                <span class="password-format-hint">
+                  Mínimo 8 caracteres, 1 mayúscula, 1 número y 1 carácter especial (ej. @, #, *, !).
+                </span>
               </div>
+            </div>
+
+            <div v-if="modalModo === 'crear' || formUsuario.password" class="form-row-2" style="margin-top: 0.75rem;">
+              <div class="field-item">
+                <label class="field-label">
+                  Repetir Contraseña <span class="req">*</span>
+                </label>
+                <div class="password-input-wrap">
+                  <input
+                    :type="mostrarPasswordConfirmacion ? 'text' : 'password'"
+                    v-model="formUsuario.password_confirmacion"
+                    autocomplete="new-password"
+                    class="field-text-input has-eye-btn"
+                    placeholder="Repite la contraseña exactamente"
+                    :required="modalModo === 'crear' || Boolean(formUsuario.password)"
+                  />
+                  <button
+                    type="button"
+                    class="btn-toggle-eye"
+                    @click="mostrarPasswordConfirmacion = !mostrarPasswordConfirmacion"
+                    :title="mostrarPasswordConfirmacion ? 'Ocultar contraseña' : 'Ver contraseña'"
+                  >
+                    <svg v-if="mostrarPasswordConfirmacion" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                    <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  </button>
+                </div>
+                <span v-if="estadoConfirmacionPassword === 'coincide'" class="match-hint match-ok">
+                  ✓ Las contraseñas coinciden
+                </span>
+                <span v-else-if="estadoConfirmacionPassword === 'no_coincide'" class="match-hint match-err">
+                  ✕ Las contraseñas no coinciden
+                </span>
+              </div>
+              <div></div>
             </div>
 
             <!-- Paso 3: Datos Específicos según Rol -->
@@ -1365,17 +1450,26 @@ onUnmounted(() => {
   flex-wrap: wrap;
 }
 
-.section-title {
-  font-size: 18px;
-  font-weight: 800;
-  color: #0b1c30;
-  letter-spacing: -0.2px;
+.section-top-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
 }
 
-.section-description {
-  font-size: 13px;
-  color: #64748b;
-  margin-top: 2px;
+.section-title {
+  font-size: 22px;
+  font-weight: 800;
+  color: #0F172A;
+  letter-spacing: -0.4px;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.section-subtitle {
+  font-size: 13.5px;
+  color: #64748B;
+  margin: 4px 0 0;
 }
 
 .btn-primary-create {
@@ -2674,5 +2768,61 @@ onUnmounted(() => {
   .form-fields-grid-2 {
     grid-template-columns: 1fr;
   }
+}
+
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.field-text-input.has-eye-btn {
+  padding-right: 40px;
+}
+
+.btn-toggle-eye {
+  position: absolute;
+  right: 10px;
+  background: transparent;
+  border: none;
+  color: #64748b;
+  cursor: pointer;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.btn-toggle-eye:hover {
+  color: #0b1c30;
+}
+
+.btn-toggle-eye svg {
+  width: 17px;
+  height: 17px;
+}
+
+.password-format-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.74rem;
+  color: #64748b;
+  line-height: 1.35;
+}
+
+.match-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.match-hint.match-ok {
+  color: #059669;
+}
+
+.match-hint.match-err {
+  color: #dc2626;
 }
 </style>

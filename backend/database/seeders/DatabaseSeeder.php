@@ -14,10 +14,8 @@ class DatabaseSeeder extends Seeder
             TipoDocumentoIdentidadSeeder::class,
             DescuentoSeeder::class,
             CarreraUnivalleSeeder::class,
+            CategoriaOfertaSeeder::class,
             PlantillaDocumentoSeeder::class,
-            UsuarioSeeder::class,
-            OfertaAcademicaSeeder::class,
-            InscripcionSeeder::class,
         ]);
     }
 }

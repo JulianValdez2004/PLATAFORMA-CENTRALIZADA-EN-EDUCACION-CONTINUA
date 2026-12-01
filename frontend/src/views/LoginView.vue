@@ -117,7 +117,7 @@
                 </svg>
               </div>
               <h3>Sesión Activa</h3>
-              <p>Has iniciado sesión como <strong>{{ authStore.user?.nombres_apellidos || authStore.user?.nombre_usuario }}</strong>.</p>
+              <p>Has iniciado sesión como <strong>{{ authStore.user?.nombres_apellidos || authStore.user?.correo }}</strong>.</p>
               <span class="badge-role">{{ authStore.user?.rol?.nombre || 'Usuario' }}</span>
 
               <div class="session-actions">

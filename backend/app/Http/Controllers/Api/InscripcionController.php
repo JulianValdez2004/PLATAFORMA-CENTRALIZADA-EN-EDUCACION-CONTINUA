@@ -178,8 +178,8 @@ class InscripcionController extends Controller
                 $nombres = $usuario->administrador->nombres ?? $nombres;
                 $apellidos = $usuario->administrador->apellidos ?? $apellidos;
                 $telefono = $usuario->administrador->telefono ?? $telefono;
-            } elseif (!empty($usuario->nombre_usuario)) {
-                $nombres = ucfirst($usuario->nombre_usuario);
+            } elseif (!empty($usuario->correo)) {
+                $nombres = ucfirst(explode('@', $usuario->correo)[0]);
             }
 
             $numDoc = '1118' . str_pad((string) $usuario->usuario_id, 6, '0', STR_PAD_LEFT);
@@ -208,9 +208,19 @@ class InscripcionController extends Controller
 
         $oferta = OfertaAcademica::findOrFail($validated['oferta_academica_id']);
 
-        // Validar que el aspirante no se inscriba dos veces en el mismo programa académico
+        OfertaAcademica::sincronizarEstadosVencidos();
+        $oferta->refresh();
+
+        if (!$oferta->estaInscripcionAbierta()) {
+            return response()->json([
+                'error' => 'Las inscripciones para este programa académico no están abiertas o han finalizado.'
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        // Validar que el aspirante no se inscriba dos veces en el mismo programa académico (salvo que la anterior esté rechazada)
         $inscripcionExistente = Inscripcion::where('aspirante_id', $aspirante->aspirante_id)
             ->where('oferta_academica_id', $oferta->oferta_academica_id)
+            ->whereRaw('LOWER(estado_inscripcion) != ?', ['rechazada'])
             ->first();
 
         if ($inscripcionExistente) {

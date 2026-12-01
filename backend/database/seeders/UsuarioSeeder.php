@@ -21,7 +21,6 @@ class UsuarioSeeder extends Seeder
         $usuarios = [
             [
                 'rol_id' => $rolSuperadmin,
-                'nombre_usuario' => 'admin.palmira',
                 'correo' => 'admin.palmira@correounivalle.edu.co',
                 'password_hash' => Hash::make('AdminUnivalle2026*'),
                 'estado_cuenta' => 'activo',
@@ -29,7 +28,6 @@ class UsuarioSeeder extends Seeder
             ],
             [
                 'rol_id' => $rolMonitor,
-                'nombre_usuario' => 'monitor.palmira',
                 'correo' => 'monitor.palmira@correounivalle.edu.co',
                 'password_hash' => Hash::make('MonitorUnivalle2026*'),
                 'estado_cuenta' => 'activo',
@@ -37,7 +35,6 @@ class UsuarioSeeder extends Seeder
             ],
             [
                 'rol_id' => $rolAspirante,
-                'nombre_usuario' => 'aspirante.demo',
                 'correo' => 'aspirante.demo@gmail.com',
                 'password_hash' => Hash::make('Aspirante2026*'),
                 'estado_cuenta' => 'activo',
@@ -53,9 +50,9 @@ class UsuarioSeeder extends Seeder
                 ['correo' => $u['correo']],
                 $u
             );
-            if ($u['nombre_usuario'] === 'admin.palmira') {
+            if ($u['correo'] === 'admin.palmira@correounivalle.edu.co') {
                 $adminUserId = $user->usuario_id;
-            } elseif ($u['nombre_usuario'] === 'monitor.palmira') {
+            } elseif ($u['correo'] === 'monitor.palmira@correounivalle.edu.co') {
                 $monitorUserId = $user->usuario_id;
             }
         }

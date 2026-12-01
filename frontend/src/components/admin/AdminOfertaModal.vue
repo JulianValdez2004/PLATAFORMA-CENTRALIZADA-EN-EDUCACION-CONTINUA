@@ -119,12 +119,20 @@ const costoHonorariosDocente = computed(() => {
   return valorHora * horas
 })
 
+const gastoImprevistos = computed(() => {
+  const cupoMax = parseInt(form.cupo_maximo, 10) || 0
+  const precio = parseFloat(form.precio_base_raw) || 0
+  return Math.round(cupoMax * precio * 0.05)
+})
+
 // Viabilidad financiera y cálculo de mínimo de inscritos
 const viabilidad = computed(() => {
   const precio = form.precio_base_raw || 0
   const recMin = form.recaudacion_minima_raw || 0
   const cupoMax = parseInt(form.cupo_maximo, 10) || 0
   const honorarios = costoHonorariosDocente.value
+  const imprevistos = gastoImprevistos.value
+  const costoTotal = honorarios + imprevistos
 
   let minimoInscritos = 0
   if (precio > 0 && recMin > 0) {
@@ -133,14 +141,14 @@ const viabilidad = computed(() => {
 
   const porcentajeCupo = cupoMax > 0 ? Math.round((minimoInscritos / cupoMax) * 100) : 0
   const superaCupo = cupoMax > 0 && minimoInscritos > cupoMax
-  const menorQueDocente = honorarios > 0 && recMin > 0 && recMin < honorarios
+  const menorQueDocente = costoTotal > 0 && recMin > 0 && recMin < costoTotal
 
   let esViable = true
   let alertaTexto = ''
 
   if (menorQueDocente) {
     esViable = false
-    alertaTexto = `La recaudación mínima (${formatMoney(recMin)}) no cubre los honorarios del docente (${formatMoney(honorarios)}).`
+    alertaTexto = `La recaudación mínima (${formatMoney(recMin)}) no cubre los costos operativos (${formatMoney(costoTotal)} = Docentes: ${formatMoney(honorarios)} + Imprevistos 5%: ${formatMoney(imprevistos)}).`
   } else if (superaCupo) {
     esViable = false
     alertaTexto = `El mínimo requerido (${minimoInscritos} inscritos) supera el cupo máximo ofertado (${cupoMax} cupos).`
@@ -185,22 +193,22 @@ function poblarFormulario() {
     form.descripcion = o.descripcion || ''
   } else {
     form.nombre = ''
-    form.categoria_id = categorias.value[0]?.categoria_id || ''
-    form.tipo_inscripcion_id = tiposInscripcion.value[0]?.tipo_inscripcion_id || ''
-    form.modalidad = 'Virtual'
-    form.periodo_academico_id = periodosAcademicos.value[0]?.periodo_academico_id || ''
-    form.docente_id = docentes.value[0]?.docente_id || ''
-    form.intensidad_horaria = 40
-    form.cupo_maximo = 30
+    form.categoria_id = ''
+    form.tipo_inscripcion_id = ''
+    form.modalidad = ''
+    form.periodo_academico_id = ''
+    form.docente_id = ''
+    form.intensidad_horaria = ''
+    form.cupo_maximo = ''
     form.precio_base_raw = 0
     form.recaudacion_minima_raw = 0
     form.precio_base_formatted = ''
     form.recaudacion_minima_formatted = ''
-    form.fecha_apertura = '2026-02-01'
-    form.fecha_cierre_inscripciones = '2026-04-30'
-    form.fecha_inicio = '2026-05-10'
-    form.fecha_fin = '2026-06-20'
-    form.estado_oferta_id = 1
+    form.fecha_apertura = ''
+    form.fecha_cierre_inscripciones = ''
+    form.fecha_inicio = ''
+    form.fecha_fin = ''
+    form.estado_oferta_id = ''
     form.imagen_url = ''
     form.descripcion = ''
   }
@@ -401,6 +409,7 @@ async function guardarOferta() {
               <div class="form-field">
                 <label class="field-label">Categoría <span class="required">*</span></label>
                 <select v-model="form.categoria_id" class="field-select" required>
+                  <option value="" disabled>Selecciona una categoría</option>
                   <option v-for="cat in categorias" :key="cat.categoria_id" :value="cat.categoria_id">
                     {{ cat.nombre }}
                   </option>
@@ -410,6 +419,7 @@ async function guardarOferta() {
               <div class="form-field">
                 <label class="field-label">Tipo Inscripción (Área) <span class="required">*</span></label>
                 <select v-model="form.tipo_inscripcion_id" class="field-select" required>
+                  <option value="" disabled>Selecciona un tipo de inscripción</option>
                   <option v-for="tipo in tiposInscripcion" :key="tipo.tipo_inscripcion_id" :value="tipo.tipo_inscripcion_id">
                     {{ tipo.nombre }}
                   </option>
@@ -422,6 +432,7 @@ async function guardarOferta() {
               <div class="form-field">
                 <label class="field-label">Modalidad <span class="required">*</span></label>
                 <select v-model="form.modalidad" class="field-select" required>
+                  <option value="" disabled>Selecciona una modalidad</option>
                   <option value="Virtual">Virtual</option>
                   <option value="Presencial">Presencial</option>
                 </select>
@@ -430,6 +441,7 @@ async function guardarOferta() {
               <div class="form-field">
                 <label class="field-label">Periodo Académico <span class="required">*</span></label>
                 <select v-model="form.periodo_academico_id" class="field-select" required>
+                  <option value="" disabled>Selecciona un periodo académico</option>
                   <option v-for="per in periodosAcademicos" :key="per.periodo_academico_id" :value="per.periodo_academico_id">
                     {{ per.codigo || `${per.anio}-${per.periodo}` }}
                   </option>
@@ -662,6 +674,7 @@ async function guardarOferta() {
             <div class="form-field">
               <label class="field-label">Estado de la Oferta <span class="required">*</span></label>
               <select v-model="form.estado_oferta_id" class="field-select" required>
+                <option value="" disabled>Selecciona un estado</option>
                 <option v-for="est in estadosOferta" :key="est.estado_oferta_id" :value="est.estado_oferta_id">
                   {{ est.nombre }}
                 </option>

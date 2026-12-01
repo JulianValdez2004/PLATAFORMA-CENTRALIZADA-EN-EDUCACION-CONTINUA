@@ -17,6 +17,67 @@ const metricas = ref({
 const cargando = ref(false)
 const errorCarga = ref('')
 
+// Pestaña activa: 'directorio' | 'pagos'
+const tabActiva = ref('directorio')
+
+// Estado para pestaña de Pagos por Periodo
+const pagosDocentes = ref([])
+const periodosPago = ref([])
+const filtroPeriodoPago = ref('')
+const busquedaPago = ref('')
+const cargandoPagos = ref(false)
+const totalGeneralPagado = ref(0)
+const docentePagoExpandidoId = ref(null)
+
+async function cargarPagosDocentes(silencioso = false) {
+  if (!silencioso) cargandoPagos.value = true
+  try {
+    const params = {}
+    if (filtroPeriodoPago.value) params.periodo_academico_id = filtroPeriodoPago.value
+    if (busquedaPago.value.trim()) params.q = busquedaPago.value.trim()
+
+    const res = await apiClient.get('/admin/docentes/pagos-por-periodo', { params })
+    if (res.data) {
+      periodosPago.value = res.data.periodos || []
+      if (!filtroPeriodoPago.value && res.data.periodo_seleccionado) {
+        filtroPeriodoPago.value = String(res.data.periodo_seleccionado)
+      }
+      pagosDocentes.value = res.data.data || []
+      totalGeneralPagado.value = Number(res.data.total_general_pagado || 0)
+    }
+  } catch (err) {
+    console.error('Error cargando pagos a docentes por periodo:', err)
+  } finally {
+    cargandoPagos.value = false
+  }
+}
+
+function toggleDetallePagoDocente(docenteId) {
+  docentePagoExpandidoId.value = docentePagoExpandidoId.value === docenteId ? null : docenteId
+}
+
+watch(tabActiva, (nueva) => {
+  if (nueva === 'pagos' && periodosPago.value.length === 0) {
+    cargarPagosDocentes()
+  }
+})
+
+watch(filtroPeriodoPago, () => {
+  if (tabActiva.value === 'pagos') {
+    docentePagoExpandidoId.value = null
+    cargarPagosDocentes()
+  }
+})
+
+let pagoDebounceTimer = null
+watch(busquedaPago, () => {
+  if (tabActiva.value !== 'pagos') return
+  clearTimeout(pagoDebounceTimer)
+  pagoDebounceTimer = setTimeout(() => {
+    cargarPagosDocentes()
+  }, 300)
+})
+
 // Filtros
 const busqueda = ref('')
 const filtroEstado = ref('todos')
@@ -66,9 +127,9 @@ function abrirModalCrear() {
     nombres_apellidos: '',
     correo: '',
     telefono: '',
-    valor_hora_base: 60000,
+    valor_hora_base: '',
     area_especialidad: '',
-    estado: 'activo',
+    estado: '',
   }
   modalDocente.visible = true
 }
@@ -93,18 +154,71 @@ function cerrarModalDocente() {
   modalDocente.visible = false
 }
 
+function onInputSoloDigitos(campo, event) {
+  const digits = String(event.target.value || '').replace(/\D/g, '')
+  modalDocente.form[campo] = digits
+  event.target.value = digits
+}
+
+function onInputTarifa(event) {
+  const digits = String(event.target.value || '').replace(/\D/g, '')
+  modalDocente.form.valor_hora_base = digits ? Number(digits) : 0
+}
+
 async function guardarDocente() {
   modalDocente.error = ''
-  if (!modalDocente.form.numero_documento.trim()) {
-    modalDocente.error = 'El número de documento es obligatorio.'
+  const docLimpio = String(modalDocente.form.numero_documento || '').trim()
+  const nombreLimpio = String(modalDocente.form.nombres_apellidos || '').trim()
+  const correoLimpio = String(modalDocente.form.correo || '').trim().toLowerCase()
+  const telLimpio = String(modalDocente.form.telefono || '').trim()
+  const areaLimpia = String(modalDocente.form.area_especialidad || '').trim()
+
+  if (!docLimpio || !/^\d+$/.test(docLimpio)) {
+    modalDocente.error = 'El número de documento es obligatorio y debe contener solo números.'
     return
   }
-  if (!modalDocente.form.nombres_apellidos.trim()) {
+  if (!nombreLimpio) {
     modalDocente.error = 'Los nombres y apellidos son obligatorios.'
     return
   }
-  if (Number(modalDocente.form.valor_hora_base) < 0) {
-    modalDocente.error = 'La tarifa horaria no puede ser negativa.'
+  if (!correoLimpio || !/^[a-zA-Z0-9._%+-]+@correounivalle\.edu\.co$/i.test(correoLimpio)) {
+    modalDocente.error = 'El correo institucional es obligatorio y debe terminar en @correounivalle.edu.co.'
+    return
+  }
+  if (!telLimpio || !/^\d+$/.test(telLimpio)) {
+    modalDocente.error = 'El teléfono de contacto es obligatorio y debe contener solo números.'
+    return
+  }
+  if (!modalDocente.form.valor_hora_base || Number(modalDocente.form.valor_hora_base) <= 0) {
+    modalDocente.error = 'La tarifa horaria base es obligatoria y debe ser un valor numérico mayor a $0.'
+    return
+  }
+  if (!areaLimpia) {
+    modalDocente.error = 'El área de especialidad es obligatoria.'
+    return
+  }
+  if (!modalDocente.form.estado) {
+    modalDocente.error = 'Debes seleccionar el estado del docente.'
+    return
+  }
+
+  const correoRepetido = docentes.value.some(
+    (d) =>
+      String(d.docente_id) !== String(modalDocente.docenteId) &&
+      String(d.correo || '').trim().toLowerCase() === correoLimpio
+  )
+  if (correoRepetido) {
+    modalDocente.error = 'Ya existe otro docente registrado con este correo institucional.'
+    return
+  }
+
+  const telRepetido = docentes.value.some(
+    (d) =>
+      String(d.docente_id) !== String(modalDocente.docenteId) &&
+      String(d.telefono || '').trim() === telLimpio
+  )
+  if (telRepetido) {
+    modalDocente.error = 'Ya existe otro docente registrado con este número de teléfono.'
     return
   }
 
@@ -112,6 +226,11 @@ async function guardarDocente() {
   try {
     const payload = {
       ...modalDocente.form,
+      numero_documento: docLimpio,
+      nombres_apellidos: nombreLimpio,
+      correo: correoLimpio,
+      telefono: telLimpio,
+      area_especialidad: areaLimpia,
       valor_hora_base: Number(modalDocente.form.valor_hora_base),
     }
 
@@ -128,7 +247,12 @@ async function guardarDocente() {
     notificarCambio('docente_modificado')
   } catch (err) {
     console.error('Error guardando docente:', err)
-    modalDocente.error = err.response?.data?.message || err.response?.data?.error || 'Error al guardar los datos del docente.'
+    if (err.response?.data?.errors) {
+      const firstErr = Object.values(err.response.data.errors)[0]
+      modalDocente.error = Array.isArray(firstErr) ? firstErr[0] : firstErr
+    } else {
+      modalDocente.error = err.response?.data?.message || err.response?.data?.error || 'Error al guardar los datos del docente.'
+    }
   } finally {
     modalDocente.procesando = false
   }
@@ -290,6 +414,7 @@ onUnmounted(() => {
       </div>
 
       <button
+        v-if="tabActiva === 'directorio'"
         type="button"
         class="btn-primary-action"
         @click="abrirModalCrear"
@@ -302,6 +427,27 @@ onUnmounted(() => {
       </button>
     </div>
 
+    <!-- PESTAÑAS INTERNAS DEL MÓDULO DOCENTES -->
+    <div class="docentes-tabs-bar">
+      <button
+        type="button"
+        class="doc-tab-btn"
+        :class="{ active: tabActiva === 'directorio' }"
+        @click="tabActiva = 'directorio'"
+      >
+        <span>Planta de Docentes</span>
+      </button>
+      <button
+        type="button"
+        class="doc-tab-btn"
+        :class="{ active: tabActiva === 'pagos' }"
+        @click="tabActiva = 'pagos'"
+      >
+        <span>Pagos por Periodo</span>
+      </button>
+    </div>
+
+    <template v-if="tabActiva === 'directorio'">
     <!-- TARJETAS DE MÉTRICAS GLOBALES (5 KPI CARDS ESTANDARIZADAS) -->
     <div class="metricas-grid">
       <!-- 1. Total Docentes -->
@@ -636,10 +782,132 @@ onUnmounted(() => {
         :opcionesPorPagina="[5, 10, 20, 50]"
       />
     </div>
+    </template>
+
+    <!-- PESTAÑA 2: PAGOS A DOCENTES POR PERIODO (PROGRAMAS FINALIZADOS) -->
+    <template v-else>
+      <div class="pagos-toolbar-card">
+        <div class="pagos-filters-row">
+          <select v-model="filtroPeriodoPago" class="filter-select-pago">
+            <option value="Todos">Todos los Periodos</option>
+            <option v-for="per in periodosPago" :key="per.periodo_academico_id" :value="String(per.periodo_academico_id)">
+              {{ per.codigo }}{{ per.activo ? ' (Actual)' : '' }}
+            </option>
+          </select>
+
+          <div class="search-pago-box">
+            <svg class="icon-svg search-icon-pago" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              v-model="busquedaPago"
+              type="text"
+              class="search-pago-input"
+              placeholder="Buscar docente por nombre o correo..."
+            />
+          </div>
+        </div>
+
+        <div class="pagos-total-pill">
+          <span>Total a pagar (finalizados):</span>
+          <strong>{{ formatoMoneda(totalGeneralPagado) }}</strong>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div v-if="cargandoPagos" class="loading-box">
+          <div class="spinner"></div>
+          <p>Calculando pagos de programas con inscripción finalizada...</p>
+        </div>
+
+        <div v-else-if="pagosDocentes.length === 0" class="empty-box">
+          <p>No hay pagos registrados para docentes en programas con inscripción finalizada en este periodo.</p>
+        </div>
+
+        <div v-else class="table-responsive">
+          <table class="docentes-table">
+            <thead>
+              <tr>
+                <th>Docente</th>
+                <th>Correo Institucional</th>
+                <th class="text-center">Programas Finalizados</th>
+                <th class="text-center">Horas Totales</th>
+                <th class="text-right">Total Pagado</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template v-for="item in pagosDocentes" :key="item.docente_id">
+                <tr
+                  class="clickable-pago-row"
+                  :class="{ 'row-expanded': docentePagoExpandidoId === item.docente_id }"
+                  @click="toggleDetallePagoDocente(item.docente_id)"
+                  title="Haz clic para ver los programas académicos que atribuyen este pago"
+                >
+                  <td>
+                    <div class="docente-cell">
+                      <div class="avatar-circle">{{ iniciales(item.nombres_apellidos) }}</div>
+                      <div>
+                        <strong class="doc-name">{{ item.nombres_apellidos }}</strong>
+                        <span class="doc-sub">CC {{ item.numero_documento }}</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td>{{ item.correo || 'Sin correo' }}</td>
+                  <td class="text-center">
+                    <span class="badge-prog-count">{{ item.cantidad_programas }}</span>
+                  </td>
+                  <td class="text-center">{{ item.total_horas }} h</td>
+                  <td class="text-right">
+                    <strong class="pago-total-val">{{ formatoMoneda(item.total_pagado) }}</strong>
+                    <span class="expand-chevron">{{ docentePagoExpandidoId === item.docente_id ? '▲' : '▼' }}</span>
+                  </td>
+                </tr>
+
+                <tr v-if="docentePagoExpandidoId === item.docente_id" class="pago-detalle-row">
+                  <td colspan="5">
+                    <div class="pago-detalle-panel">
+                      <div class="pago-detalle-header">
+                        <strong>Programas Académicos Finalizados atribuidos a {{ item.nombres_apellidos }}</strong>
+                        <span>{{ item.programas.length }} programa(s)</span>
+                      </div>
+                      <table class="detalle-programas-subtable">
+                        <thead>
+                          <tr>
+                            <th>Programa Académico</th>
+                            <th>Categoría / Modalidad</th>
+                            <th>Periodo</th>
+                            <th>Área / Materia</th>
+                            <th class="text-center">Horas</th>
+                            <th class="text-right">Tarifa/h</th>
+                            <th class="text-right">Honorarios</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr v-for="prog in item.programas" :key="prog.oferta_academica_id + '-' + prog.area_materia">
+                            <td><strong>{{ prog.nombre }}</strong></td>
+                            <td>{{ prog.categoria }} · {{ prog.modalidad }}</td>
+                            <td>{{ prog.periodo_academico }}</td>
+                            <td>{{ prog.area_materia }}</td>
+                            <td class="text-center">{{ prog.horas_asignadas }} h</td>
+                            <td class="text-right">{{ formatoMoneda(prog.valor_hora) }}</td>
+                            <td class="text-right"><strong>{{ formatoMoneda(prog.valor_honorarios) }}</strong></td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </template>
 
     <!-- MODAL CREAR / EDITAR DOCENTE -->
     <transition name="modal-fade">
-      <div v-if="modalDocente.visible" class="modal-backdrop" @click.self="cerrarModalDocente">
+      <div v-if="modalDocente.visible" class="modal-backdrop" @dblclick.self="cerrarModalDocente">
         <div class="modal-card modal-docente-card" role="dialog" aria-modal="true">
           <div class="modal-header">
             <div class="modal-title-group">
@@ -683,8 +951,10 @@ onUnmounted(() => {
                 <label class="form-label" for="doc-num">Número de Documento <span class="req">*</span></label>
                 <input
                   id="doc-num"
-                  v-model="modalDocente.form.numero_documento"
+                  :value="modalDocente.form.numero_documento"
+                  @input="onInputSoloDigitos('numero_documento', $event)"
                   type="text"
+                  inputmode="numeric"
                   class="form-input"
                   placeholder="Ej. 1112223334"
                   required
@@ -706,25 +976,30 @@ onUnmounted(() => {
 
               <!-- Correo Institucional -->
               <div class="form-group">
-                <label class="form-label" for="doc-correo">Correo Electrónico</label>
+                <label class="form-label" for="doc-correo">Correo Institucional <span class="req">*</span></label>
                 <input
                   id="doc-correo"
                   v-model="modalDocente.form.correo"
                   type="email"
                   class="form-input"
                   placeholder="ejemplo@correounivalle.edu.co"
+                  required
                 />
               </div>
 
               <!-- Teléfono -->
               <div class="form-group">
-                <label class="form-label" for="doc-tel">Teléfono de Contacto</label>
+                <label class="form-label" for="doc-tel">Teléfono de Contacto <span class="req">*</span></label>
                 <input
                   id="doc-tel"
-                  v-model="modalDocente.form.telefono"
+                  :value="modalDocente.form.telefono"
+                  @input="onInputSoloDigitos('telefono', $event)"
                   type="text"
+                  inputmode="numeric"
                   class="form-input"
                   placeholder="Ej. 3157891234"
+                  maxlength="15"
+                  required
                 />
               </div>
 
@@ -733,32 +1008,34 @@ onUnmounted(() => {
                 <label class="form-label" for="doc-tarifa">Tarifa Hora Base ($ COP) <span class="req">*</span></label>
                 <input
                   id="doc-tarifa"
-                  v-model.number="modalDocente.form.valor_hora_base"
-                  type="number"
-                  min="0"
-                  step="1000"
+                  :value="formatoMoneda(modalDocente.form.valor_hora_base)"
+                  @input="onInputTarifa"
+                  type="text"
+                  inputmode="numeric"
                   class="form-input"
-                  placeholder="Ej. 65000"
+                  placeholder="Ej. $ 65.000"
                   required
                 />
               </div>
 
               <!-- Área de Especialidad -->
               <div class="form-group">
-                <label class="form-label" for="doc-area">Área de Especialidad</label>
+                <label class="form-label" for="doc-area">Área de Especialidad <span class="req">*</span></label>
                 <input
                   id="doc-area"
                   v-model="modalDocente.form.area_especialidad"
                   type="text"
                   class="form-input"
                   placeholder="Ej. Inteligencia Artificial, Marketing..."
+                  required
                 />
               </div>
 
               <!-- Estado -->
               <div class="form-group full-col">
-                <label class="form-label" for="doc-estado">Estado del Docente</label>
-                <select id="doc-estado" v-model="modalDocente.form.estado" class="form-input">
+                <label class="form-label" for="doc-estado">Estado del Docente <span class="req">*</span></label>
+                <select id="doc-estado" v-model="modalDocente.form.estado" class="form-input" required>
+                  <option value="" disabled>Selecciona un estado</option>
                   <option value="activo">Activo (Habilitado para dictar cursos)</option>
                   <option value="inactivo">Inactivo (Inhabilitado temporalmente)</option>
                 </select>
@@ -790,7 +1067,7 @@ onUnmounted(() => {
 
     <!-- MODAL CONFIRMACIÓN INHABILITAR / HABILITAR -->
     <transition name="modal-fade">
-      <div v-if="confirmEstado.visible" class="modal-backdrop" @click.self="confirmEstado.visible = false">
+      <div v-if="confirmEstado.visible" class="modal-backdrop" @dblclick.self="confirmEstado.visible = false">
         <div class="modal-card modal-confirm-card" role="dialog" aria-modal="true">
           <div
             class="confirm-icon-box"
@@ -1212,6 +1489,7 @@ onUnmounted(() => {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   border-bottom: 1px solid #e2e8f0;
+  text-align: left;
 }
 
 .docentes-table td {
@@ -1219,6 +1497,17 @@ onUnmounted(() => {
   border-bottom: 1px solid #f1f5f9;
   vertical-align: middle;
   font-size: 0.83rem;
+}
+
+.docentes-table th.text-center,
+.docentes-table td.text-center {
+  text-align: center;
+}
+
+.docentes-table th.text-right,
+.docentes-table td.text-right {
+  text-align: right;
+  white-space: nowrap;
 }
 
 .docentes-table tbody tr:hover {
@@ -1475,7 +1764,6 @@ onUnmounted(() => {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.45);
-  backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1849,5 +2137,208 @@ onUnmounted(() => {
 .icon-md {
   width: 20px;
   height: 20px;
+}
+
+/* Pestañas Docentes y Pagos por Periodo */
+.docentes-tabs-bar {
+  display: flex;
+  gap: 8px;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 2px;
+}
+
+.doc-tab-btn {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 10px 16px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #64748b;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.doc-tab-btn.active {
+  color: #c20e1a;
+  border-bottom-color: #c20e1a;
+}
+
+.pagos-toolbar-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.pagos-filters-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.filter-select-pago {
+  padding: 9px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13.5px;
+  color: #0f172a;
+  background: #ffffff;
+  min-width: 175px;
+}
+
+.search-pago-box {
+  position: relative;
+  flex: 1;
+  min-width: 240px;
+}
+
+.search-icon-pago {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  color: #94a3b8;
+}
+
+.search-pago-input {
+  width: 100%;
+  padding: 9px 12px 9px 34px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13.5px;
+  color: #0f172a;
+}
+
+.pagos-total-pill {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  padding: 8px 14px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.pagos-total-pill strong {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.clickable-pago-row {
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.clickable-pago-row:hover,
+.clickable-pago-row.row-expanded {
+  background: #f8fafc;
+}
+
+.badge-prog-count {
+  display: inline-block;
+  background: #eff6ff;
+  color: #1e40af;
+  font-weight: 700;
+  font-size: 12px;
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+.pago-total-val {
+  color: #059669;
+  font-size: 14px;
+}
+
+.expand-chevron {
+  margin-left: 8px;
+  font-size: 10px;
+  color: #64748b;
+}
+
+.pago-detalle-row td {
+  background: #f8fafc;
+  padding: 0 !important;
+}
+
+.pago-detalle-panel {
+  padding: 14px 20px;
+  border-top: 1px dashed #cbd5e1;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.pago-detalle-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  color: #334155;
+}
+
+.detalle-programas-subtable {
+  width: 100%;
+  border-collapse: collapse;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 12.5px;
+}
+
+.detalle-programas-subtable th {
+  background: #f1f5f9;
+  color: #475569;
+  font-weight: 700;
+  padding: 8px 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.detalle-programas-subtable td {
+  padding: 8px 12px;
+  border-top: 1px solid #f1f5f9;
+  color: #1e293b;
+  vertical-align: middle;
+}
+
+.detalle-programas-subtable th.text-center,
+.detalle-programas-subtable td.text-center {
+  text-align: center;
+}
+
+.detalle-programas-subtable th.text-right,
+.detalle-programas-subtable td.text-right {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.loading-box,
+.empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 3rem 1.5rem;
+  gap: 0.75rem;
+  color: #64748b;
+  font-size: 0.9rem;
+}
+
+.loading-box p,
+.empty-box p {
+  margin: 0;
 }
 </style>

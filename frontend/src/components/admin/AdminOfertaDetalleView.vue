@@ -425,14 +425,24 @@ const paletaCiudades = [
 ]
 
 const graficoCiudades = computed(() => {
-  const rawCiudades = stats.value.ciudades || {}
-  const total = Object.values(rawCiudades).reduce((acc, v) => acc + Number(v), 0)
+  const rawCiudades = stats.value.ciudades || []
+  let items = []
 
-  const items = Object.entries(rawCiudades).map(([ciudad, cant], index) => ({
-    etiqueta: ciudad,
-    valor: Number(cant),
-    color: paletaCiudades[index % paletaCiudades.length],
-  }))
+  if (Array.isArray(rawCiudades)) {
+    items = rawCiudades.map((item, index) => ({
+      etiqueta: item.ciudad || 'No especificada',
+      valor: Number(item.cantidad || 0),
+      color: paletaCiudades[index % paletaCiudades.length],
+    }))
+  } else {
+    items = Object.entries(rawCiudades).map(([ciudad, cant], index) => ({
+      etiqueta: ciudad || 'No especificada',
+      valor: Number(cant || 0),
+      color: paletaCiudades[index % paletaCiudades.length],
+    }))
+  }
+
+  const total = items.reduce((acc, item) => acc + item.valor, 0)
 
   // Ordenar por mayor cantidad
   items.sort((a, b) => b.valor - a.valor)
@@ -449,23 +459,45 @@ const graficoCiudades = computed(() => {
 // GRÁFICO 4: TIPO DE ASPIRANTE (ESTUDIANTES, EGRESADOS, EXTERNOS)
 // -------------------------------------------------------------
 const graficoTiposAspirante = computed(() => {
-  const tipos = stats.value.tipos_aspirante || { estudiantes: 0, egresados: 0, externos: 0 }
-  const total = (tipos.estudiantes || 0) + (tipos.egresados || 0) + (tipos.externos || 0)
+  const rawTipos = stats.value.tipos_aspirante
+  let estudiantes = 0
+  let egresados = 0
+  let externos = 0
+
+  if (Array.isArray(rawTipos)) {
+    rawTipos.forEach((item) => {
+      const nombre = String(item.tipo || '').toLowerCase()
+      const cant = Number(item.cantidad || 0)
+      if (nombre.includes('estudiante')) {
+        estudiantes += cant
+      } else if (nombre.includes('egresado')) {
+        egresados += cant
+      } else {
+        externos += cant
+      }
+    })
+  } else if (rawTipos && typeof rawTipos === 'object') {
+    estudiantes = Number(rawTipos.estudiantes || 0)
+    egresados = Number(rawTipos.egresados || 0)
+    externos = Number(rawTipos.externos || 0)
+  }
+
+  const total = estudiantes + egresados + externos
 
   const items = [
     {
       etiqueta: 'Estudiantes Univalle',
-      valor: tipos.estudiantes || 0,
+      valor: estudiantes,
       color: '#2563EB', // Azul
     },
     {
       etiqueta: 'Egresados Univalle',
-      valor: tipos.egresados || 0,
+      valor: egresados,
       color: '#0D9488', // Teal
     },
     {
       etiqueta: 'Externos / Comunidad General',
-      valor: tipos.externos || 0,
+      valor: externos,
       color: '#F59E0B', // Ámbar
     },
   ]
@@ -500,12 +532,23 @@ const honorariosDocentes = computed(() => {
   }, 0)
 })
 
+// Gasto fijo obligatorio: 5% imprevistos
+const gastoImprevistos = computed(() => {
+  if (stats.value.imprevistos !== undefined && stats.value.imprevistos !== null) {
+    return Number(stats.value.imprevistos)
+  }
+  const cupoMax = Number(ofertaData.value?.cupo_maximo || 0)
+  const precio = Number(ofertaData.value?.precio_base || 0)
+  return Math.round(cupoMax * precio * 0.05)
+})
+
 // Total de otros gastos operativos
 const totalOtrosGastos = computed(() => {
   if (stats.value.total_otros_gastos !== undefined && stats.value.total_otros_gastos !== null) {
     return Number(stats.value.total_otros_gastos)
   }
-  return gastosList.value.reduce((acc, g) => acc + (parseFloat(g.valor) || 0), 0)
+  const adicionales = gastosList.value.reduce((acc, g) => acc + (parseFloat(g.valor) || 0), 0)
+  return adicionales + gastoImprevistos.value
 })
 
 // Costo operativo total (Docentes + Gastos)
@@ -1063,21 +1106,21 @@ const porcentajeCostoCubierto = computed(() => {
               <span class="legend-pct">({{ item.pct }}%)</span>
             </div>
           </div>
+        </div>
 
-          <!-- DESGLOSE INSTITUCIONAL DE DESCUENTOS Y RECAUDO NETO -->
-          <div v-if="stats.total_descuentos_otorgados > 0 || stats.permite_cuotas" class="descuentos-metricas-mini">
-            <div class="mini-stat-item">
-              <span class="mini-stat-lbl">Recaudo Bruto Pleno:</span>
-              <strong>{{ formatMoney(stats.recaudado_bruto || stats.recaudado_actual) }}</strong>
-            </div>
-            <div v-if="stats.total_descuentos_otorgados > 0" class="mini-stat-item text-success">
-              <span class="mini-stat-lbl">Descuentos Comunidad Univalle:</span>
-              <strong>- {{ formatMoney(stats.total_descuentos_otorgados) }}</strong>
-            </div>
-            <div v-if="stats.permite_cuotas" class="mini-stat-item text-primary">
-              <span class="mini-stat-lbl">Modalidad de Pago:</span>
-              <span class="badge-modalidad-mini">Diferido hasta en {{ stats.max_cuotas || 2 }} Cuotas</span>
-            </div>
+        <!-- DESGLOSE INSTITUCIONAL DE DESCUENTOS Y RECAUDO NETO (APILADO VERTICALMENTE) -->
+        <div v-if="stats.total_descuentos_otorgados > 0 || stats.permite_cuotas" class="descuentos-metricas-mini">
+          <div class="mini-stat-item">
+            <span class="mini-stat-lbl">Recaudo Bruto Pleno:</span>
+            <strong>{{ formatMoney(stats.recaudado_bruto || stats.recaudado_actual) }}</strong>
+          </div>
+          <div v-if="stats.total_descuentos_otorgados > 0" class="mini-stat-item text-success">
+            <span class="mini-stat-lbl">Descuentos Comunidad Univalle:</span>
+            <strong>- {{ formatMoney(stats.total_descuentos_otorgados) }}</strong>
+          </div>
+          <div v-if="stats.permite_cuotas" class="mini-stat-item text-primary">
+            <span class="mini-stat-lbl">Modalidad de Pago:</span>
+            <span class="badge-modalidad-mini">Diferido hasta en {{ stats.max_cuotas || 2 }} Cuotas</span>
           </div>
         </div>
       </div>
@@ -1279,13 +1322,15 @@ const porcentajeCostoCubierto = computed(() => {
               <th>Aspirante / Participante</th>
               <th>Tipo de Aspirante</th>
               <th>Ciudad de Residencia</th>
+              <th>Pago Registrado</th>
+              <th>Saldo Pendiente</th>
               <th>Fecha de Inscripción</th>
               <th>Estado Inscripción</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="!stats.aspirantes || stats.aspirantes.length === 0">
-              <td colspan="5" class="empty-row">
+              <td colspan="7" class="empty-row">
                 <p>No hay aspirantes registrados para este curso todavía.</p>
               </td>
             </tr>
@@ -1326,7 +1371,20 @@ const porcentajeCostoCubierto = computed(() => {
                     <path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z" />
                     <circle cx="12" cy="10" r="3" />
                   </svg>
-                  {{ asp.ciudad }}
+                  {{ asp.ciudad || 'No registrada' }}
+                </span>
+              </td>
+              <td>
+                <span class="monto-pagado-cell">
+                  {{ formatMoney(asp.pago_registrado || 0) }}
+                </span>
+              </td>
+              <td>
+                <span
+                  class="monto-deuda-cell"
+                  :class="(asp.saldo_pendiente || 0) > 0 ? 'deuda-pendiente' : 'deuda-cero'"
+                >
+                  {{ formatMoney(asp.saldo_pendiente || 0) }}
                 </span>
               </td>
               <td>
@@ -2173,16 +2231,18 @@ const porcentajeCostoCubierto = computed(() => {
 }
 
 .user-avatar-mini {
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  background: #E2E8F0;
-  color: #475569;
+  background: #FFF1F2;
+  color: #C20E1A;
+  border: 1px solid #FECDD3;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  font-size: 12px;
+  font-size: 12.5px;
+  flex-shrink: 0;
 }
 
 .user-name {
@@ -2198,25 +2258,55 @@ const porcentajeCostoCubierto = computed(() => {
 }
 
 .chip-perfil {
-  font-size: 11px;
-  font-weight: 700;
-  padding: 3px 8px;
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.25rem 0.65rem;
   border-radius: 6px;
+  white-space: nowrap;
 }
 
 .perfil-estudiante {
-  background: #EFF6FF;
-  color: #1E40AF;
+  background: #EEF2FF;
+  color: #4F46E5;
+  border: 1px solid #C7D2FE;
 }
 
 .perfil-egresado {
-  background: #CCFBF1;
-  color: #0F766E;
+  background: #F0F9FF;
+  color: #0284C7;
+  border: 1px solid #BAE6FD;
 }
 
 .perfil-externo {
-  background: #FEF3C7;
+  background: #ECFDF5;
+  color: #059669;
+  border: 1px solid #A7F3D0;
+}
+
+.monto-pagado-cell {
+  font-weight: 700;
+  color: #0F172A;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.monto-deuda-cell {
+  font-weight: 700;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.monto-deuda-cell.deuda-pendiente {
   color: #B45309;
+  background: #FEF3C7;
+  padding: 2px 8px;
+  border-radius: 6px;
+  display: inline-block;
+}
+
+.monto-deuda-cell.deuda-cero {
+  color: #64748B;
 }
 
 .chip-ciudad {

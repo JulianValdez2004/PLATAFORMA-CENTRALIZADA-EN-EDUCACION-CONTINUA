@@ -1,5 +1,14 @@
 <template>
   <div class="admin-devoluciones-container">
+    <div class="section-top-header">
+      <div class="title-block">
+        <h2 class="section-title">Devolución de Dinero</h2>
+        <p class="section-subtitle">
+          Gestión de reembolsos correspondientes a inscripciones rechazadas con saldo a favor del aspirante (Seccional Palmira).
+        </p>
+      </div>
+    </div>
+
     <!-- 1. TARJETAS KPI CLICKEABLES (NÚMEROS NEGROS + ICONOS CARACTERÍSTICOS) -->
     <div class="metricas-grid">
       <div
@@ -515,6 +524,28 @@ onUnmounted(() => {
   gap: 20px;
 }
 
+.section-top-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.section-title {
+  font-size: 22px;
+  font-weight: 800;
+  color: #0f172a;
+  letter-spacing: -0.4px;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.section-subtitle {
+  font-size: 13.5px;
+  color: #64748b;
+  margin: 4px 0 0;
+}
+
 .metricas-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -595,21 +626,23 @@ onUnmounted(() => {
 }
 
 .metric-label {
-  font-size: 12px;
+  font-size: 0.78rem;
   font-weight: 600;
-  color: #64748b;
+  color: #64748B;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
 .metric-val {
-  font-size: 22px;
+  font-size: 1.6rem;
   font-weight: 800;
-  color: #0b1c30;
+  color: #0F172A;
   line-height: 1.2;
 }
 
 .metric-sub {
-  font-size: 11px;
-  color: #94a3b8;
+  font-size: 0.72rem;
+  color: #94A3B8;
 }
 
 .filters-panel {
