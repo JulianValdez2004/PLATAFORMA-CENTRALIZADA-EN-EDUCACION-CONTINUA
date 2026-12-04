@@ -181,8 +181,8 @@ async function guardarDocente() {
     modalDocente.error = 'Los nombres y apellidos son obligatorios.'
     return
   }
-  if (!correoLimpio || !/^[a-zA-Z0-9._%+-]+@correounivalle\.edu\.co$/i.test(correoLimpio)) {
-    modalDocente.error = 'El correo institucional es obligatorio y debe terminar en @correounivalle.edu.co.'
+  if (!correoLimpio || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoLimpio)) {
+    modalDocente.error = 'Por favor ingresa un correo electrónico válido.'
     return
   }
   if (!telLimpio || !/^\d+$/.test(telLimpio)) {
@@ -982,7 +982,7 @@ onUnmounted(() => {
                   v-model="modalDocente.form.correo"
                   type="email"
                   class="form-input"
-                  placeholder="ejemplo@correounivalle.edu.co"
+                  placeholder="ejemplo@correo.com"
                   required
                 />
               </div>

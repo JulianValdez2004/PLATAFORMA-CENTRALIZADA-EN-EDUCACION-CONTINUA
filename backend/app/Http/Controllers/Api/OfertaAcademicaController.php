@@ -630,6 +630,14 @@ class OfertaAcademicaController extends Controller
         }
 
         $intensidad = (int) $validated['intensidad_horaria'];
+        $categoria = \App\Models\CategoriaOferta::find($validated['categoria_id']);
+        if ($categoria && stripos($categoria->nombre ?? '', 'diplomado') !== false && $intensidad < 100) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Un diplomado no puede tener menos de 100 horas de intensidad horaria.',
+                'errors' => ['intensidad_horaria' => ['Un diplomado no puede tener menos de 100 horas de intensidad horaria.']],
+            ], 422);
+        }
         $analisisCostos = $this->resolverCostosYDocentes(
             $validated,
             $intensidad,
@@ -797,6 +805,14 @@ class OfertaAcademicaController extends Controller
         ], $customDateMessages);
 
         $intensidad = (int) ($validated['intensidad_horaria'] ?? $oferta->intensidad_horaria);
+        $categoria = \App\Models\CategoriaOferta::find($validated['categoria_id'] ?? $oferta->categoria_id);
+        if ($categoria && stripos($categoria->nombre ?? '', 'diplomado') !== false && $intensidad < 100) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Un diplomado no puede tener menos de 100 horas de intensidad horaria.',
+                'errors' => ['intensidad_horaria' => ['Un diplomado no puede tener menos de 100 horas de intensidad horaria.']],
+            ], 422);
+        }
         $recaudacionMinima = array_key_exists('recaudacion_minima', $validated)
             ? (float) $validated['recaudacion_minima']
             : (float) $oferta->recaudacion_minima;

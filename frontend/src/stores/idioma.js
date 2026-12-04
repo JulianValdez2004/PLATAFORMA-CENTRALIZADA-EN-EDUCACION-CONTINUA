@@ -6,7 +6,7 @@ const STORAGE_KEY = 'sia_idioma'
 const mensajes = {
   es: {
     // Header & Navigation
-    nav_ofertas: 'Oferta Académica',
+    nav_ofertas: 'Oferta Educación Continua',
     nav_mis_inscripciones: 'Mis Inscripciones',
     nav_ayuda: 'Ayuda y Soporte',
     nav_iniciar_sesion: 'INICIAR SESIÓN',

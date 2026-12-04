@@ -22,6 +22,18 @@ class PlantillaDocumentoController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        PlantillaDocumento::firstOrCreate(
+            ['tipo_soporte' => 'link_prl'],
+            [
+                'nombre' => 'Portal de Pago en Línea de la Universidad del Valle',
+                'descripcion' => 'Realiza el pago en línea de tu matrícula mediante PSE, Recaudo Verde (Banco de Bogotá) o desprendible con código de barras.',
+                'ruta_drive_id' => 'LINK_PRL_OFICIAL',
+                'url_drive_vista' => 'https://pagoenlinea.univalle.edu.co/autoliquidacion/',
+                'es_obligatorio' => true,
+                'activo' => true,
+            ]
+        );
+
         $query = PlantillaDocumento::query();
 
         // Si es consulta pública/aspirante, solo plantillas activas
@@ -59,11 +71,16 @@ class PlantillaDocumentoController extends Controller
 
         $validated = $request->validate([
             'descripcion' => 'nullable|string|max:1000',
+            'url_drive_vista' => 'nullable|url|max:500',
             'archivo' => 'nullable|file|mimes:pdf,doc,docx,xls,xlsx|max:10240',
         ], [
             'archivo.mimes' => 'El documento debe ser PDF, Word (.doc, .docx) o Excel (.xls, .xlsx).',
             'archivo.max' => 'El archivo no debe superar los 10 MB.',
         ]);
+
+        if (array_key_exists('url_drive_vista', $validated) && $validated['url_drive_vista']) {
+            $plantilla->url_drive_vista = trim($validated['url_drive_vista']);
+        }
 
         if (array_key_exists('descripcion', $validated)) {
             $plantilla->descripcion = $validated['descripcion'] !== null

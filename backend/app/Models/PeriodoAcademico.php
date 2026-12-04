@@ -15,6 +15,7 @@ class PeriodoAcademico extends Model
         'anio',
         'periodo',
         'activo',
+        'estado',
         'fecha_inicio',
         'fecha_fin',
         'observaciones',

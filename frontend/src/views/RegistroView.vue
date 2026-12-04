@@ -492,7 +492,16 @@
           <label class="checkbox-terms">
             <input type="checkbox" v-model="formulario.acepta_terminos" required />
             <span>
-              Autorizo el tratamiento de mis datos personales con fines académicos y de certificación conforme a la Ley Estatutaria 1581 de 2012 y las directrices institucionales de la <strong>Universidad del Valle</strong>.
+              Autorizo el tratamiento de mis datos personales con fines académicos y de certificación conforme a la Ley Estatutaria 1581 de 2012, las directrices institucionales de la <strong>Universidad del Valle</strong> y la
+              <a
+                href="https://www.univalle.edu.co/politica-de-tratamiento-de-la-informacion-personal"
+                target="_blank"
+                rel="noopener noreferrer"
+                style="color: #c20e1a; font-weight: 600; text-decoration: underline;"
+                @click.stop
+              >
+                Política de Tratamiento de la Información Personal
+              </a>.
             </span>
           </label>
 

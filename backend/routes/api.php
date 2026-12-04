@@ -170,6 +170,8 @@ Route::middleware('auth:sanctum')->prefix('admin')->group(function () {
     Route::get('/ofertas', [OfertaAcademicaController::class, 'index']);
     Route::get('/ofertas/{id}', [OfertaAcademicaController::class, 'show']);
     Route::get('/ofertas/{id}/exportar-excel', [ReporteExcelOfertaController::class, 'exportarOferta']);
+    Route::get('/reportes/consolidado-periodo', [ReporteExcelOfertaController::class, 'exportarConsolidadoPeriodo']);
+    Route::get('/reportes/metricas-cursos', [ReporteExcelOfertaController::class, 'exportarMetricasCursos']);
     Route::post('/ofertas', [OfertaAcademicaController::class, 'store']);
     Route::post('/ofertas/{id}', [OfertaAcademicaController::class, 'update']);
     Route::put('/ofertas/{id}', [OfertaAcademicaController::class, 'update']);

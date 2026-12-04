@@ -58,6 +58,7 @@ class ParametrosAcademicosController extends Controller
             'anio' => 'required|integer|min:2020|max:2050',
             'periodo' => 'required|integer|in:1,2',
             'activo' => 'boolean',
+            'estado' => 'sometimes|string|in:en_desarrollo,ejecutado,no_ejecutado',
             'fecha_inicio' => 'nullable|date',
             'fecha_fin' => 'nullable|date|after_or_equal:fecha_inicio',
             'observaciones' => 'nullable|string|max:500',
@@ -79,10 +80,12 @@ class ParametrosAcademicosController extends Controller
             ], 422);
         }
 
+        $estado = $validated['estado'] ?? (($validated['activo'] ?? true) ? 'en_desarrollo' : 'ejecutado');
         $periodo = PeriodoAcademico::create([
             'anio' => $validated['anio'],
             'periodo' => $validated['periodo'],
-            'activo' => $validated['activo'] ?? true,
+            'activo' => $estado === 'en_desarrollo',
+            'estado' => $estado,
             'fecha_inicio' => $validated['fecha_inicio'] ?? null,
             'fecha_fin' => $validated['fecha_fin'] ?? null,
             'observaciones' => $validated['observaciones'] ?? null,
@@ -130,10 +133,17 @@ class ParametrosAcademicosController extends Controller
 
         $validated = $request->validate([
             'activo' => 'sometimes|boolean',
+            'estado' => 'sometimes|string|in:en_desarrollo,ejecutado,no_ejecutado',
             'fecha_inicio' => 'nullable|date',
             'fecha_fin' => 'nullable|date|after_or_equal:fecha_inicio',
             'observaciones' => 'nullable|string|max:500',
         ]);
+
+        if (isset($validated['estado'])) {
+            $validated['activo'] = $validated['estado'] === 'en_desarrollo';
+        } elseif (isset($validated['activo'])) {
+            $validated['estado'] = $validated['activo'] ? 'en_desarrollo' : 'ejecutado';
+        }
 
         $periodo->update($validated);
 
@@ -220,6 +230,7 @@ class ParametrosAcademicosController extends Controller
             'icono' => 'nullable|string|max:50',
             'color' => 'nullable|string|max:20',
             'activo' => 'boolean',
+            'estado' => 'sometimes|string|in:en_desarrollo,ejecutado,no_ejecutado',
         ], [
             'nombre.required' => 'El nombre de la categoría o área es obligatorio.',
             'nombre.unique' => 'Ya existe una categoría o área con este nombre.',
@@ -353,6 +364,7 @@ class ParametrosAcademicosController extends Controller
         $validated = $request->validate([
             'porcentaje' => 'required|numeric|min:0|max:100',
             'activo' => 'boolean',
+            'estado' => 'sometimes|string|in:en_desarrollo,ejecutado,no_ejecutado',
             'nombre' => 'nullable|string|max:255',
         ]);
 

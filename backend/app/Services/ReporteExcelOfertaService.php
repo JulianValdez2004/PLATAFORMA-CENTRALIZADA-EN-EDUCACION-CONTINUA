@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\OfertaAcademica;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
@@ -19,6 +20,7 @@ class ReporteExcelOfertaService
     private const COLOR_AZUL_MARINO   = '0B1C30';
     private const COLOR_AZUL_PALE     = 'EFF6FF';
     private const COLOR_GRIS_FONDO    = 'F8FAFC';
+    private const COLOR_GRIS_ZEBRA    = 'F1F5F9';
     private const COLOR_GRIS_BORDE    = 'CBD5E1';
     private const COLOR_VERDE_TEXTO   = '15803D';
     private const COLOR_VERDE_FONDO   = 'DCFCE7';

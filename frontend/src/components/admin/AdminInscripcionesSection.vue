@@ -398,6 +398,15 @@ function abrirModalRevision(ins) {
   modalRevision.observacion = ''
   modalRevision.error = ''
 
+  const docsPendientes = modalRevision.docsRevision.some(
+    (d) => !['valido', 'aprobado', 'rechazado'].includes((d.estado || '').toLowerCase())
+  )
+  if (docsPendientes) {
+    modalRevision.error = 'Por favor, revisa y marca cada documento como Válido o Rechazado antes de guardar la decisión.'
+    modalRevision.procesando = false
+    return
+  }
+
   // Mapear documentos para revisión individual
   modalRevision.docsRevision = (ins.documentos || []).map((doc) => ({
     documento_inscripcion_id: doc.documento_inscripcion_id,
@@ -439,6 +448,15 @@ async function guardarRevision() {
   modalRevision.procesando = true
   modalRevision.error = ''
 
+  const docsPendientes = modalRevision.docsRevision.some(
+    (d) => !['valido', 'aprobado', 'rechazado'].includes((d.estado || '').toLowerCase())
+  )
+  if (docsPendientes) {
+    modalRevision.error = 'Por favor, revisa y marca cada documento como Válido o Rechazado antes de guardar la decisión.'
+    modalRevision.procesando = false
+    return
+  }
+
   try {
     const insId = modalRevision.inscripcion.inscripcion_id
     const payload = {
@@ -470,7 +488,18 @@ async function guardarRevision() {
       }
     }
 
-    mostrarNotificacion(`Inscripción #INS-${insId} actualizada a: ${res.data.data.estado_inscripcion.toUpperCase()}`)
+    const estadoActual = res.data.data.estado_inscripcion
+    const estadoTexto = estadoActual === 'aprobada'
+      ? 'Inscripción aprobada exitosamente.'
+      : estadoActual === 'rechazada'
+        ? 'Inscripción rechazada.'
+        : 'Inscripción devuelta con observación.'
+    const estadoTipo = estadoActual === 'aprobada'
+      ? 'success'
+      : estadoActual === 'rechazada'
+        ? 'error'
+        : 'warning'
+    mostrarNotificacion(estadoTexto, estadoTipo)
     modalRevision.visible = false
     notificarCambio('inscripcion_actualizada')
   } catch (err) {
@@ -564,6 +593,7 @@ function abrirModalEditarPlantilla(plt) {
     nombre: plt.nombre || '',
     tipo_soporte: plt.tipo_soporte || '',
     descripcion: plt.descripcion || '',
+    url_drive_vista: plt.url_drive_vista || '',
     es_obligatorio: Boolean(plt.es_obligatorio),
     solo_menor_edad: Boolean(plt.solo_menor_edad),
     archivo: null,
@@ -627,6 +657,9 @@ async function guardarPlantilla() {
     if (modalPlantilla.esEdicion) {
       const formData = new FormData()
       formData.append('descripcion', modalPlantilla.form.descripcion || '')
+      if (modalPlantilla.form.tipo_soporte === 'link_prl' && modalPlantilla.form.url_drive_vista) {
+        formData.append('url_drive_vista', modalPlantilla.form.url_drive_vista)
+      }
       if (modalPlantilla.form.archivo) {
         formData.append('archivo', modalPlantilla.form.archivo)
       }
@@ -1517,9 +1550,9 @@ onUnmounted(() => {
                     <span
                       class="status-badge"
                       :class="{
-                        'badge-pending': ['pendiente', 'en_revision'].includes(ins.estado_inscripcion),
+                        'badge-pending': ['pendiente', 'en_revision', 'devuelta', 'en_devolucion'].includes(ins.estado_inscripcion),
                         'badge-approved': ['aprobada', 'aceptada'].includes(ins.estado_inscripcion),
-                        'badge-return': ['devuelta', 'en_devolucion'].includes(ins.estado_inscripcion),
+                        'badge-return': ['rechazada', 'cancelada'].includes(ins.estado_inscripcion),
                       }"
                     >
                       {{ formatearEstadoTabla(ins.estado_inscripcion) }}
@@ -2664,8 +2697,19 @@ onUnmounted(() => {
             ></textarea>
           </div>
 
+          <!-- LINK DE PAGO (SI ES LINK PRL) -->
+          <div v-if="modalPlantilla.form.tipo_soporte === 'link_prl'" class="form-group">
+            <label class="form-label">Enlace Oficial del Portal de Pago (URL) *</label>
+            <input
+              v-model="modalPlantilla.form.url_drive_vista"
+              type="url"
+              class="form-input"
+              placeholder="https://pagoenlinea.univalle.edu.co/autoliquidacion/"
+            />
+          </div>
+
           <!-- ARCHIVO DEL FORMATO OFICIAL -->
-          <div class="form-group">
+          <div v-else class="form-group">
             <label class="form-label">
               {{ modalPlantilla.esEdicion ? 'Documento del Formato (PDF, Word o Excel - Opcional)' : 'Archivo de la Plantilla (PDF, Word o Excel) *' }}
             </label>
@@ -3802,8 +3846,12 @@ onUnmounted(() => {
   background: #15803d;
 }
 
+.toast-warning {
+  background: #ca8a04;
+}
+
 .toast-error {
-  background: #b91c1c;
+  background: #c20e1a;
 }
 
 .toast-fade-enter-active,

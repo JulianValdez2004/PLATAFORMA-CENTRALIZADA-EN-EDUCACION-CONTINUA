@@ -936,7 +936,13 @@ const porcentajeCostoCubierto = computed(() => {
                 class="badge-dias"
                 :class="diasParaCierre(ofertaData.fecha_cierre_inscripciones) <= 5 ? 'dias-urgente' : 'dias-normal'"
               >
-                ({{ diasParaCierre(ofertaData.fecha_cierre_inscripciones) }} días restantes)
+                {{
+                  (diasParaCierre(ofertaData.fecha_cierre_inscripciones) <= 0 ||
+                  (ofertaData.estado_oferta?.nombre || '').toLowerCase().includes('finalizada') ||
+                  (ofertaData.estado_oferta?.nombre || '').toLowerCase().includes('cerrada'))
+                    ? '(Inscripción finalizada)'
+                    : `(${diasParaCierre(ofertaData.fecha_cierre_inscripciones)} días restantes)`
+                }}
               </span>
             </span>
           </div>

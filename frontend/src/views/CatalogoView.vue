@@ -115,7 +115,7 @@
                   v-model="ofertasStore.filtroModalidad"
                   class="custom-radio"
                 />
-                <span>{{ mod }}</span>
+                <span>{{ mod === 'Virtual' ? 'Virtual (PAT)' : mod }}</span>
               </label>
             </div>
           </div>
@@ -181,7 +181,7 @@
         <!-- Encabezado de la sección -->
         <header class="catalog-section-header">
           <div class="catalog-title-group">
-            <span class="academic-eyebrow">OFERTA ACADÉMICA</span>
+            <span class="academic-eyebrow">OFERTA EDUCACIÓN CONTINUA</span>
             <h1 class="academic-title">Explora nuestros cursos</h1>
             <p class="academic-subtitle">Encuentra nuevas oportunidades de aprendizaje certificadas.</p>
           </div>
@@ -227,7 +227,7 @@
               >
                 <div class="card-cover-overlay"></div>
                 <span class="modality-pill" :class="'pill-' + curso.modalidad.toLowerCase()">
-                  {{ curso.modalidad.toUpperCase() }}
+                  {{ curso.modalidad === 'Virtual' ? 'VIRTUAL (PAT)' : curso.modalidad.toUpperCase() }}
                 </span>
                 <div class="cover-right-pills">
                   <span class="area-pill">{{ curso.area }}</span>
@@ -314,7 +314,7 @@
           <div class="modal-title-wrap">
             <div class="modal-badges-row">
               <span class="modality-pill" :class="'pill-' + (cursoSeleccionado.modalidad || 'presencial').toLowerCase()">
-                {{ (cursoSeleccionado.modalidad || 'Presencial').toUpperCase() }}
+                {{ cursoSeleccionado.modalidad === 'Virtual' ? 'VIRTUAL (PAT)' : (cursoSeleccionado.modalidad || 'Presencial').toUpperCase() }}
               </span>
               <span class="area-pill">{{ cursoSeleccionado.area || cursoSeleccionado.categoria?.nombre || 'Educación Continua' }}</span>
               <span class="code-pill">CÓD: OF-{{ String(cursoSeleccionado.oferta_academica_id).padStart(4, '0') }}</span>
@@ -394,7 +394,7 @@
             <div class="detailed-info-grid">
               <div class="spec-card">
                 <span class="spec-label">Modalidad</span>
-                <strong class="spec-val">{{ cursoSeleccionado.modalidad || 'Presencial' }}</strong>
+                <strong class="spec-val">{{ cursoSeleccionado.modalidad === 'Virtual' ? 'Virtual (PAT)' : (cursoSeleccionado.modalidad || 'Presencial') }}</strong>
                 <span class="spec-desc">Campus Palmira / Plataforma Virtual</span>
               </div>
 
@@ -488,6 +488,20 @@
                 <div>
                   <strong>Consentimiento Informado (Menores de edad)</strong>
                   <p>Obligatorio exclusivamente para aspirantes menores de 18 años, firmado por el acudiente.</p>
+                </div>
+              </div>
+              <div class="doc-check-item">
+                <span class="check-bullet">5</span>
+                <div>
+                  <strong>Tabulado Semestre Actual (Estudiante Activo)</strong>
+                  <p>Obligatorio en formato PDF para estudiantes activos de la Universidad del Valle.</p>
+                </div>
+              </div>
+              <div class="doc-check-item">
+                <span class="check-bullet">6</span>
+                <div>
+                  <strong>Copia del Diploma o Acta de Grado (Egresado)</strong>
+                  <p>Obligatorio para egresados de la Universidad del Valle que deseen acceder al beneficio.</p>
                 </div>
               </div>
             </div>

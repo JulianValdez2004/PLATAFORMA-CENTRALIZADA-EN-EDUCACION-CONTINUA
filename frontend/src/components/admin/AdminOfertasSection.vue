@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted, onUpdated, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import apiClient from '../../services/api'
 import { descargarReporteExcelOferta } from '../../services/reportes'
@@ -11,6 +11,37 @@ const route = useRoute()
 
 // --- ESTADOS REACTIVOS ---
 const ofertas = ref([])
+const topScrollRef = ref(null)
+const tableScrollRef = ref(null)
+const tableScrollWidth = ref(0)
+let isSyncingScroll = false
+
+const syncScroll = (source) => {
+  if (isSyncingScroll) return
+  isSyncingScroll = true
+  const topEl = topScrollRef.value
+  const bottomEl = tableScrollRef.value
+  if (topEl && bottomEl) {
+    if (source === 'top') {
+      bottomEl.scrollLeft = topEl.scrollLeft
+    } else {
+      topEl.scrollLeft = bottomEl.scrollLeft
+    }
+  }
+  requestAnimationFrame(() => {
+    isSyncingScroll = false
+  })
+}
+
+const actualizarAnchoScrollTabla = () => {
+  nextTick(() => {
+    if (tableScrollRef.value) {
+      tableScrollWidth.value = tableScrollRef.value.scrollWidth
+    }
+  })
+}
+
+onUpdated(actualizarAnchoScrollTabla)
 const cargando = ref(false)
 const errorCarga = ref('')
 const busqueda = ref('')
@@ -414,11 +445,13 @@ const costoTotalDocentes = computed(() => {
   }, 0)
 })
 
-// Gasto fijo obligatorio: 5% destinado a imprevistos sobre (cupo_maximo * precio_base)
+// Gasto obligatorio de imprevistos (porcentaje variable sobre cupo_maximo * precio_base)
+const porcentajeImprevistos = ref(5)
 const gastoImprevistos = computed(() => {
   const cupoMax = parseInt(form.cupo_maximo) || 0
   const precio = parseFloat(form.precio_base_raw) || 0
-  return Math.round(cupoMax * precio * 0.05)
+  const pct = Math.max(0, Math.min(100, parseFloat(porcentajeImprevistos.value) || 0)) / 100
+  return Math.round(cupoMax * precio * pct)
 })
 
 // Costos de otros gastos operativos adicionales
@@ -434,6 +467,17 @@ const costoTotalGastos = computed(() => {
 // Costo operativo total (Docentes + Gastos)
 const costoOperativoTotal = computed(() => {
   return costoTotalDocentes.value + costoTotalGastos.value
+})
+
+const esCategoriaDiplomado = computed(() => {
+  const cat = categorias.value.find((c) => String(c.categoria_id) === String(form.categoria_id))
+  return Boolean(cat?.nombre?.toLowerCase().includes('diplomado'))
+})
+
+watch(() => form.categoria_id, (nuevo, anterior) => {
+  if (anterior && nuevo !== anterior && modalModo.value === 'crear') {
+    form.intensidad_horaria = ''
+  }
 })
 
 // Cálculo de viabilidad financiera y validación de cupo
@@ -769,8 +813,16 @@ async function guardarOferta() {
   }
 
   const intensidad = parseInt(form.intensidad_horaria, 10) || 0
+  const categoriaSeleccionada = categorias.value.find(
+    (c) => String(c.categoria_id) === String(form.categoria_id)
+  )
+  const esDiplomado = categoriaSeleccionada?.nombre?.toLowerCase().includes('diplomado')
+
   if (intensidad <= 0) {
     erroresValidacion.value.push('La intensidad horaria total del curso debe ser un valor numérico mayor a 0 horas.')
+    erroresCampos.value.intensidad_horaria = true
+  } else if (esDiplomado && intensidad < 100) {
+    erroresValidacion.value.push('Un diplomado no puede tener menos de 100 horas de intensidad horaria.')
     erroresCampos.value.intensidad_horaria = true
   }
 
@@ -929,7 +981,7 @@ async function guardarOferta() {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
       if (res.data && res.data.data) {
-        mostrarNotificacion('¡Oferta académica creada exitosamente!')
+        mostrarNotificacion('¡Oferta de Educación Continua creada exitosamente!')
         cerrarModal()
         await cargarOfertas()
         notificarCambio('oferta_creada', { id: res.data.data.oferta_academica_id })
@@ -940,7 +992,7 @@ async function guardarOferta() {
         headers: { 'Content-Type': 'multipart/form-data' },
       })
       if (res.data && res.data.data) {
-        mostrarNotificacion('Oferta académica actualizada con éxito.')
+        mostrarNotificacion('Oferta de Educación Continua actualizada con éxito.')
         cerrarModal()
         await cargarOfertas()
         notificarCambio('oferta_actualizada', { id: res.data.data.oferta_academica_id })
@@ -1006,7 +1058,7 @@ async function guardarOferta() {
           <line x1="12" x2="12" y1="5" y2="19" />
           <line x1="5" x2="19" y1="12" y2="12" />
         </svg>
-        <span>Crear Oferta Académica</span>
+        <span>Crear Oferta Educación Continua</span>
       </button>
     </div>
 
@@ -1153,7 +1205,7 @@ async function guardarOferta() {
         <select v-model="filtroModalidad" class="filter-select">
           <option value="Todas">Cualquier Modalidad</option>
           <option value="Presencial">Presencial</option>
-          <option value="Virtual">Virtual</option>
+          <option value="Virtual">Virtual (PAT)</option>
         </select>
 
         <!-- Filtro Estado -->
@@ -1185,11 +1237,15 @@ async function guardarOferta() {
         </button>
       </div>
 
-      <div v-else class="table-responsive">
-        <table class="data-table">
+      <template v-else>
+        <div ref="topScrollRef" class="top-scrollbar" @scroll="syncScroll('top')">
+          <div :style="{ width: tableScrollWidth + 'px', height: '1px' }"></div>
+        </div>
+        <div ref="tableScrollRef" class="table-responsive" @scroll="syncScroll('bottom')">
+          <table class="data-table">
           <thead>
             <tr>
-              <th>Programa Académico</th>
+              <th>Programa de Educación Continua</th>
               <th>Tipo Inscripción</th>
               <th>Modalidad</th>
               <th class="th-periodo">Periodo</th>
@@ -1206,7 +1262,7 @@ async function guardarOferta() {
           <tbody>
             <tr v-if="ofertasFiltradas.length === 0">
               <td colspan="10" class="empty-row">
-                <p>No se encontraron programas académicos que coincidan con los filtros aplicados.</p>
+                <p>No se encontraron Programas de Educación Continua que coincidan con los filtros aplicados.</p>
               </td>
             </tr>
 
@@ -1257,7 +1313,7 @@ async function guardarOferta() {
                   class="chip-badge"
                   :class="oferta.modalidad === 'Presencial' ? 'chip-presencial' : 'chip-virtual'"
                 >
-                  {{ oferta.modalidad }}
+                  {{ oferta.modalidad === 'Virtual' ? 'Virtual (PAT)' : oferta.modalidad }}
                 </span>
               </td>
 
@@ -1361,13 +1417,14 @@ async function guardarOferta() {
           </tbody>
         </table>
       </div>
+      </template>
 
       <!-- Paginación Institucional de Ofertas Académicas -->
       <PaginacionInstitucional
         v-model:paginaActual="paginaActual"
         v-model:porPagina="porPagina"
         :totalElementos="ofertasFiltradas.length"
-        etiqueta="programas académicos"
+        etiqueta="Programas de Educación Continua"
         :opcionesPorPagina="[5, 8, 15, 30]"
       />
     </div>
@@ -1390,7 +1447,7 @@ async function guardarOferta() {
           </div>
           <div class="header-text-block">
             <h3 class="modal-title">
-              {{ modalModo === 'crear' ? 'Registrar Nueva Oferta Académica' : 'Editar Oferta Académica' }}
+              {{ modalModo === 'crear' ? 'Registrar Nueva Oferta de Educación Continua' : 'Editar Oferta de Educación Continua' }}
             </h3>
             <p class="modal-subtitle">
               Parámetros curriculares, asignación docente y viabilidad financiera para la Seccional Palmira.
@@ -1528,7 +1585,7 @@ async function guardarOferta() {
                   <label class="field-label">Modalidad <span class="required">*</span></label>
                   <select v-model="form.modalidad" class="field-select">
                     <option value="" disabled>Selecciona una modalidad</option>
-                    <option value="Virtual">Virtual</option>
+                    <option value="Virtual">Virtual (PAT)</option>
                     <option value="Presencial">Presencial</option>
                   </select>
                 </div>
@@ -1556,12 +1613,15 @@ async function guardarOferta() {
                     :value="form.intensidad_horaria"
                     type="text"
                     class="field-input text-right"
-                    :class="{ 'field-input-error-univalle': erroresCampos.intensidad_horaria || erroresCampos.distribucion_horas }"
+                    :class="{ 'field-input-error-univalle': erroresCampos.intensidad_horaria || erroresCampos.distribucion_horas || (esCategoriaDiplomado && Number(form.intensidad_horaria) > 0 && Number(form.intensidad_horaria) < 100) }"
                     maxlength="4"
                     @keypress="permitirSoloDigitos"
-                    @paste="onPasteSoloDigitos"
                     @input="onInputSoloNumeros($event, 'intensidad_horaria')"
+                    @blur="esCategoriaDiplomado && Number(form.intensidad_horaria) < 100 && (form.intensidad_horaria = 100)"
                   />
+                  <small v-if="esCategoriaDiplomado" style="background: #fef3c7; color: #b45309; border: 1px solid #fde68a; border-radius: 9999px; padding: 4px 12px; font-weight: 700; font-size: 0.78rem; margin-top: 6px; display: inline-block;">
+                    Un diplomado debe tener mínimo 100 horas.
+                  </small>
                 </div>
 
                 <div class="form-field">
@@ -1597,8 +1657,8 @@ async function guardarOferta() {
 
                 <!-- Column Headers according to sketch: select de docente | area | horas -->
                 <div class="wireframe-grid-headers">
-                  <span class="wireframe-header-label col-docente">select de docente</span>
-                  <span class="wireframe-header-label col-area">area</span>
+                  <span class="wireframe-header-label col-docente">Seleccionar docente</span>
+                  <span class="wireframe-header-label col-area">Módulo</span>
                   <span class="wireframe-header-label col-horas">horas</span>
                   <span class="wireframe-header-label col-action"></span>
                 </div>
@@ -1707,14 +1767,28 @@ async function guardarOferta() {
 
                 <!-- Gasto fijo obligatorio: 5% Imprevistos -->
                 <div class="wireframe-item-row gastos-item-row" style="margin-bottom: 8px; opacity: 0.92;">
-                  <div class="col-concepto">
+                  <div class="col-concepto" style="display: flex; gap: 6px; align-items: center;">
                     <input
-                      value="Imprevistos (5% recaudo máximo)"
+                      value="Imprevistos"
                       type="text"
                       class="field-input wireframe-input"
+                      style="flex: 1;"
                       readonly
-                      title="Gasto fijo automático: 5% de (Cupo Máximo × Precio Base)"
+                      title="Gasto automático según porcentaje sobre (Cupo Máximo × Precio Base)"
                     />
+                    <div style="display: flex; align-items: center; gap: 3px; width: 78px;">
+                      <input
+                        v-model.number="porcentajeImprevistos"
+                        type="number"
+                        min="0"
+                        max="100"
+                        step="0.5"
+                        class="field-input wireframe-input text-right"
+                        style="width: 58px; padding: 0 6px;"
+                        title="Porcentaje de imprevistos (%)"
+                      />
+                      <span style="font-size: 0.85rem; font-weight: 700; color: #475569;">%</span>
+                    </div>
                   </div>
                   <div class="col-valor">
                     <input
@@ -1996,7 +2070,7 @@ async function guardarOferta() {
                     <strong>{{ formatMoney(costoGastosAdicionales) }}</strong>
                   </div>
                   <div class="cost-row">
-                    <span>Imprevistos (5% recaudo máximo):</span>
+                    <span>Imprevistos ({{ porcentajeImprevistos || 0 }}%):</span>
                     <strong>{{ formatMoney(gastoImprevistos) }}</strong>
                   </div>
                   <div class="cost-row cost-total-row">
@@ -2144,7 +2218,7 @@ async function guardarOferta() {
                   <polyline points="7 3 7 8 15 8" />
                 </svg>
                 <div v-else class="spinner-mini"></div>
-                <span>{{ guardando ? 'Guardando...' : (modalModo === 'crear' ? 'Guardar Oferta Académica' : 'Actualizar Oferta') }}</span>
+                <span>{{ guardando ? 'Guardando...' : (modalModo === 'crear' ? 'Guardar Oferta de Educación Continua' : 'Actualizar Oferta') }}</span>
               </button>
             </div>
           </div>
@@ -2476,6 +2550,12 @@ async function guardarOferta() {
   border-radius: 12px;
   overflow: hidden;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.top-scrollbar {
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid #f1f5f9;
 }
 
 .table-responsive {

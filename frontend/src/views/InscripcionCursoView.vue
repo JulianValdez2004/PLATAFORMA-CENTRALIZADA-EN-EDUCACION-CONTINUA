@@ -62,12 +62,14 @@ const esCursoPreicfes = computed(() => {
 })
 
 const plantillasVisibles = computed(() => {
-  return plantillas.value.filter((plt) => {
-    if (plt.tipo_soporte === 'ficha_inscripcion_preicfes') return esCursoPreicfes.value
-    if (plt.tipo_soporte === 'ficha_inscripcion') return !esCursoPreicfes.value
-    if (plt.solo_menor_edad && !esMenorEdad.value) return false
-    return true
-  })
+  return plantillas.value
+    .filter((plt) => {
+      if (plt.tipo_soporte === 'ficha_inscripcion_preicfes') return esCursoPreicfes.value
+      if (plt.tipo_soporte === 'ficha_inscripcion') return !esCursoPreicfes.value
+      if (plt.solo_menor_edad && !esMenorEdad.value) return false
+      return true
+    })
+    .sort((a, b) => (a.tipo_soporte === 'link_prl' ? 1 : 0) - (b.tipo_soporte === 'link_prl' ? 1 : 0))
 })
 const aceptoTerminos = ref(false)
 
@@ -77,6 +79,8 @@ const archivos = reactive({
   ficha_inscripcion: null,
   comprobante_pago: null,
   consentimiento_informado: null,
+  tabulado_universitario: null,
+  diploma_acta_grado: null,
 })
 
 const erroresArchivos = reactive({
@@ -84,6 +88,8 @@ const erroresArchivos = reactive({
   ficha_inscripcion: '',
   comprobante_pago: '',
   consentimiento_informado: '',
+  tabulado_universitario: '',
+  diploma_acta_grado: '',
 })
 
 // Modal de éxito
@@ -298,12 +304,17 @@ const liquidacionCalculada = computed(() => {
   }
 })
 
+const esEstudianteActivo = computed(() => (tipoAspiranteUsuario.value || '').toLowerCase().includes('estudiante'))
+const esEgresado = computed(() => (tipoAspiranteUsuario.value || '').toLowerCase().includes('egresado'))
+
 // Validar formulario completo antes de enviar
 const formularioValido = computed(() => {
   if (!archivos.documento_identidad) return false
   if (!archivos.ficha_inscripcion) return false
   if (!archivos.comprobante_pago) return false
   if (esMenorEdad.value && !archivos.consentimiento_informado) return false
+  if (esEstudianteActivo.value && !archivos.tabulado_universitario) return false
+  if (esEgresado.value && !archivos.diploma_acta_grado) return false
   if (!aceptoTerminos.value) return false
   return true
 })
@@ -367,6 +378,12 @@ async function enviarInscripcion() {
     if (esMenorEdad.value && archivos.consentimiento_informado) {
       formData.append('consentimiento_informado', archivos.consentimiento_informado)
     }
+    if (esEstudianteActivo.value && archivos.tabulado_universitario) {
+      formData.append('tabulado_universitario', archivos.tabulado_universitario)
+    }
+    if (esEgresado.value && archivos.diploma_acta_grado) {
+      formData.append('diploma_acta_grado', archivos.diploma_acta_grado)
+    }
 
     const res = await apiClient.post('/inscripciones', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
@@ -414,7 +431,7 @@ onMounted(() => {
       <nav class="breadcrumb-bar" aria-label="Navegación secundaria">
         <router-link to="/" class="bc-link">Inicio</router-link>
         <span class="bc-sep">/</span>
-        <router-link to="/" class="bc-link">Oferta Académica</router-link>
+        <router-link to="/" class="bc-link">Oferta Educación Continua</router-link>
         <span class="bc-sep">/</span>
         <span class="bc-current">Formulario de Inscripción</span>
       </nav>
@@ -439,7 +456,7 @@ onMounted(() => {
           <div class="course-summary-card">
             <div class="summary-card-header">
               <span class="pill-modality">
-                {{ (oferta?.modalidad || 'Presencial').toUpperCase() }}
+                {{ oferta?.modalidad === 'Virtual' ? 'VIRTUAL (PAT)' : (oferta?.modalidad || 'Presencial').toUpperCase() }}
               </span>
               <span class="code-badge">CÓD: OF-{{ String(oferta?.oferta_academica_id).padStart(4, '0') }}</span>
             </div>
@@ -538,7 +555,14 @@ onMounted(() => {
             <div class="templates-grid">
               <!-- Si hay plantillas de la BD -->
               <template v-if="plantillasVisibles.length > 0">
-                <div v-for="plt in plantillasVisibles" :key="plt.plantilla_documento_id" class="template-item">
+                <template v-for="plt in plantillasVisibles" :key="plt.plantilla_documento_id">
+                  <p
+                    v-if="plt.tipo_soporte === 'link_prl'"
+                    style="font-size: 0.85rem; color: #475569; margin: 12px 0 4px; font-weight: 500;"
+                  >
+                    Si ya leíste el instructivo de pago, puedes ir a realizar tu pago en línea:
+                  </p>
+                  <div class="template-item">
                   <div class="template-icon">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -556,6 +580,22 @@ onMounted(() => {
                     </div>
                   </div>
                   <a
+                    v-if="plt.tipo_soporte === 'link_prl'"
+                    :href="plt.url_archivo || plt.url_drive_vista"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn-download-tpl"
+                    title="Ir al Portal de Pago en Línea de la Universidad del Valle"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                      <polyline points="15 3 21 3 21 9" />
+                      <line x1="10" y1="14" x2="21" y2="3" />
+                    </svg>
+                    <span>Pagar aquí</span>
+                  </a>
+                  <a
+                    v-else
                     :href="plt.url_drive_vista || 'https://drive.google.com'"
                     target="_blank"
                     rel="noopener noreferrer"
@@ -570,6 +610,7 @@ onMounted(() => {
                     <span>Descargar</span>
                   </a>
                 </div>
+                </template>
               </template>
 
               <!-- Plantillas predeterminadas de respaldo -->
@@ -949,6 +990,110 @@ onMounted(() => {
                   {{ erroresArchivos.consentimiento_informado }}
                 </span>
               </div>
+
+              <!-- CAMPO 5: TABULADO UNIVERSITARIO (CONDICIONAL ESTUDIANTE ACTIVO) -->
+              <div
+                v-if="esEstudianteActivo"
+                class="upload-field-card"
+                :class="{ 'has-file': !!archivos.tabulado_universitario, 'has-error': !!erroresArchivos.tabulado_universitario }"
+              >
+                <div class="field-label-row">
+                  <span class="field-title">Tabulado Universitario (PDF)</span>
+                  <span class="req-tag">* Obligatorio (Estudiante Activo)</span>
+                </div>
+                <span class="field-hint">Documento PDF del tabulado académico del semestre actual que estás cursando. Máx. 2 MB.</span>
+
+                <div v-if="!archivos.tabulado_universitario" class="dropzone-area">
+                  <input
+                    type="file"
+                    id="file-tabulado"
+                    class="file-input-hidden"
+                    accept=".pdf,application/pdf"
+                    @change="seleccionarArchivo($event, 'tabulado_universitario')"
+                  />
+                  <label for="file-tabulado" class="dropzone-label">
+                    <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                    <span class="dropzone-text">Seleccionar tabulado universitario (PDF)</span>
+                    <span class="dropzone-sub">Solo PDF · Máx. 2 MB</span>
+                  </label>
+                </div>
+
+                <div v-else class="file-loaded-box">
+                  <div class="file-meta">
+                    <svg class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <polyline points="14 2 14 8 20 8" />
+                    </svg>
+                    <div class="file-details">
+                      <strong class="file-name">{{ archivos.tabulado_universitario.name }}</strong>
+                      <span class="file-size">{{ formatearTamanio(archivos.tabulado_universitario.size) }}</span>
+                    </div>
+                  </div>
+                  <button type="button" class="btn-remove-file" @click="eliminarArchivo('tabulado_universitario')" title="Quitar archivo" aria-label="Quitar archivo">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                  </button>
+                </div>
+
+                <span v-if="erroresArchivos.tabulado_universitario" class="error-msg">
+                  {{ erroresArchivos.tabulado_universitario }}
+                </span>
+              </div>
+
+              <!-- CAMPO 6: COPIA DEL DIPLOMA O ACTA DE GRADO (CONDICIONAL EGRESADO) -->
+              <div
+                v-if="esEgresado"
+                class="upload-field-card"
+                :class="{ 'has-file': !!archivos.diploma_acta_grado, 'has-error': !!erroresArchivos.diploma_acta_grado }"
+              >
+                <div class="field-label-row">
+                  <span class="field-title">Copia del Diploma o Acta de Grado</span>
+                  <span class="req-tag">* Obligatorio (Egresado)</span>
+                </div>
+                <span class="field-hint">Copia legible del diploma de grado o acta de grado institucional. Máx. 2 MB.</span>
+
+                <div v-if="!archivos.diploma_acta_grado" class="dropzone-area">
+                  <input
+                    type="file"
+                    id="file-diploma"
+                    class="file-input-hidden"
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    @change="seleccionarArchivo($event, 'diploma_acta_grado')"
+                  />
+                  <label for="file-diploma" class="dropzone-label">
+                    <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                    <span class="dropzone-text">Seleccionar diploma o acta de grado</span>
+                    <span class="dropzone-sub">PDF o Imagen · Máx. 2 MB</span>
+                  </label>
+                </div>
+
+                <div v-else class="file-loaded-box">
+                  <div class="file-meta">
+                    <svg class="file-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <polyline points="14 2 14 8 20 8" />
+                    </svg>
+                    <div class="file-details">
+                      <strong class="file-name">{{ archivos.diploma_acta_grado.name }}</strong>
+                      <span class="file-size">{{ formatearTamanio(archivos.diploma_acta_grado.size) }}</span>
+                    </div>
+                  </div>
+                  <button type="button" class="btn-remove-file" @click="eliminarArchivo('diploma_acta_grado')" title="Quitar archivo" aria-label="Quitar archivo">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                  </button>
+                </div>
+
+                <span v-if="erroresArchivos.diploma_acta_grado" class="error-msg">
+                  {{ erroresArchivos.diploma_acta_grado }}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -958,7 +1103,16 @@ onMounted(() => {
               <label class="terms-label">
                 <input type="checkbox" v-model="aceptoTerminos" />
                 <span>
-                  Declaro que la información suministrada y los documentos adjuntos son verídicos, auténticos y corresponden a los requisitos institucionales de la Universidad del Valle Seccional Palmira.
+                  Declaro que la información suministrada y los documentos adjuntos son verídicos, auténticos y corresponden a los requisitos institucionales de la Universidad del Valle Seccional Palmira, y autorizo el tratamiento de mis datos personales conforme a la
+                  <a
+                    href="https://www.univalle.edu.co/politica-de-tratamiento-de-la-informacion-personal"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style="color: #c20e1a; font-weight: 600; text-decoration: underline;"
+                    @click.stop
+                  >
+                    Política de Tratamiento de la Información Personal
+                  </a>.
                 </span>
               </label>
             </div>
@@ -1036,7 +1190,7 @@ onMounted(() => {
 
         <div class="success-actions">
           <button type="button" class="btn-primary" @click="irAlCatalogo">
-            Volver a la Oferta Académica
+            Volver a la Oferta Educación Continua
           </button>
         </div>
       </div>

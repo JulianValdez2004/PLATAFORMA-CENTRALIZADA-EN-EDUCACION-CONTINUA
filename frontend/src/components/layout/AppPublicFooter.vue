@@ -35,6 +35,14 @@
         <router-link to="/login" class="footer-link">{{ idiomaStore.t('footer_portal_login') }}</router-link>
         <router-link to="/registro" class="footer-link">{{ idiomaStore.t('nav_registrarme') }}</router-link>
         <router-link to="/mis-inscripciones" class="footer-link">{{ idiomaStore.t('nav_mis_inscripciones') }}</router-link>
+        <a
+          href="https://www.univalle.edu.co/politica-de-tratamiento-de-la-informacion-personal"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="footer-link"
+        >
+          Política de Tratamiento de la Información Personal
+        </a>
         <span class="cert-status">{{ idiomaStore.t('footer_vigilada') }}</span>
       </div>
     </div>

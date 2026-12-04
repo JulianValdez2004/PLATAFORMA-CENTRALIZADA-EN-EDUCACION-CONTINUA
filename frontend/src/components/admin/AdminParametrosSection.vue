@@ -218,18 +218,26 @@
           <button
             type="button"
             class="filter-pill"
-            :class="{ active: filtroEstadoPeriodo === 'activos' }"
-            @click="filtroEstadoPeriodo = 'activos'"
+            :class="{ active: filtroEstadoPeriodo === 'en_desarrollo' }"
+            @click="filtroEstadoPeriodo = 'en_desarrollo'"
           >
-            Habilitados ({{ metricasPeriodos.activos }})
+            En desarrollo ({{ periodos.filter(p => (p.estado || (p.activo ? 'en_desarrollo' : 'ejecutado')) === 'en_desarrollo').length }})
           </button>
           <button
             type="button"
             class="filter-pill"
-            :class="{ active: filtroEstadoPeriodo === 'inactivos' }"
-            @click="filtroEstadoPeriodo = 'inactivos'"
+            :class="{ active: filtroEstadoPeriodo === 'ejecutado' }"
+            @click="filtroEstadoPeriodo = 'ejecutado'"
           >
-            Inhabilitados ({{ metricasPeriodos.inactivos }})
+            Ejecutado ({{ periodos.filter(p => (p.estado || (p.activo ? 'en_desarrollo' : 'ejecutado')) === 'ejecutado').length }})
+          </button>
+          <button
+            type="button"
+            class="filter-pill"
+            :class="{ active: filtroEstadoPeriodo === 'no_ejecutado' }"
+            @click="filtroEstadoPeriodo = 'no_ejecutado'"
+          >
+            No ejecutado ({{ periodos.filter(p => p.estado === 'no_ejecutado').length }})
           </button>
         </div>
       </div>
@@ -284,8 +292,18 @@
                 </span>
               </td>
               <td>
-                <span :class="['status-badge', per.activo ? 'status-active' : 'status-inactive']">
-                  {{ per.activo ? 'Habilitado' : 'Inhabilitado' }}
+                <span
+                  class="status-badge"
+                  :class="{
+                    'status-active': (per.estado || (per.activo ? 'en_desarrollo' : 'ejecutado')) === 'en_desarrollo',
+                    'status-inactive': (per.estado || (per.activo ? 'en_desarrollo' : 'ejecutado')) !== 'en_desarrollo'
+                  }"
+                >
+                  {{
+                    (per.estado || (per.activo ? 'en_desarrollo' : 'ejecutado')) === 'en_desarrollo'
+                      ? 'En desarrollo'
+                      : (per.estado === 'no_ejecutado' ? 'No ejecutado' : 'Ejecutado')
+                  }}
                 </span>
               </td>
               <td class="text-right">
@@ -522,7 +540,7 @@
           </svg>
           <div>
             <strong>Parámetros de Tarifas y Beneficios Institucionales:</strong>
-            <p>Define los porcentajes de descuento que se liquidan automáticamente a cada aspirante según su rol en la Universidad del Valle. Al inscribirse, el sistema guarda una copia congelada (snapshot inmutable) del beneficio para garantizar exactitud y trazabilidad contable.</p>
+            <p>Aquí puedes asignar y actualizar el porcentaje de descuento que se aplicará automáticamente a cada aspirante según su rol en la Universidad del Valle.</p>
           </div>
         </div>
       </div>
@@ -1095,8 +1113,8 @@ function alternarEstadoDescuento(d) {
 // Filtros Reactivos Periodos
 const periodosFiltrados = computed(() => {
   return periodos.value.filter((p) => {
-    if (filtroEstadoPeriodo.value === 'activos' && !p.activo) return false
-    if (filtroEstadoPeriodo.value === 'inactivos' && p.activo) return false
+    const estadoActual = p.estado || (p.activo ? 'en_desarrollo' : 'ejecutado')
+    if (filtroEstadoPeriodo.value !== 'todos' && estadoActual !== filtroEstadoPeriodo.value) return false
 
     if (busquedaPeriodo.value.trim()) {
       const q = busquedaPeriodo.value.toLowerCase().trim()
@@ -1178,6 +1196,20 @@ function abrirModalPeriodo(periodo = null) {
     }
   }
   modalPeriodo.visible = true
+}
+
+async function cambiarEstadoPeriodo(per, nuevoEstado) {
+  try {
+    const res = await apiClient.put(`/admin/parametros/periodos/${per.periodo_academico_id}`, {
+      estado: nuevoEstado,
+    })
+    per.estado = nuevoEstado
+    per.activo = nuevoEstado === 'en_desarrollo'
+    notificarExito(res.data.message || 'Estado del periodo actualizado correctamente.')
+    cargarParametros()
+  } catch (err) {
+    notificarError(err.response?.data?.message || 'Error al cambiar el estado del periodo.')
+  }
 }
 
 function cerrarModalPeriodo() {

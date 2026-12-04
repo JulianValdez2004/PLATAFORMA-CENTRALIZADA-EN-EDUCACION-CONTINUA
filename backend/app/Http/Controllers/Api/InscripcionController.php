@@ -132,6 +132,8 @@ class InscripcionController extends Controller
             'comprobante_pago' => 'required|file|mimes:pdf,jpeg,png,jpg|max:2048',
             // Condicional: Consentimiento informado obligatorio si es menor de edad
             'consentimiento_informado' => 'nullable|file|mimes:pdf,jpeg,png,jpg|max:2048',
+            'tabulado_universitario' => 'nullable|file|mimes:pdf|max:2048',
+            'diploma_acta_grado' => 'nullable|file|mimes:pdf,jpeg,png,jpg|max:2048',
         ], [
             'documento_identidad.required' => 'El documento de identidad es obligatorio.',
             'documento_identidad.max' => 'El documento de identidad no debe superar los 2 MB de tamaño.',
@@ -282,6 +284,12 @@ class InscripcionController extends Controller
 
             if ($esMenorEdad && $request->hasFile('consentimiento_informado')) {
                 $archivosMap['consentimiento_informado'] = 'Consentimiento Informado';
+            }
+            if ($request->hasFile('tabulado_universitario')) {
+                $archivosMap['tabulado_universitario'] = 'Tabulado Universitario';
+            }
+            if ($request->hasFile('diploma_acta_grado')) {
+                $archivosMap['diploma_acta_grado'] = 'Copia del Diploma o Acta de Grado';
             }
 
             $documentosGuardados = [];
@@ -539,7 +547,9 @@ class InscripcionController extends Controller
                 $montoDevolucion = (float) ($validated['monto_devolucion'] ?? 0);
                 $inscripcion->monto_devolucion = $montoDevolucion;
                 $inscripcion->estado_devolucion = $montoDevolucion > 0 ? 'pendiente' : null;
-                if ($montoDevolucion <= 0) {
+                if ($montoDevolucion > 0) {
+                    $inscripcion->devolucion_observacion = $validated['observacion'] ?? null;
+                } else {
                     $inscripcion->devolucion_observacion = null;
                     $inscripcion->devolucion_completada_en = null;
                     $inscripcion->devolucion_completada_por = null;

@@ -23,7 +23,7 @@ const routes = [
     name: 'catalogo',
     component: CatalogoView,
     meta: {
-      title: 'Oferta Académica | Educación Continua - Univalle Palmira',
+      title: 'Oferta Educación Continua | Educación Continua - Univalle Palmira',
     },
   },
   {
@@ -102,7 +102,7 @@ const routes = [
         name: 'admin-programa-detalle',
         component: AdminOfertaDetalleView,
         meta: {
-          title: 'Detalle de Oferta Académica | SIA Educación Continua - Univalle Palmira',
+          title: 'Detalle de Oferta Educación Continua | SIA Educación Continua - Univalle Palmira',
           seccion: 'programas',
           breadcrumb: 'GESTIÓN GENERAL / OFERTAS Y PROGRAMAS / DETALLE',
           pageTitle: 'Detalle y Métricas del Programa',

@@ -18,6 +18,18 @@ class DocenteAdminController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        Docente::firstOrCreate(
+            ['numero_documento' => '0000000000'],
+            [
+                'nombres_apellidos' => 'Docente Sin Asignar',
+                'correo' => 'sinasignar@correounivalle.edu.co',
+                'telefono' => '0000000000',
+                'valor_hora_base' => 0,
+                'area_especialidad' => 'Por definir',
+                'estado' => 'activo',
+            ]
+        );
+
         $query = Docente::query()->withCount('ofertas');
 
         // Búsqueda general
@@ -83,7 +95,7 @@ class DocenteAdminController extends Controller
         $validated = $request->validate([
             'numero_documento' => ['required', 'string', 'regex:/^[0-9]+$/', 'max:50', 'unique:tbl_docentes,numero_documento'],
             'nombres_apellidos' => ['required', 'string', 'max:255'],
-            'correo' => ['required', 'email', 'regex:/^[a-zA-Z0-9._%+-]+@correounivalle\.edu\.co$/i', 'max:255', 'unique:tbl_docentes,correo'],
+            'correo' => ['required', 'email', 'max:255', 'unique:tbl_docentes,correo'],
             'telefono' => ['required', 'string', 'regex:/^[0-9]+$/', 'max:50', 'unique:tbl_docentes,telefono'],
             'valor_hora_base' => ['required', 'numeric', 'min:1'],
             'area_especialidad' => ['required', 'string', 'max:255'],
@@ -133,7 +145,7 @@ class DocenteAdminController extends Controller
         $validated = $request->validate([
             'numero_documento' => ['required', 'string', 'regex:/^[0-9]+$/', 'max:50', Rule::unique('tbl_docentes', 'numero_documento')->ignore($docente->docente_id, 'docente_id')],
             'nombres_apellidos' => ['required', 'string', 'max:255'],
-            'correo' => ['required', 'email', 'regex:/^[a-zA-Z0-9._%+-]+@correounivalle\.edu\.co$/i', 'max:255', Rule::unique('tbl_docentes', 'correo')->ignore($docente->docente_id, 'docente_id')],
+            'correo' => ['required', 'email', 'max:255', Rule::unique('tbl_docentes', 'correo')->ignore($docente->docente_id, 'docente_id')],
             'telefono' => ['required', 'string', 'regex:/^[0-9]+$/', 'max:50', Rule::unique('tbl_docentes', 'telefono')->ignore($docente->docente_id, 'docente_id')],
             'valor_hora_base' => ['required', 'numeric', 'min:1'],
             'area_especialidad' => ['required', 'string', 'max:255'],

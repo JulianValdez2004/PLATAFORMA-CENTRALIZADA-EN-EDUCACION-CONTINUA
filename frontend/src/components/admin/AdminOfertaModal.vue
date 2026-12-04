@@ -349,7 +349,7 @@ async function guardarOferta() {
         </div>
         <div class="header-text-block">
           <h3 class="modal-title">
-            {{ modo === 'crear' ? 'Registrar Nueva Oferta Académica' : 'Editar Oferta Académica' }}
+            {{ modo === 'crear' ? 'Registrar Nueva Oferta de Educación Continua' : 'Editar Oferta de Educación Continua' }}
           </h3>
           <p class="modal-subtitle">
             Parámetros curriculares, asignación docente y viabilidad financiera para la Seccional Palmira.
@@ -433,7 +433,7 @@ async function guardarOferta() {
                 <label class="field-label">Modalidad <span class="required">*</span></label>
                 <select v-model="form.modalidad" class="field-select" required>
                   <option value="" disabled>Selecciona una modalidad</option>
-                  <option value="Virtual">Virtual</option>
+                  <option value="Virtual">Virtual (PAT)</option>
                   <option value="Presencial">Presencial</option>
                 </select>
               </div>
@@ -643,6 +643,7 @@ async function guardarOferta() {
                   v-model="form.fecha_cierre_inscripciones"
                   type="date"
                   class="field-input"
+                  :min="form.fecha_apertura"
                   required
                 />
               </div>
@@ -655,6 +656,7 @@ async function guardarOferta() {
                   v-model="form.fecha_inicio"
                   type="date"
                   class="field-input"
+                  :min="form.fecha_cierre_inscripciones"
                   required
                 />
               </div>
@@ -665,6 +667,7 @@ async function guardarOferta() {
                   v-model="form.fecha_fin"
                   type="date"
                   class="field-input"
+                  :min="form.fecha_inicio"
                   required
                 />
               </div>
@@ -716,7 +719,7 @@ async function guardarOferta() {
                 <polyline points="7 3 7 8 15 8" />
               </svg>
               <div v-else class="spinner-mini"></div>
-              <span>{{ guardando ? 'Guardando...' : (modo === 'crear' ? 'Guardar Oferta Académica' : 'Actualizar Oferta') }}</span>
+              <span>{{ guardando ? 'Guardando...' : (modo === 'crear' ? 'Guardar Oferta de Educación Continua' : 'Actualizar Oferta') }}</span>
             </button>
           </div>
         </div>

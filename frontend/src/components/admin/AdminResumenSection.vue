@@ -252,12 +252,55 @@ function irAPrograma(cursoId) {
   router.push(`/admin/programas/${cursoId}`)
 }
 
+async function descargarExcelDesdeApi(url, fallbackFilename) {
+  try {
+    const response = await apiClient.get(url, {
+      responseType: 'blob',
+      headers: {
+        Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      },
+    })
+
+    let filename = fallbackFilename
+    const disposition = response.headers?.['content-disposition'] || response.headers?.['Content-Disposition'] || ''
+    if (disposition && disposition.includes('filename=')) {
+      const match = disposition.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/)
+      if (match && match[1]) {
+        filename = match[1].replace(/['"]/g, '').trim()
+      }
+    }
+
+    const blob = new Blob([response.data], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+    const blobUrl = window.URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = blobUrl
+    a.download = filename
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    window.URL.revokeObjectURL(blobUrl)
+  } catch (err) {
+    console.error('Error descargando Excel:', err)
+    alert('No fue posible descargar el archivo Excel.')
+  }
+}
+
 function exportarReporteGeneral() {
-  alert('Generando consolidado oficial en formato Excel para el periodo ' + filtroPeriodo.value + '...')
+  const periodo = encodeURIComponent(filtroPeriodo.value || 'todos')
+  descargarExcelDesdeApi(
+    `/admin/reportes/consolidado-periodo?periodo=${periodo}`,
+    `Consolidado_SIA_${filtroPeriodo.value || 'Todos'}.xlsx`
+  )
 }
 
 function exportarCursosExcel() {
-  alert('Exportando métricas operacionales de cursos de Educación Continua...')
+  const periodo = encodeURIComponent(filtroPeriodo.value || 'todos')
+  descargarExcelDesdeApi(
+    `/admin/reportes/metricas-cursos?periodo=${periodo}`,
+    `Metricas_Cursos_SIA_${filtroPeriodo.value || 'Todos'}.xlsx`
+  )
 }
 
 let desuscribirRealtime = null

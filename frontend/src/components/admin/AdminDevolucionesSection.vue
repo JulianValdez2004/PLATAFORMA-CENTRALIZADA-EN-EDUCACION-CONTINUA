@@ -162,6 +162,7 @@
               <th>Radicado</th>
               <th>Aspirante y Contacto</th>
               <th>Programa Académico</th>
+              <th>Motivo / Observación</th>
               <th>Monto a Devolver</th>
               <th>Estado Devolución</th>
               <th class="text-right">Acciones</th>
@@ -189,6 +190,11 @@
                 <strong class="prog-name">{{ item.oferta_academica?.nombre || 'Programa académico' }}</strong>
                 <span v-if="item.oferta_academica?.periodo_academico" class="prog-periodo">
                   Periodo {{ item.oferta_academica.periodo_academico.anio }}-{{ item.oferta_academica.periodo_academico.periodo }}
+                </span>
+              </td>
+              <td>
+                <span style="font-size: 0.85rem; color: #334155;">
+                  {{ item.devolucion_observacion || item.observacion_revision || item.observacion || 'Sin observación registrada' }}
                 </span>
               </td>
               <td>
