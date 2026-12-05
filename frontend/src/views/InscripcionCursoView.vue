@@ -1105,7 +1105,7 @@ onMounted(() => {
                 <span>
                   Declaro que la información suministrada y los documentos adjuntos son verídicos, auténticos y corresponden a los requisitos institucionales de la Universidad del Valle Seccional Palmira, y autorizo el tratamiento de mis datos personales conforme a la
                   <a
-                    href="https://www.univalle.edu.co/politica-de-tratamiento-de-la-informacion-personal"
+                    :href="soporteStore.infoSoporte.url_politica_datos || 'https://www.univalle.edu.co/politica-de-tratamiento-de-la-informacion-personal'"
                     target="_blank"
                     rel="noopener noreferrer"
                     style="color: #c20e1a; font-weight: 600; text-decoration: underline;"

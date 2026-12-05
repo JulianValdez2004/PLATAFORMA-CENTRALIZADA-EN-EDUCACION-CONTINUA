@@ -17,6 +17,7 @@ export const useSoporteStore = defineStore('soporte', () => {
     horario_atencion: 'Lunes a Viernes de 8:00 a.m. a 12:00 m. y de 2:00 p.m. a 6:00 p.m.',
     whatsapp: '+57 315 777 0001',
     enlace_preguntas_frecuentes: 'https://palmira.univalle.edu.co/educacion-continua',
+    url_politica_datos: 'https://www.univalle.edu.co/politica-de-tratamiento-de-la-informacion-personal',
     actualizado_en: null,
   })
 

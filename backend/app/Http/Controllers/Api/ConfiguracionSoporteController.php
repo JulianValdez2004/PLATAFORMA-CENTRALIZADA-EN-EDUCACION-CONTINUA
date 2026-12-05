@@ -37,6 +37,7 @@ class ConfiguracionSoporteController extends Controller
             'horario_atencion' => 'required|string|max:200',
             'whatsapp' => 'nullable|string|max:50',
             'enlace_preguntas_frecuentes' => 'nullable|url|max:300',
+            'url_politica_datos' => 'nullable|url|max:500',
         ]);
 
         $config = ConfiguracionSoporte::obtenerConfiguracion();

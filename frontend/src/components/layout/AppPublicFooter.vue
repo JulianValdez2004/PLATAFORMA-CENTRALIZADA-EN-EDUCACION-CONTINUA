@@ -36,7 +36,7 @@
         <router-link to="/registro" class="footer-link">{{ idiomaStore.t('nav_registrarme') }}</router-link>
         <router-link to="/mis-inscripciones" class="footer-link">{{ idiomaStore.t('nav_mis_inscripciones') }}</router-link>
         <a
-          href="https://www.univalle.edu.co/politica-de-tratamiento-de-la-informacion-personal"
+          :href="soporteStore.infoSoporte.url_politica_datos || 'https://www.univalle.edu.co/politica-de-tratamiento-de-la-informacion-personal'"
           target="_blank"
           rel="noopener noreferrer"
           class="footer-link"

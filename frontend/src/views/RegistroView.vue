@@ -494,7 +494,7 @@
             <span>
               Autorizo el tratamiento de mis datos personales con fines académicos y de certificación conforme a la Ley Estatutaria 1581 de 2012, las directrices institucionales de la <strong>Universidad del Valle</strong> y la
               <a
-                href="https://www.univalle.edu.co/politica-de-tratamiento-de-la-informacion-personal"
+                :href="soporteStore.infoSoporte.url_politica_datos || 'https://www.univalle.edu.co/politica-de-tratamiento-de-la-informacion-personal'"
                 target="_blank"
                 rel="noopener noreferrer"
                 style="color: #c20e1a; font-weight: 600; text-decoration: underline;"
@@ -528,6 +528,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { useSoporteStore } from '../stores/soporte'
 import { useCatalogosStore } from '../stores/catalogos'
 import { obtenerDepartamentosColombia, obtenerCiudadesPorDepartamento } from '../services/colombiaApi'
 import AppPublicHeader from '../components/layout/AppPublicHeader.vue'
@@ -535,6 +536,7 @@ import AppPublicFooter from '../components/layout/AppPublicFooter.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const soporteStore = useSoporteStore()
 const catalogosStore = useCatalogosStore()
 
 const errorMensaje = ref(null)

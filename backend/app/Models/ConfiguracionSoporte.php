@@ -19,6 +19,7 @@ class ConfiguracionSoporte extends Model
         'horario_atencion',
         'whatsapp',
         'enlace_preguntas_frecuentes',
+      'url_politica_datos',
         'actualizado_en',
     ];
 

@@ -515,17 +515,16 @@
                 />
               </div>
 
-              <!-- Enlace Preguntas Frecuentes -->
               <div class="form-group col-6">
-                <label class="form-label" for="conf-faq">
-                  Enlace a Preguntas Frecuentes:
+                <label class="form-label" for="conf-politica">
+                  Política de Tratamiento de la Información Personal (URL):
                 </label>
                 <input
-                  id="conf-faq"
-                  v-model="form.enlace_preguntas_frecuentes"
+                  id="conf-politica"
+                  v-model="form.url_politica_datos"
                   type="url"
                   class="form-input"
-                  placeholder="https://palmira.univalle.edu.co/..."
+                  placeholder="https://www.univalle.edu.co/politica-de-tratamiento-de-la-informacion-personal"
                 />
               </div>
             </div>
@@ -823,6 +822,7 @@ const form = reactive({
   horario_atencion: '',
   whatsapp: '',
   enlace_preguntas_frecuentes: '',
+  url_politica_datos: '',
 })
 
 // --- ESTADOS Y FORMULARIO EXCLUSIVO DE MONITOR ---
@@ -928,6 +928,7 @@ function sincronizarFormulario() {
   form.horario_atencion = d.horario_atencion || ''
   form.whatsapp = d.whatsapp || ''
   form.enlace_preguntas_frecuentes = d.enlace_preguntas_frecuentes || ''
+  form.url_politica_datos = d.url_politica_datos || 'https://www.univalle.edu.co/politica-de-tratamiento-de-la-informacion-personal'
 
   // Sincronizar datos de monitor y admin
   formMonitor.telefono = monitorInfo.value.numero_telefono || usuarioActual.value.telefono || ''
@@ -1003,6 +1004,7 @@ function restablecerPredeterminados() {
   form.horario_atencion = 'Lunes a Viernes de 8:00 a.m. a 12:00 m. y de 2:00 p.m. a 6:00 p.m.'
   form.whatsapp = '+57 315 777 0001'
   form.enlace_preguntas_frecuentes = 'https://palmira.univalle.edu.co/educacion-continua'
+  form.url_politica_datos = 'https://www.univalle.edu.co/politica-de-tratamiento-de-la-informacion-personal'
 }
 
 async function guardarCambios() {
