@@ -42,9 +42,27 @@ class OfertaAcademicaSeeder extends Seeder
         $tipoDiseno     = TipoInscripcion::firstOrCreate(['nombre' => 'Diseño']);
         $tipoSalud      = TipoInscripcion::firstOrCreate(['nombre' => 'Salud']);
 
-        // Periodo académico 2026-1
-        $periodo2026_1 = PeriodoAcademico::firstOrCreate(
-            ['anio' => 2026, 'periodo' => 1]
+        // Periodos académicos 2026
+        $periodo2026_1 = PeriodoAcademico::updateOrCreate(
+            ['anio' => 2026, 'periodo' => 1],
+            [
+                'activo' => false,
+                'estado' => 'finalizado',
+                'fecha_inicio' => '2026-01-15',
+                'fecha_fin' => '2026-06-30',
+                'observaciones' => 'Primer periodo académico 2026 - Educación Continua Sede Palmira',
+            ]
+        );
+
+        $periodo2026_2 = PeriodoAcademico::updateOrCreate(
+            ['anio' => 2026, 'periodo' => 2],
+            [
+                'activo' => true,
+                'estado' => 'activo',
+                'fecha_inicio' => '2026-08-01',
+                'fecha_fin' => '2027-03-31',
+                'observaciones' => 'Segundo periodo académico 2026 - Educación Continua Sede Palmira',
+            ]
         );
 
         // Estado Inscripción Abierta
@@ -53,31 +71,54 @@ class OfertaAcademicaSeeder extends Seeder
             ['descripcion' => 'El programa académico se encuentra abierto y disponible para inscripción de aspirantes.']
         );
 
-        // Asegurar docentes base
-        $docente1 = Docente::firstOrCreate(['numero_documento' => '1112223331'], [
+        // Asegurar docentes base con información completa
+        $docente1 = Docente::updateOrCreate(['numero_documento' => '1112223331'], [
             'nombres_apellidos' => 'Carlos Alberto Rodríguez Vélez',
+            'correo' => 'carlos.rodriguez@correounivalle.edu.co',
             'telefono' => '3157891234',
             'valor_hora_base' => 65000.00,
+            'estado' => 'activo',
+            'area_especialidad' => 'Ingeniería de Software y Analítica de Datos',
         ]);
-        $docente2 = Docente::firstOrCreate(['numero_documento' => '1112223332'], [
+        $docente2 = Docente::updateOrCreate(['numero_documento' => '1112223332'], [
             'nombres_apellidos' => 'María Fernanda Gómez Castillo',
+            'correo' => 'maria.gomez@correounivalle.edu.co',
             'telefono' => '3168902345',
             'valor_hora_base' => 70000.00,
+            'estado' => 'activo',
+            'area_especialidad' => 'Gestión de Proyectos PMI y Arquitectura Empresarial',
         ]);
-        $docente3 = Docente::firstOrCreate(['numero_documento' => '1112223333'], [
+        $docente3 = Docente::updateOrCreate(['numero_documento' => '1112223333'], [
             'nombres_apellidos' => 'Andrés Felipe Morales Ortiz',
+            'correo' => 'andres.morales@correounivalle.edu.co',
             'telefono' => '3179013456',
             'valor_hora_base' => 60000.00,
+            'estado' => 'activo',
+            'area_especialidad' => 'Diseño de Experiencias UX/UI y Metodologías Ágiles',
         ]);
-        $docente4 = Docente::firstOrCreate(['numero_documento' => '1112223334'], [
+        $docente4 = Docente::updateOrCreate(['numero_documento' => '1112223334'], [
             'nombres_apellidos' => 'Diana Patricia Valencia Ríos',
+            'correo' => 'diana.valencia@correounivalle.edu.co',
             'telefono' => '3180124567',
             'valor_hora_base' => 75000.00,
+            'estado' => 'activo',
+            'area_especialidad' => 'Marketing Digital, SEO/SEM y Estrategia Comercial',
         ]);
-        $docente5 = Docente::firstOrCreate(['numero_documento' => '1112223335'], [
+        $docente5 = Docente::updateOrCreate(['numero_documento' => '1112223335'], [
             'nombres_apellidos' => 'Juan David Herrera Muñoz',
+            'correo' => 'juan.herrera@correounivalle.edu.co',
             'telefono' => '3191235678',
             'valor_hora_base' => 55000.00,
+            'estado' => 'activo',
+            'area_especialidad' => 'Bases de Datos Relacionales, SQL y Business Intelligence',
+        ]);
+        $docente6 = Docente::updateOrCreate(['numero_documento' => '1112223336'], [
+            'nombres_apellidos' => 'Laura Sofía Ramírez Castro',
+            'correo' => 'laura.ramirez@correounivalle.edu.co',
+            'telefono' => '3145678901',
+            'valor_hora_base' => 68000.00,
+            'estado' => 'activo',
+            'area_especialidad' => 'Comunicación Estratégica, Oratoria y Liderazgo',
         ]);
 
         $ofertasConfig = [
@@ -85,7 +126,7 @@ class OfertaAcademicaSeeder extends Seeder
                 'oferta' => [
                     'categoria_id' => $catCurso->categoria_id,
                     'tipo_inscripcion_id' => $tipoTecnologia->tipo_inscripcion_id,
-                    'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
+                    'periodo_academico_id' => $periodo2026_2->periodo_academico_id,
                     'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
                     'nombre' => 'Fundamentos de programación',
                     'descripcion' => 'Aprende las bases de la lógica computacional, estructuras de datos y resolución de problemas con Python.',
@@ -95,12 +136,14 @@ class OfertaAcademicaSeeder extends Seeder
                     'permite_cuotas' => true,
                     'max_cuotas' => 2,
                     'recaudacion_minima' => 5250000.00,
-                    'fecha_apertura' => '2026-02-01',
-                    'fecha_cierre_inscripciones' => '2026-04-30',
-                    'fecha_inicio' => '2026-05-10',
-                    'fecha_fin' => '2026-06-20',
+                    'fecha_apertura' => '2026-11-01',
+                    'fecha_cierre_inscripciones' => '2027-02-15',
+                    'fecha_inicio' => '2027-02-22',
+                    'fecha_fin' => '2027-04-05',
                     'minimo_inscritos' => 15,
                     'cupo_maximo' => 35,
+                    'url_pago' => 'https://pagos.univalle.edu.co/educacion-continua/fundamentos-programacion',
+                    'imagen_url' => 'https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=800&q=80',
                 ],
                 'docentes' => [
                     [
@@ -127,7 +170,7 @@ class OfertaAcademicaSeeder extends Seeder
                 'oferta' => [
                     'categoria_id' => $catDiplomado->categoria_id,
                     'tipo_inscripcion_id' => $tipoNegocios->tipo_inscripcion_id,
-                    'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
+                    'periodo_academico_id' => $periodo2026_2->periodo_academico_id,
                     'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
                     'nombre' => 'Gestión de proyectos',
                     'descripcion' => 'Dirección y gestión de proyectos bajo estándares PMI y marcos de agilidad como Scrum aplicados a la región.',
@@ -137,12 +180,14 @@ class OfertaAcademicaSeeder extends Seeder
                     'permite_cuotas' => true,
                     'max_cuotas' => 3,
                     'recaudacion_minima' => 5040000.00,
-                    'fecha_apertura' => '2026-02-01',
-                    'fecha_cierre_inscripciones' => '2026-04-28',
-                    'fecha_inicio' => '2026-05-08',
-                    'fecha_fin' => '2026-06-15',
+                    'fecha_apertura' => '2026-11-01',
+                    'fecha_cierre_inscripciones' => '2027-02-20',
+                    'fecha_inicio' => '2027-03-01',
+                    'fecha_fin' => '2027-04-15',
                     'minimo_inscritos' => 12,
                     'cupo_maximo' => 30,
+                    'url_pago' => 'https://pagos.univalle.edu.co/educacion-continua/gestion-proyectos',
+                    'imagen_url' => 'https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=800&q=80',
                 ],
                 'docentes' => [
                     [
@@ -169,7 +214,7 @@ class OfertaAcademicaSeeder extends Seeder
                 'oferta' => [
                     'categoria_id' => $catCurso->categoria_id,
                     'tipo_inscripcion_id' => $tipoDiseno->tipo_inscripcion_id,
-                    'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
+                    'periodo_academico_id' => $periodo2026_2->periodo_academico_id,
                     'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
                     'nombre' => 'Diseño de experiencias UX',
                     'descripcion' => 'Diseño centrado en el usuario, investigación de audiencias, prototipado interactivo en Figma y pruebas de usabilidad.',
@@ -179,12 +224,14 @@ class OfertaAcademicaSeeder extends Seeder
                     'permite_cuotas' => true,
                     'max_cuotas' => 2,
                     'recaudacion_minima' => 5700000.00,
-                    'fecha_apertura' => '2026-02-01',
-                    'fecha_cierre_inscripciones' => '2026-05-02',
-                    'fecha_inicio' => '2026-05-15',
-                    'fecha_fin' => '2026-06-25',
+                    'fecha_apertura' => '2026-11-01',
+                    'fecha_cierre_inscripciones' => '2027-02-22',
+                    'fecha_inicio' => '2027-03-03',
+                    'fecha_fin' => '2027-04-18',
                     'minimo_inscritos' => 15,
                     'cupo_maximo' => 40,
+                    'url_pago' => 'https://pagos.univalle.edu.co/educacion-continua/diseno-experiencias-ux',
+                    'imagen_url' => 'https://images.unsplash.com/photo-1586717791821-3f44a563fa4c?auto=format&fit=crop&w=800&q=80',
                 ],
                 'docentes' => [
                     [
@@ -203,7 +250,7 @@ class OfertaAcademicaSeeder extends Seeder
                 'oferta' => [
                     'categoria_id' => $catCurso->categoria_id,
                     'tipo_inscripcion_id' => $tipoNegocios->tipo_inscripcion_id,
-                    'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
+                    'periodo_academico_id' => $periodo2026_2->periodo_academico_id,
                     'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
                     'nombre' => 'Marketing digital',
                     'descripcion' => 'Estrategias de posicionamiento digital, SEO/SEM, gestión de campañas en Meta/Google y análisis de métricas ROI.',
@@ -213,12 +260,14 @@ class OfertaAcademicaSeeder extends Seeder
                     'permite_cuotas' => false,
                     'max_cuotas' => 1,
                     'recaudacion_minima' => 3720000.00,
-                    'fecha_apertura' => '2026-02-01',
-                    'fecha_cierre_inscripciones' => '2026-04-25',
-                    'fecha_inicio' => '2026-05-05',
-                    'fecha_fin' => '2026-06-10',
+                    'fecha_apertura' => '2026-11-01',
+                    'fecha_cierre_inscripciones' => '2027-02-18',
+                    'fecha_inicio' => '2027-02-25',
+                    'fecha_fin' => '2027-04-02',
                     'minimo_inscritos' => 12,
                     'cupo_maximo' => 25,
+                    'url_pago' => 'https://pagos.univalle.edu.co/educacion-continua/marketing-digital',
+                    'imagen_url' => 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=800&q=80',
                 ],
                 'docentes' => [
                     [
@@ -238,7 +287,7 @@ class OfertaAcademicaSeeder extends Seeder
                 'oferta' => [
                     'categoria_id' => $catDiplomado->categoria_id,
                     'tipo_inscripcion_id' => $tipoTecnologia->tipo_inscripcion_id,
-                    'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
+                    'periodo_academico_id' => $periodo2026_2->periodo_academico_id,
                     'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
                     'nombre' => 'Análisis de datos',
                     'descripcion' => 'Transformación de datos, modelado relacional y construcción de tableros de control con SQL y Power BI.',
@@ -248,12 +297,14 @@ class OfertaAcademicaSeeder extends Seeder
                     'permite_cuotas' => true,
                     'max_cuotas' => 3,
                     'recaudacion_minima' => 6900000.00,
-                    'fecha_apertura' => '2026-02-01',
-                    'fecha_cierre_inscripciones' => '2026-05-05',
-                    'fecha_inicio' => '2026-05-20',
-                    'fecha_fin' => '2026-07-01',
+                    'fecha_apertura' => '2026-11-01',
+                    'fecha_cierre_inscripciones' => '2027-02-25',
+                    'fecha_inicio' => '2027-03-08',
+                    'fecha_fin' => '2027-04-25',
                     'minimo_inscritos' => 15,
                     'cupo_maximo' => 35,
+                    'url_pago' => 'https://pagos.univalle.edu.co/educacion-continua/analisis-datos',
+                    'imagen_url' => 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=800&q=80',
                 ],
                 'docentes' => [
                     [
@@ -279,7 +330,7 @@ class OfertaAcademicaSeeder extends Seeder
                 'oferta' => [
                     'categoria_id' => $catTaller->categoria_id,
                     'tipo_inscripcion_id' => $tipoSalud->tipo_inscripcion_id,
-                    'periodo_academico_id' => $periodo2026_1->periodo_academico_id,
+                    'periodo_academico_id' => $periodo2026_2->periodo_academico_id,
                     'estado_oferta_id' => $estadoAbierta->estado_oferta_id,
                     'nombre' => 'Comunicación efectiva',
                     'descripcion' => 'Desarrollo de habilidades de expresión oral, negociación, persuasión, redacción ejecutiva y oratoria moderna.',
@@ -289,20 +340,22 @@ class OfertaAcademicaSeeder extends Seeder
                     'permite_cuotas' => false,
                     'max_cuotas' => 1,
                     'recaudacion_minima' => 2500000.00,
-                    'fecha_apertura' => '2026-02-01',
-                    'fecha_cierre_inscripciones' => '2026-04-20',
-                    'fecha_inicio' => '2026-05-02',
-                    'fecha_fin' => '2026-05-30',
+                    'fecha_apertura' => '2026-11-01',
+                    'fecha_cierre_inscripciones' => '2027-02-12',
+                    'fecha_inicio' => '2027-02-20',
+                    'fecha_fin' => '2027-03-20',
                     'minimo_inscritos' => 10,
                     'cupo_maximo' => 25,
+                    'url_pago' => 'https://pagos.univalle.edu.co/educacion-continua/comunicacion-efectiva',
+                    'imagen_url' => 'https://images.unsplash.com/photo-1475721027785-f74eccf877e2?auto=format&fit=crop&w=800&q=80',
                 ],
                 'docentes' => [
                     [
-                        'docente_id' => $docente1->docente_id,
+                        'docente_id' => $docente6->docente_id,
                         'area_materia' => 'Docencia Principal: Oratoria, Media Training y Negociación',
                         'horas_asignadas' => 24,
-                        'valor_hora' => 65000.00,
-                        'valor_honorarios' => 1560000.00,
+                        'valor_hora' => 68000.00,
+                        'valor_honorarios' => 1632000.00,
                     ],
                 ],
                 'gastos' => [

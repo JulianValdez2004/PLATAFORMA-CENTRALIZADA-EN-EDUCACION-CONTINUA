@@ -2,6 +2,9 @@
 import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import apiClient from '../../services/api'
 import { suscribirTiempoReal, notificarCambio } from '../../services/realtime'
+import { useNotificacionesStore } from '../../stores/notificaciones'
+
+const notificacionesStore = useNotificacionesStore()
 import { obtenerDepartamentosColombia, obtenerCiudadesPorDepartamento } from '../../services/colombiaApi'
 import PaginacionInstitucional from '../common/PaginacionInstitucional.vue'
 
@@ -48,11 +51,12 @@ watch(filtroPeriodo, () => {
 const metricas = computed(() => {
   const base = inscripcionesPorPeriodo.value
   const total = base.length
-  const pendientes = base.filter((i) => i.estado_inscripcion === 'pendiente').length
+  const pendientes = base.filter((i) => ['pendiente', 'en_espera', 'en_revision'].includes(i.estado_inscripcion)).length
   const aprobadas = base.filter((i) => ['aprobada', 'aceptada'].includes(i.estado_inscripcion)).length
   const devueltas = base.filter((i) => ['devuelta', 'en_devolucion'].includes(i.estado_inscripcion)).length
+  const rechazadas = base.filter((i) => i.estado_inscripcion === 'rechazada').length
 
-  return { total, pendientes, aprobadas, devueltas }
+  return { total, pendientes, aprobadas, devueltas, rechazadas }
 })
 
 function resumenCuotas(ins) {
@@ -83,7 +87,9 @@ const inscripcionesFiltradas = computed(() => {
   return inscripcionesPorPeriodo.value.filter((ins) => {
     // Filtro Estado
     if (filtroEstado.value !== 'todos') {
-      if (filtroEstado.value === 'aprobada') {
+      if (filtroEstado.value === 'pendiente') {
+        if (!['pendiente', 'en_espera', 'en_revision'].includes(ins.estado_inscripcion)) return false
+      } else if (filtroEstado.value === 'aprobada') {
         if (!['aprobada', 'aceptada'].includes(ins.estado_inscripcion)) return false
       } else if (filtroEstado.value === 'devuelta') {
         if (!['devuelta', 'en_devolucion'].includes(ins.estado_inscripcion)) return false
@@ -397,22 +403,14 @@ function abrirModalRevision(ins) {
   modalRevision.inscripcion = ins
   modalRevision.observacion = ''
   modalRevision.error = ''
-
-  const docsPendientes = modalRevision.docsRevision.some(
-    (d) => !['valido', 'aprobado', 'rechazado'].includes((d.estado || '').toLowerCase())
-  )
-  if (docsPendientes) {
-    modalRevision.error = 'Por favor, revisa y marca cada documento como Válido o Rechazado antes de guardar la decisión.'
-    modalRevision.procesando = false
-    return
-  }
+  modalRevision.procesando = false
 
   // Mapear documentos para revisión individual
   modalRevision.docsRevision = (ins.documentos || []).map((doc) => ({
     documento_inscripcion_id: doc.documento_inscripcion_id,
     tipo_soporte: doc.tipo_soporte,
     ruta_relativa: doc.ruta_relativa,
-    estado: doc.estado === 'rechazado' ? 'rechazado' : (doc.estado === 'cargado' ? 'valido' : doc.estado),
+    estado: doc.estado === 'rechazado' ? 'rechazado' : (['valido', 'aprobado'].includes(doc.estado) ? 'valido' : 'cargado'),
     observacion: doc.observacion || '',
   }))
 
@@ -449,7 +447,7 @@ async function guardarRevision() {
   modalRevision.error = ''
 
   const docsPendientes = modalRevision.docsRevision.some(
-    (d) => !['valido', 'aprobado', 'rechazado'].includes((d.estado || '').toLowerCase())
+    (d) => !['valido', 'rechazado'].includes((d.estado || '').toLowerCase())
   )
   if (docsPendientes) {
     modalRevision.error = 'Por favor, revisa y marca cada documento como Válido o Rechazado antes de guardar la decisión.'
@@ -502,6 +500,7 @@ async function guardarRevision() {
     mostrarNotificacion(estadoTexto, estadoTipo)
     modalRevision.visible = false
     notificarCambio('inscripcion_actualizada')
+    notificacionesStore.cargarNotificaciones()
   } catch (err) {
     console.error('Error al actualizar estado:', err)
     modalRevision.error = err.response?.data?.error || err.response?.data?.message || 'Error al actualizar el estado.'
@@ -1326,7 +1325,7 @@ onUnmounted(() => {
           tabindex="0"
           title="Ver todas las inscripciones del periodo"
         >
-          <div class="metric-icon-box icon-red">
+          <div class="metric-icon-box icon-blue">
             <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
               <path d="M15 2H9a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1Z" />
@@ -1392,6 +1391,28 @@ onUnmounted(() => {
           tabindex="0"
           title="Filtrar inscripciones en devolución"
         >
+          <div class="metric-icon-box icon-orange">
+            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="9 14 4 9 9 4" />
+              <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+            </svg>
+          </div>
+          <div class="metric-body">
+            <span class="metric-label">En Devolución</span>
+            <strong class="metric-val">{{ metricas.devueltas }}</strong>
+            <span class="metric-sub">Observaciones enviadas</span>
+          </div>
+        </div>
+
+        <!-- 5. Rechazadas -->
+        <div
+          class="metric-card card-rejected metric-clickable"
+          :class="{ 'metric-active': filtroEstado === 'rechazada' }"
+          @click="filtroEstado = 'rechazada'"
+          role="button"
+          tabindex="0"
+          title="Filtrar inscripciones rechazadas"
+        >
           <div class="metric-icon-box icon-red">
             <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="10" />
@@ -1400,9 +1421,9 @@ onUnmounted(() => {
             </svg>
           </div>
           <div class="metric-body">
-            <span class="metric-label">En Devolución</span>
-            <strong class="metric-val">{{ metricas.devueltas }}</strong>
-            <span class="metric-sub">Observaciones enviadas</span>
+            <span class="metric-label">Rechazadas</span>
+            <strong class="metric-val">{{ metricas.rechazadas }}</strong>
+            <span class="metric-sub">Solicitudes no aprobadas</span>
           </div>
         </div>
       </div>
@@ -1443,6 +1464,7 @@ onUnmounted(() => {
               <option value="con_cuota_revision">Con cuotas por revisar</option>
               <option value="con_saldo_pendiente">Inscritos con cuotas pendientes</option>
               <option value="devuelta">En devolución</option>
+              <option value="rechazada">Rechazadas</option>
             </select>
           </div>
 
@@ -1550,7 +1572,8 @@ onUnmounted(() => {
                     <span
                       class="status-badge"
                       :class="{
-                        'badge-pending': ['pendiente', 'en_revision', 'devuelta', 'en_devolucion'].includes(ins.estado_inscripcion),
+                        'badge-pending': ['pendiente', 'en_espera', 'en_revision'].includes(ins.estado_inscripcion),
+                        'badge-orange': ['devuelta', 'en_devolucion'].includes(ins.estado_inscripcion),
                         'badge-approved': ['aprobada', 'aceptada'].includes(ins.estado_inscripcion),
                         'badge-return': ['rechazada', 'cancelada'].includes(ins.estado_inscripcion),
                       }"
@@ -2981,6 +3004,11 @@ onUnmounted(() => {
   color: #d97706;
 }
 
+.icon-orange {
+  background: #ffedd5;
+  color: #ea580c;
+}
+
 .icon-green {
   background: #dcfce7;
   color: #16a34a;
@@ -3248,6 +3276,12 @@ onUnmounted(() => {
   background: #fef3c7;
   color: #b45309;
   border: 1px solid #fde68a;
+}
+
+.badge-orange {
+  background: #ffedd5;
+  color: #c2410c;
+  border: 1px solid #fed7aa;
 }
 
 .badge-approved {

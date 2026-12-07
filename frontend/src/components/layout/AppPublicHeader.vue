@@ -4,7 +4,7 @@
       <!-- Logo e Identidad Institucional -->
       <div class="institutional-brand" @click="irAlCatalogo" role="button" tabindex="0">
         <img
-          src="/logo-univalle-seccional-palmira.png"
+          :src="logoUnivalleUrl"
           alt="Universidad del Valle - Seccional Palmira"
           class="header-logo"
         />
@@ -446,6 +446,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+const logoUnivalleUrl = `${import.meta.env.BASE_URL}logo-univalle-seccional-palmira.png`
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import { useIdiomaStore } from '../../stores/idioma'

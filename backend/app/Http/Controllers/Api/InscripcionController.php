@@ -478,8 +478,11 @@ class InscripcionController extends Controller
             'monto_devolucion' => 'nullable|numeric|min:0',
             'documentos' => 'nullable|array',
             'documentos.*.documento_inscripcion_id' => 'required_with:documentos|integer|exists:tbl_documentos_inscripcion,documento_inscripcion_id',
-            'documentos.*.estado' => 'required_with:documentos|string|in:cargado,valido,rechazado',
+            'documentos.*.estado' => 'required_with:documentos|string|in:cargado,valido,aprobado,rechazado',
             'documentos.*.observacion' => 'nullable|string|max:1000',
+        ], [
+            'nuevo_estado.in' => 'El estado administrativo seleccionado no es válido.',
+            'documentos.*.estado.in' => 'Cada documento debe ser evaluado como Válido o Rechazado antes de guardar la decisión.',
         ]);
 
         $inscripcion = Inscripcion::with('documentos')->findOrFail($id);

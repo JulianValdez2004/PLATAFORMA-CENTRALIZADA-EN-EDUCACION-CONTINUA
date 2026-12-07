@@ -287,14 +287,6 @@ async function descargarExcelDesdeApi(url, fallbackFilename) {
   }
 }
 
-function exportarReporteGeneral() {
-  const periodo = encodeURIComponent(filtroPeriodo.value || 'todos')
-  descargarExcelDesdeApi(
-    `/admin/reportes/consolidado-periodo?periodo=${periodo}`,
-    `Consolidado_SIA_${filtroPeriodo.value || 'Todos'}.xlsx`
-  )
-}
-
 function exportarCursosExcel() {
   const periodo = encodeURIComponent(filtroPeriodo.value || 'todos')
   descargarExcelDesdeApi(
@@ -347,19 +339,6 @@ onUnmounted(() => {
             </select>
           </div>
         </div>
-
-        <button
-          type="button"
-          class="btn-download-report"
-          @click="exportarReporteGeneral"
-          title="Descargar reporte consolidado"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="7 10 12 15 17 10" />
-            <line x1="12" y1="15" x2="12" y2="3" />
-          </svg>
-        </button>
       </div>
     </section>
 
@@ -796,31 +775,6 @@ onUnmounted(() => {
   outline: none;
   cursor: pointer;
   padding-right: 4px;
-}
-
-.btn-download-report {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  width: 36px;
-  height: 36px;
-  color: #475569;
-  cursor: pointer;
-  box-shadow: 0px 1px 2px 0px rgba(15, 23, 42, 0.04);
-  transition: all 0.15s ease;
-}
-
-.btn-download-report:hover {
-  background-color: #f8fafc;
-  color: #111827;
-}
-
-.btn-download-report svg {
-  width: 16px;
-  height: 16px;
 }
 
 /* 2. KPIS GRID (ESTILO ESTANDARIZADO ASPIRANTES) */

@@ -219,7 +219,7 @@ class AspiranteAdminController extends Controller
 
         $tiposAspirantes = TipoAspirante::select('tipo_aspirante_id', 'nombre')->get();
         $carrerasUnivalle = CarreraUnivalle::select('carrera_id', 'codigo', 'nombre')
-            ->orderBy('nombre')
+            ->ordenadas()
             ->get();
 
         $tiposDocumento = TipoDocumentoIdentidad::select('tipo_documento_id', 'nombre')->orderBy('tipo_documento_id')->get();

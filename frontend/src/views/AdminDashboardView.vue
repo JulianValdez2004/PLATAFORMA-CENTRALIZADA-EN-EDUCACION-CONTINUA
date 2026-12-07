@@ -9,7 +9,7 @@
       <div class="sidebar-identity">
         <div class="brand-header" @click="navegar('resumen')">
           <img
-            src="/logo-univalle-seccional-palmira.png"
+            :src="logoUnivalleUrl"
             alt="Escudo Universidad del Valle"
             class="brand-shield"
           />
@@ -396,6 +396,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+const logoUnivalleUrl = `${import.meta.env.BASE_URL}logo-univalle-seccional-palmira.png`
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useSoporteStore } from '../stores/soporte'

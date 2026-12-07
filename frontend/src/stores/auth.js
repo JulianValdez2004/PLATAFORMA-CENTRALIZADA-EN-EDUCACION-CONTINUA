@@ -6,6 +6,7 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref(localStorage.getItem('sia_token') || null)
   const user = ref(JSON.parse(localStorage.getItem('sia_user') || 'null'))
   const loading = ref(false)
+  const authTransition = ref(null)
   const error = ref(null)
   const mostrarConfigAspirante = ref(false)
 
@@ -125,6 +126,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function login(credentials, maybePassword, maybeRol) {
     loading.value = true
+    authTransition.value = 'login'
     error.value = null
 
     const payload = typeof credentials === 'object' && credentials !== null
@@ -152,6 +154,7 @@ export const useAuthStore = defineStore('auth', () => {
       registrarActividad()
 
       apiClient.defaults.headers.common['Authorization'] = `Bearer ${data.access_token}`
+      await new Promise((resolve) => setTimeout(resolve, 350))
 
       return { success: true, data }
     } catch (err) {
@@ -165,6 +168,7 @@ export const useAuthStore = defineStore('auth', () => {
       }
     } finally {
       loading.value = false
+      authTransition.value = null
     }
   }
 
@@ -202,6 +206,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function logout(soloLocal = false) {
     loading.value = true
+    authTransition.value = 'logout'
+    const inicio = Date.now()
     try {
       if (!soloLocal && token.value) {
         await apiClient.post('/auth/logout')
@@ -210,6 +216,10 @@ export const useAuthStore = defineStore('auth', () => {
       // Invalida de forma silenciosa si el token ya expiró en el servidor
       console.warn('Logout en servidor advertencia:', err?.response?.data || err.message)
     } finally {
+      const restante = Math.max(0, 400 - (Date.now() - inicio))
+      if (restante > 0) {
+        await new Promise((resolve) => setTimeout(resolve, restante))
+      }
       token.value = null
       user.value = null
       localStorage.removeItem('sia_token')
@@ -219,6 +229,7 @@ export const useAuthStore = defineStore('auth', () => {
       sessionStorage.clear()
       delete apiClient.defaults.headers.common['Authorization']
       loading.value = false
+      authTransition.value = null
     }
   }
 
@@ -226,6 +237,7 @@ export const useAuthStore = defineStore('auth', () => {
     token,
     user,
     loading,
+    authTransition,
     error,
     isAuthenticated,
     userRole,

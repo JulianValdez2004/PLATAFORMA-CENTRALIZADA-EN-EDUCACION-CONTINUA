@@ -1,7 +1,9 @@
 import axios from 'axios'
 
+const defaultBaseUrl = import.meta.env.PROD ? '/educacion-continua/api' : 'http://localhost:8000/api'
+
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api',
+  baseURL: import.meta.env.VITE_API_BASE_URL || defaultBaseUrl,
   headers: {
     'Content-Type': 'application/json',
     'Accept': 'application/json',
@@ -28,9 +30,11 @@ apiClient.interceptors.response.use(
       delete apiClient.defaults.headers.common['Authorization']
 
       // Si nos encontramos en una vista protegida, redirigir a login
+      const basePath = (import.meta.env.BASE_URL || '/').replace(/\/$/, '')
       const currentPath = window.location.pathname
-      if (currentPath !== '/login' && currentPath !== '/' && currentPath !== '/registro') {
-        window.location.href = '/login?expired=1'
+      const rutasPublicas = [`${basePath}/login`, `${basePath}/`, `${basePath}`, `${basePath}/registro`]
+      if (!rutasPublicas.includes(currentPath)) {
+        window.location.href = `${basePath}/login?expired=1`
       }
     }
     return Promise.reject(error)

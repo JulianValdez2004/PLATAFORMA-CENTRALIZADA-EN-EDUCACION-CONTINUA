@@ -43,6 +43,8 @@ class RegistroAspiranteController extends Controller
 
             // Campos condicionales carrera
             'carrera_id' => 'nullable|integer|exists:tbl_carreras_univalle,carrera_id',
+            'carrera_manual_codigo' => 'nullable|string|max:20',
+            'carrera_manual_nombre' => 'nullable|string|max:150',
 
             // Campos condicionales acudiente (si es menor de edad - se permiten datos repetidos entre acudientes)
             'acudiente_numero_documento' => 'nullable|regex:/^[0-9]+$/|max:50',
@@ -77,10 +79,38 @@ class RegistroAspiranteController extends Controller
         $esExterno = Str::contains($nombreTipo, 'extern');
 
         // REGLA 1: Si es Estudiante o Egresado, el campo carrera_id es obligatorio
-        if (($esEstudiante || $esEgresado) && empty($validated['carrera_id'])) {
-            return response()->json([
-                'error' => 'Para aspirantes vinculados como Estudiante o Egresado, debes seleccionar tu programa académico de la Universidad del Valle.',
-            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        $esCarreraManual = false;
+        $codigoManual = trim((string) ($validated['carrera_manual_codigo'] ?? ''));
+        $nombreManual = trim((string) ($validated['carrera_manual_nombre'] ?? ''));
+
+        if ($esEstudiante || $esEgresado) {
+            if (empty($validated['carrera_id'])) {
+                return response()->json([
+                    'error' => 'Para aspirantes vinculados como Estudiante o Egresado, debes seleccionar tu programa académico de la Universidad del Valle.',
+                ], Response::HTTP_UNPROCESSABLE_ENTITY);
+            }
+
+            $carreraSeleccionada = CarreraUnivalle::find($validated['carrera_id']);
+            if ($carreraSeleccionada && $carreraSeleccionada->codigo === '0000') {
+                $esCarreraManual = true;
+                if ($codigoManual === '' || $nombreManual === '') {
+                    return response()->json([
+                        'error' => 'Seleccionaste "No encontré mi carrera". Debes ingresar el código y el nombre del programa académico.',
+                    ], Response::HTTP_UNPROCESSABLE_ENTITY);
+                }
+
+                if (CarreraUnivalle::whereRaw('LOWER(TRIM(codigo)) = ?', [Str::lower($codigoManual)])->exists()) {
+                    return response()->json([
+                        'error' => "Advertencia: ya existe una carrera registrada con el código \"{$codigoManual}\". Por favor selecciónala en la lista.",
+                    ], Response::HTTP_UNPROCESSABLE_ENTITY);
+                }
+
+                if (CarreraUnivalle::whereRaw('LOWER(TRIM(nombre)) = ?', [Str::lower($nombreManual)])->exists()) {
+                    return response()->json([
+                        'error' => "Advertencia: ya existe una carrera registrada con el nombre \"{$nombreManual}\". Por favor selecciónala en la lista.",
+                    ], Response::HTTP_UNPROCESSABLE_ENTITY);
+                }
+            }
         }
 
         // REGLA 2: Cálculo estricto de edad en el servidor
@@ -118,7 +148,10 @@ class RegistroAspiranteController extends Controller
                 $esEstudiante,
                 $esEgresado,
                 $esExterno,
-                $edad
+                $edad,
+                $esCarreraManual,
+                $codigoManual,
+                $nombreManual
             ) {
                 // A. Obtener Rol de Aspirante
                 $rolAspirante = Rol::whereRaw('LOWER(nombre) = ?', ['aspirante'])->first();
@@ -152,9 +185,18 @@ class RegistroAspiranteController extends Controller
 
                 // D. Condicional 1: Información Carrera Univalle (Estudiante o Egresado)
                 if (($esEstudiante || $esEgresado) && !empty($validated['carrera_id'])) {
+                    $carreraIdFinal = $validated['carrera_id'];
+                    if ($esCarreraManual) {
+                        $nuevaCarrera = CarreraUnivalle::create([
+                            'codigo' => $codigoManual,
+                            'nombre' => $nombreManual,
+                        ]);
+                        $carreraIdFinal = $nuevaCarrera->carrera_id;
+                    }
+
                     InformacionAspiranteUnivalle::create([
                         'aspirante_id' => $aspirante->aspirante_id,
-                        'carrera_id' => $validated['carrera_id'],
+                        'carrera_id' => $carreraIdFinal,
                     ]);
                 }
 

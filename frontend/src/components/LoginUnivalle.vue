@@ -83,7 +83,7 @@
           <header class="console-header">
             <div class="logo-container">
               <img
-                src="/logo-univalle-seccional-palmira.png"
+                :src="logoUnivalleUrl"
                 alt="Universidad del Valle - Seccional Palmira"
                 class="univalle-palmira-logo"
               />
@@ -317,6 +317,7 @@
 
 <script setup>
 import { ref } from 'vue'
+const logoUnivalleUrl = `${import.meta.env.BASE_URL}logo-univalle-seccional-palmira.png`
 import { useAuthStore } from '../stores/auth'
 
 const authStore = useAuthStore()

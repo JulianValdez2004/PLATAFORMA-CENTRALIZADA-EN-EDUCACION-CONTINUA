@@ -140,6 +140,50 @@
                 </option>
               </select>
             </div>
+
+            <!-- Campos manuales cuando selecciona "0000 - No encontré mi carrera" -->
+            <div v-if="esCarreraNoEncontrada" class="career-manual-panel">
+              <p class="career-manual-hint">
+                Ingresa el código y el nombre exacto de tu programa académico en la Universidad del Valle para registrarlo:
+              </p>
+              <div class="grid-2">
+                <div class="form-group">
+                  <label class="label">
+                    Código de la carrera <span class="req">*</span>
+                  </label>
+                  <input
+                    v-model="formulario.carrera_manual_codigo"
+                    type="text"
+                    class="input"
+                    placeholder="Ej: 3743"
+                    maxlength="20"
+                    required
+                  />
+                </div>
+                <div class="form-group">
+                  <label class="label">
+                    Nombre de la carrera <span class="req">*</span>
+                  </label>
+                  <input
+                    v-model="formulario.carrera_manual_nombre"
+                    type="text"
+                    class="input"
+                    placeholder="Ej: Tecnología en Sistemas de Información"
+                    maxlength="150"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div v-if="advertenciaCarreraManual" class="career-warning-box" role="alert">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="career-warning-icon">
+                  <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                  <line x1="12" y1="9" x2="12" y2="13" />
+                  <line x1="12" y1="17" x2="12.01" y2="17" />
+                </svg>
+                <span>{{ advertenciaCarreraManual }}</span>
+              </div>
+            </div>
           </div>
         </transition>
 
@@ -553,6 +597,8 @@ const formulario = reactive({
   tipo_aspirante_id: null,
   tipo_aspirante_slug: null,
   carrera_id: null,
+  carrera_manual_codigo: '',
+  carrera_manual_nombre: '',
   nombres: '',
   apellidos: '',
   tipo_documento_id: null,
@@ -642,8 +688,40 @@ function seleccionarTipo(slug) {
 
   if (slug === 'externo') {
     formulario.carrera_id = null
+    formulario.carrera_manual_codigo = ''
+    formulario.carrera_manual_nombre = ''
   }
 }
+
+const carreraSeleccionada = computed(() => {
+  return catalogosStore.carreras.find((c) => Number(c.carrera_id) === Number(formulario.carrera_id)) || null
+})
+
+const esCarreraNoEncontrada = computed(() => {
+  return esEstudianteOEgresado.value && carreraSeleccionada.value?.codigo === '0000'
+})
+
+const advertenciaCarreraManual = computed(() => {
+  if (!esCarreraNoEncontrada.value) return ''
+  const cod = (formulario.carrera_manual_codigo || '').trim().toLowerCase()
+  const nom = (formulario.carrera_manual_nombre || '').trim().toLowerCase()
+
+  if (cod) {
+    const porCodigo = catalogosStore.carreras.find((c) => String(c.codigo).trim().toLowerCase() === cod)
+    if (porCodigo) {
+      return `Advertencia: ya existe una carrera con el código "${porCodigo.codigo}" (${porCodigo.nombre}). Por favor selecciónala en la lista.`
+    }
+  }
+
+  if (nom) {
+    const porNombre = catalogosStore.carreras.find((c) => String(c.nombre).trim().toLowerCase() === nom)
+    if (porNombre) {
+      return `Advertencia: ya existe una carrera con el nombre "${porNombre.nombre}" (Código ${porNombre.codigo}). Por favor selecciónala en la lista.`
+    }
+  }
+
+  return ''
+})
 
 function calcularEdad() {
   if (!formulario.fecha_nacimiento) {
@@ -709,6 +787,23 @@ async function ejecutarRegistro() {
     }
   }
 
+  if (esEstudianteOEgresado.value) {
+    if (!formulario.carrera_id) {
+      errorMensaje.value = 'Por favor selecciona tu programa académico o carrera de la Universidad del Valle.'
+      return
+    }
+    if (esCarreraNoEncontrada.value) {
+      if (!formulario.carrera_manual_codigo.trim() || !formulario.carrera_manual_nombre.trim()) {
+        errorMensaje.value = 'Debes ingresar el código y el nombre de tu carrera.'
+        return
+      }
+      if (advertenciaCarreraManual.value) {
+        errorMensaje.value = advertenciaCarreraManual.value
+        return
+      }
+    }
+  }
+
   const payload = {
     correo: formulario.correo,
     password: formulario.password,
@@ -726,6 +821,10 @@ async function ejecutarRegistro() {
 
   if (esEstudianteOEgresado.value) {
     payload.carrera_id = formulario.carrera_id
+    if (esCarreraNoEncontrada.value) {
+      payload.carrera_manual_codigo = formulario.carrera_manual_codigo.trim()
+      payload.carrera_manual_nombre = formulario.carrera_manual_nombre.trim()
+    }
   }
 
   if (esMenorDeEdad.value) {
@@ -1430,5 +1529,42 @@ async function ejecutarRegistro() {
     text-align: center;
     line-height: 1.3;
   }
+}
+
+.career-manual-panel {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+}
+
+.career-manual-hint {
+  margin: 0 0 0.85rem;
+  font-size: 0.84rem;
+  color: #475569;
+  line-height: 1.4;
+}
+
+.career-warning-box {
+  margin-top: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  background: #fef3c7;
+  border: 1px solid #f59e0b;
+  border-radius: 6px;
+  color: #92400e;
+  font-size: 0.84rem;
+  font-weight: 600;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+}
+
+.career-warning-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: #d97706;
 }
 </style>

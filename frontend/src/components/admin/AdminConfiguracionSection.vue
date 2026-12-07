@@ -131,13 +131,31 @@
               <label class="form-label" for="monitor-pass-act">
                 Contraseña Actual:
               </label>
-              <input
-                id="monitor-pass-act"
-                v-model="formMonitor.password_actual"
-                type="password"
-                class="form-input"
-                placeholder="Ingrese su contraseña actual para verificar su identidad"
-              />
+              <div class="password-input-wrap">
+                <input
+                  id="monitor-pass-act"
+                  v-model="formMonitor.password_actual"
+                  :type="verPassMonitor.actual ? 'text' : 'password'"
+                  autocomplete="current-password"
+                  class="form-input has-eye-btn"
+                  placeholder="Ingrese su contraseña actual para verificar su identidad"
+                />
+                <button
+                  type="button"
+                  class="btn-toggle-eye"
+                  @click="verPassMonitor.actual = !verPassMonitor.actual"
+                  :title="verPassMonitor.actual ? 'Ocultar contraseña' : 'Ver contraseña'"
+                >
+                  <svg v-if="verPassMonitor.actual" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                    <line x1="1" y1="1" x2="23" y2="23" />
+                  </svg>
+                  <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                </button>
+              </div>
             </div>
 
             <div class="form-row">
@@ -145,26 +163,74 @@
                 <label class="form-label" for="monitor-pass-new">
                   Nueva Contraseña:
                 </label>
-                <input
-                  id="monitor-pass-new"
-                  v-model="formMonitor.password_nuevo"
-                  type="password"
-                  class="form-input"
-                  placeholder="Mínimo 8 caracteres"
-                />
+                <div class="password-input-wrap">
+                  <input
+                    id="monitor-pass-new"
+                    v-model="formMonitor.password_nuevo"
+                    :type="verPassMonitor.nueva ? 'text' : 'password'"
+                    autocomplete="new-password"
+                    class="form-input has-eye-btn"
+                    placeholder="Ej: Univalle2026*"
+                  />
+                  <button
+                    type="button"
+                    class="btn-toggle-eye"
+                    @click="verPassMonitor.nueva = !verPassMonitor.nueva"
+                    :title="verPassMonitor.nueva ? 'Ocultar contraseña' : 'Ver contraseña'"
+                  >
+                    <svg v-if="verPassMonitor.nueva" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                    <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  </button>
+                </div>
+                <div v-if="formMonitor.password_nuevo" class="pass-rules-list">
+                  <span
+                    v-for="regla in evaluarReglasPassword(formMonitor.password_nuevo)"
+                    :key="regla.key"
+                    :class="['pass-rule-item', regla.ok ? 'ok' : 'err']"
+                  >
+                    {{ regla.ok ? '✓' : '✕' }} {{ regla.label }}
+                  </span>
+                </div>
+                <span v-else class="field-hint">Mínimo 8 caracteres, 1 mayúscula, 1 número y 1 carácter especial (ej. @, #, *, !).</span>
               </div>
 
               <div class="form-group col-6">
                 <label class="form-label" for="monitor-pass-conf">
-                  Confirmar Nueva Contraseña:
+                  Repetir Nueva Contraseña:
                 </label>
-                <input
-                  id="monitor-pass-conf"
-                  v-model="formMonitor.password_confirmacion"
-                  type="password"
-                  class="form-input"
-                  placeholder="Repita la nueva contraseña"
-                />
+                <div class="password-input-wrap">
+                  <input
+                    id="monitor-pass-conf"
+                    v-model="formMonitor.password_confirmacion"
+                    :type="verPassMonitor.conf ? 'text' : 'password'"
+                    autocomplete="new-password"
+                    class="form-input has-eye-btn"
+                    placeholder="Repita la nueva contraseña"
+                  />
+                  <button
+                    type="button"
+                    class="btn-toggle-eye"
+                    @click="verPassMonitor.conf = !verPassMonitor.conf"
+                    :title="verPassMonitor.conf ? 'Ocultar contraseña' : 'Ver contraseña'"
+                  >
+                    <svg v-if="verPassMonitor.conf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                    <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  </button>
+                </div>
+                <span v-if="estadoPassMonitor === 'coincide'" class="match-hint match-ok">✓ Las contraseñas coinciden</span>
+                <span v-else-if="estadoPassMonitor === 'no_coincide'" class="match-hint match-err">✕ Las contraseñas no coinciden</span>
               </div>
             </div>
 
@@ -743,7 +809,16 @@
                     </svg>
                   </button>
                 </div>
-                <span class="field-hint">Mínimo 8 caracteres, 1 mayúscula, 1 número y 1 carácter especial (ej. @, #, *, !).</span>
+                <div v-if="formAdminCred.password_nuevo" class="pass-rules-list">
+                  <span
+                    v-for="regla in evaluarReglasPassword(formAdminCred.password_nuevo)"
+                    :key="regla.key"
+                    :class="['pass-rule-item', regla.ok ? 'ok' : 'err']"
+                  >
+                    {{ regla.ok ? '✓' : '✕' }} {{ regla.label }}
+                  </span>
+                </div>
+                <span v-else class="field-hint">Mínimo 8 caracteres, 1 mayúscula, 1 número y 1 carácter especial (ej. @, #, *, !).</span>
               </div>
 
               <div class="form-group col-6">
@@ -846,12 +921,34 @@ const formAdminCred = reactive({
   password_confirmacion: '',
 })
 const guardandoCredenciales = ref(false)
+const verPassMonitor = reactive({
+  actual: false,
+  nueva: false,
+  conf: false,
+})
 const verPassAdmin = reactive({
   actual: false,
   nueva: false,
   conf: false,
 })
 const regexPassSegura = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/
+
+function evaluarReglasPassword(pass) {
+  const val = pass || ''
+  return [
+    { key: 'len', label: 'Mínimo 8 caracteres', ok: val.length >= 8 },
+    { key: 'upper', label: '1 letra mayúscula', ok: /[A-Z]/.test(val) },
+    { key: 'num', label: '1 número', ok: /\d/.test(val) },
+    { key: 'spec', label: '1 carácter especial', ok: /[^A-Za-z0-9]/.test(val) },
+  ]
+}
+
+const estadoPassMonitor = computed(() => {
+  if (!formMonitor.password_nuevo && !formMonitor.password_confirmacion) return ''
+  if (!formMonitor.password_confirmacion) return 'pendiente'
+  return formMonitor.password_nuevo === formMonitor.password_confirmacion ? 'coincide' : 'no_coincide'
+})
+
 const estadoPassAdmin = computed(() => {
   if (!formAdminCred.password_nuevo && !formAdminCred.password_confirmacion) return ''
   if (!formAdminCred.password_confirmacion) return 'pendiente'
@@ -1035,16 +1132,16 @@ async function guardarPerfilMonitor() {
 
   // Validación de contraseñas si el usuario digitó una nueva
   if (formMonitor.password_nuevo) {
-    if (formMonitor.password_nuevo.length < 8) {
-      mensajeErrorMonitor.value = 'La nueva contraseña debe tener al menos 8 caracteres.'
+    if (!formMonitor.password_actual) {
+      mensajeErrorMonitor.value = 'Debe ingresar su contraseña actual para poder cambiarla.'
+      return
+    }
+    if (!regexPassSegura.test(formMonitor.password_nuevo)) {
+      mensajeErrorMonitor.value = 'La nueva contraseña no cumple con el formato: mínimo 8 caracteres, al menos 1 letra mayúscula, 1 número y 1 carácter especial (ej. @, #, *, !).'
       return
     }
     if (formMonitor.password_nuevo !== formMonitor.password_confirmacion) {
-      mensajeErrorMonitor.value = 'La confirmación de la contraseña no coincide.'
-      return
-    }
-    if (!formMonitor.password_actual) {
-      mensajeErrorMonitor.value = 'Debe ingresar su contraseña actual para poder cambiarla.'
+      mensajeErrorMonitor.value = 'Las contraseñas no coinciden. Verifica que ambas sean iguales.'
       return
     }
   }
@@ -1789,6 +1886,26 @@ onMounted(async () => {
 }
 
 .match-hint.match-err {
+  color: #dc2626;
+}
+
+.pass-rules-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 6px;
+}
+
+.pass-rule-item {
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.pass-rule-item.ok {
+  color: #059669;
+}
+
+.pass-rule-item.err {
   color: #dc2626;
 }
 </style>

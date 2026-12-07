@@ -123,8 +123,12 @@ class InscripcionSeeder extends Seeder
 
             $fechaNac = now()->subYears($data['edad'])->format('Y-m-d');
             $tipoDoc = $esMenor ? $tipoDocTI : $tipoDocCC;
+            $telefono = '31' . str_pad((string) (50000000 + ($i * 1234567) % 49999999), 8, '0', STR_PAD_LEFT);
+            $calles = ['Calle 30 # 28-14', 'Carrera 29 # 32-45', 'Avenida Bolívar # 12-08', 'Calle 42 # 18-22', 'Carrera 15 # 48-90'];
+            $barrios = ['Barrio La Italia', 'Barrio Versalles', 'Barrio El Bosque', 'Barrio San Pedro', 'Barrio Las Mercedes'];
+            $direccion = $calles[$i % count($calles)] . ', ' . $barrios[$i % count($barrios)];
 
-            $aspirante = Aspirante::firstOrCreate(
+            $aspirante = Aspirante::updateOrCreate(
                 ['usuario_id' => $usuario->usuario_id],
                 [
                     'tipo_aspirante_id' => $data['tipo_id'],
@@ -134,6 +138,8 @@ class InscripcionSeeder extends Seeder
                     'apellidos' => $data['apellidos'],
                     'fecha_nacimiento' => $fechaNac,
                     'ciudad' => $data['ciudad'],
+                    'telefono' => $telefono,
+                    'direccion' => $direccion,
                     'genero' => $data['genero'],
                 ]
             );
@@ -187,19 +193,17 @@ class InscripcionSeeder extends Seeder
                     ['empresa' => $emp['empresa'], 'profesion' => $emp['profesion']]
                 );
             } elseif ($data['tipo_id'] === $tipoExtId) {
-                if ($i % 2 === 0) {
-                    $empresasExt = [
-                        ['empresa' => 'Clínica Palma Real', 'profesion' => 'Enfermera Coordinadora'],
-                        ['empresa' => 'Alcaldía Municipal de Palmira', 'profesion' => 'Técnico Administrativo'],
-                        ['empresa' => 'Comfandi Palmira', 'profesion' => 'Gestor Cultural'],
-                        ['empresa' => 'Consultoría Privada', 'profesion' => 'Asesor Independiente'],
-                    ];
-                    $emp = $empresasExt[$i % count($empresasExt)];
-                    InformacionLaboral::updateOrCreate(
-                        ['aspirante_id' => $aspirante->aspirante_id],
-                        ['empresa' => $emp['empresa'], 'profesion' => $emp['profesion']]
-                    );
-                }
+                $empresasExt = [
+                    ['empresa' => 'Clínica Palma Real', 'profesion' => 'Enfermera Coordinadora'],
+                    ['empresa' => 'Alcaldía Municipal de Palmira', 'profesion' => 'Técnico Administrativo'],
+                    ['empresa' => 'Comfandi Palmira', 'profesion' => 'Gestor Cultural'],
+                    ['empresa' => 'Consultoría Privada', 'profesion' => 'Asesor Independiente'],
+                ];
+                $emp = $empresasExt[$i % count($empresasExt)];
+                InformacionLaboral::updateOrCreate(
+                    ['aspirante_id' => $aspirante->aspirante_id],
+                    ['empresa' => $emp['empresa'], 'profesion' => $emp['profesion']]
+                );
             }
         }
 

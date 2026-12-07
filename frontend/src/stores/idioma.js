@@ -84,7 +84,7 @@ const mensajes = {
     nav_mis_inscripciones: 'My Enrollments',
     nav_ayuda: 'Help & Support',
     nav_iniciar_sesion: 'SIGN IN',
-    nav_registrarme: 'REGISTER',
+    nav_registrarme: 'SIGN UP',
     nav_notificaciones: 'Notifications',
     nav_sin_notificaciones: 'You have no pending notifications.',
     nav_marcar_todas: 'Mark all as read',

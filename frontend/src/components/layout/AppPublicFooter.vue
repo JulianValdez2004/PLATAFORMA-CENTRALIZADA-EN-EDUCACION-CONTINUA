@@ -3,7 +3,7 @@
     <div class="footer-container">
       <div class="footer-col brand-col">
         <div class="footer-brand" @click="irAlCatalogo" role="button" tabindex="0">
-          <img src="/logo-univalle-seccional-palmira.png" alt="Universidad del Valle - Seccional Palmira" class="footer-logo" />
+          <img :src="logoUnivalleUrl" alt="Universidad del Valle - Seccional Palmira" class="footer-logo" />
           <div>
             <h3>Universidad del Valle</h3>
             <span class="campus-white">{{ idiomaStore.t('footer_campus') }}</span>
@@ -55,6 +55,7 @@
 
 <script setup>
 import { onMounted } from 'vue'
+const logoUnivalleUrl = `${import.meta.env.BASE_URL}logo-univalle-seccional-palmira.png`
 import { useRouter } from 'vue-router'
 import { useSoporteStore } from '../../stores/soporte'
 import { useIdiomaStore } from '../../stores/idioma'

@@ -266,6 +266,16 @@ function filtrarSoloNumeros(campo, e) {
 
 const regexPasswordSegura = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/
 
+function evaluarReglasPassword(pass) {
+  const val = pass || ''
+  return [
+    { key: 'len', label: 'Mínimo 8 caracteres', ok: val.length >= 8 },
+    { key: 'upper', label: '1 letra mayúscula', ok: /[A-Z]/.test(val) },
+    { key: 'num', label: '1 número', ok: /\d/.test(val) },
+    { key: 'spec', label: '1 carácter especial', ok: /[^A-Za-z0-9]/.test(val) },
+  ]
+}
+
 const estadoConfirmacionPassword = computed(() => {
   if (!formUsuario.password && !formUsuario.password_confirmacion) return ''
   if (!formUsuario.password_confirmacion) return 'pendiente'
@@ -981,7 +991,16 @@ onUnmounted(() => {
                     </svg>
                   </button>
                 </div>
-                <span class="password-format-hint">
+                <div v-if="formUsuario.password" class="pass-rules-list">
+                  <span
+                    v-for="regla in evaluarReglasPassword(formUsuario.password)"
+                    :key="regla.key"
+                    :class="['pass-rule-item', regla.ok ? 'ok' : 'err']"
+                  >
+                    {{ regla.ok ? '✓' : '✕' }} {{ regla.label }}
+                  </span>
+                </div>
+                <span v-else class="password-format-hint">
                   Mínimo 8 caracteres, 1 mayúscula, 1 número y 1 carácter especial (ej. @, #, *, !).
                 </span>
               </div>
@@ -2823,6 +2842,26 @@ onUnmounted(() => {
 }
 
 .match-hint.match-err {
+  color: #dc2626;
+}
+
+.pass-rules-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-top: 6px;
+}
+
+.pass-rule-item {
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.pass-rule-item.ok {
+  color: #059669;
+}
+
+.pass-rule-item.err {
   color: #dc2626;
 }
 </style>

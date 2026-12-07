@@ -62,7 +62,7 @@ Route::get('/catalogos', function () {
         'roles' => Rol::all(),
         'tipos_aspirantes' => TipoAspirante::all(),
         'tipos_documento' => TipoDocumentoIdentidad::all(),
-        'carreras' => CarreraUnivalle::orderBy('nombre')->get(),
+        'carreras' => CarreraUnivalle::ordenadas()->get(),
         'tipos_inscripcion' => TipoInscripcion::where('activo', true)->orderBy('nombre')->get(),
         'periodos_academicos' => PeriodoAcademico::orderBy('anio', 'desc')->orderBy('periodo', 'desc')->get(),
         'estados_oferta' => EstadoOferta::orderBy('estado_oferta_id')->get(),

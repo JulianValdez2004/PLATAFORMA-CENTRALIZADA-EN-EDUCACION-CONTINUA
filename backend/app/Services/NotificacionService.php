@@ -188,7 +188,7 @@ class NotificacionService
             // Contador dinámico de inscripciones pendientes de revisar
             $puedeVerInscripciones = $esAdmin || in_array('inscripciones', $permisosMonitor, true);
             $inscripcionesPendientes = $puedeVerInscripciones
-                ? Inscripcion::whereIn(DB::raw('LOWER(estado_inscripcion)'), ['en_espera', 'pendiente'])->count()
+                ? Inscripcion::whereIn(DB::raw('LOWER(estado_inscripcion)'), ['en_espera', 'pendiente', 'en_revision'])->count()
                 : 0;
 
             if ($puedeVerInscripciones && $inscripcionesPendientes > 0) {

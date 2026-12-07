@@ -41,7 +41,7 @@
                 </span>
                 <div>
                   <strong>Programas con Aval Oficial</strong>
-                  <p>Cursos y diplomados certificados con código seguro QR verificable.</p>
+                  <p>Cursos y diplomados con certificados verificables.</p>
                 </div>
               </li>
 
@@ -98,13 +98,13 @@
             <!-- Cabecera de la Consola -->
             <header class="console-box-header">
               <img
-                src="/logo-univalle-seccional-palmira.png"
+                :src="logoUnivalleUrl"
                 alt="Universidad del Valle"
                 class="console-logo"
               />
               <h2 class="console-heading">Iniciar Sesión</h2>
               <p class="console-subheading">
-                Ingresa tus credenciales para acceder a tu panel de gestión académica
+                Ingresa tus credenciales para acceder a tu panel personal
               </p>
             </header>
 
@@ -204,7 +204,7 @@
                 <!-- Campo Usuario / Correo -->
                 <div class="form-field-group">
                   <label for="input-login" class="field-label">
-                    Correo Institucional o Usuario
+                    Correo electrónico
                   </label>
                   <div class="input-container" :class="{ focused: inputFocus === 'login' }">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="field-icon">
@@ -274,17 +274,7 @@
                 </div>
 
                 <!-- Recordar sesión -->
-                <div class="form-checkbox-row">
-                  <label class="checkbox-label">
-                    <input
-                      type="checkbox"
-                      v-model="formulario.recordarme"
-                      :disabled="authStore.cargando || estaBloqueado"
-                      class="native-checkbox"
-                    />
-                    <span>Recordar sesión en este equipo</span>
-                  </label>
-                </div>
+                
 
                 <!-- Alerta de Bloqueo Temporal (encima del botón iniciar sesión) -->
                 <div v-if="estaBloqueado" class="alert-box-error alert-box-bloqueo" role="alert">
@@ -311,37 +301,6 @@
                   <span v-else>INICIAR SESIÓN</span>
                 </button>
               </form>
-
-              <!-- Credenciales de prueba rápida (Solo en desarrollo) -->
-              <div v-if="esDesarrollo" class="seed-credentials-helper">
-                <span class="helper-title">Cuentas de prueba rápida:</span>
-                <div class="helper-tags">
-                  <button
-                    type="button"
-                    class="seed-tag"
-                    :disabled="authStore.cargando || estaBloqueado"
-                    @click="cargarCredencial('aspirante.demo', 'Aspirante2026*', 'aspirante')"
-                  >
-                    Aspirante Demo
-                  </button>
-                  <button
-                    type="button"
-                    class="seed-tag"
-                    :disabled="authStore.cargando || estaBloqueado"
-                    @click="cargarCredencial('admin.palmira', 'AdminUnivalle2026*', 'administrador')"
-                  >
-                    Administrador
-                  </button>
-                  <button
-                    type="button"
-                    class="seed-tag"
-                    :disabled="authStore.cargando || estaBloqueado"
-                    @click="cargarCredencial('monitor.palmira', 'MonitorUnivalle2026*', 'monitor')"
-                  >
-                    Monitor
-                  </button>
-                </div>
-              </div>
 
               <!-- Registro Aspirante -->
               <div class="register-prompt">
@@ -475,8 +434,8 @@ import AppPublicHeader from '../components/layout/AppPublicHeader.vue'
 import AppPublicFooter from '../components/layout/AppPublicFooter.vue'
 import CanalesSoporteGrid from '../components/common/CanalesSoporteGrid.vue'
 
-const esDesarrollo = import.meta.env.DEV
 const STORAGE_KEY_BLOQUEO = 'sia_login_bloqueado_hasta'
+const logoUnivalleUrl = `${import.meta.env.BASE_URL}logo-univalle-seccional-palmira.png`
 
 const router = useRouter()
 const route = useRoute()
@@ -627,11 +586,11 @@ const formulario = reactive({
 const placeholderPorRol = computed(() => {
   switch (rolSeleccionado.value) {
     case 'aspirante':
-      return 'aspirante.demo o tu correo personal'
+      return 'correo personal'
     case 'monitor':
-      return 'monitor.palmira o monitor@correounivalle.edu.co'
+      return 'correo personal'
     case 'administrador':
-      return 'admin.palmira o admin@correounivalle.edu.co'
+      return 'correo personal'
     default:
       return 'Usuario o correo electrónico'
   }
@@ -641,12 +600,6 @@ function seleccionarRol(rol) {
   rolSeleccionado.value = rol
   errorLocal.value = null
   authStore.error = null
-}
-
-function cargarCredencial(usuario, pass, rol) {
-  seleccionarRol(rol)
-  formulario.login = usuario
-  formulario.password = pass
 }
 
 async function ejecutarLogin() {
@@ -1236,46 +1189,6 @@ function registrarNuevoAspirante() {
   }
 }
 
-/* HELPER DE CREDENCIALES SEEDED */
-.seed-credentials-helper {
-  margin-top: 1.75rem;
-  padding: 1rem;
-  background: #f8f9ff;
-  border: 1px dashed #cbd5e1;
-  border-radius: 6px;
-}
-
-.helper-title {
-  display: block;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: #64748b;
-  margin-bottom: 0.5rem;
-}
-
-.helper-tags {
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.seed-tag {
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  padding: 0.3rem 0.6rem;
-  border-radius: 4px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #334155;
-  transition: all 0.15s;
-}
-
-.seed-tag:hover {
-  border-color: #c20e1a;
-  color: #c20e1a;
-  background: #fef2f2;
-}
-
 /* PROMPT DE REGISTRO */
 .register-prompt {
   margin-top: 1.5rem;
@@ -1601,8 +1514,7 @@ function registrarNuevoAspirante() {
 .native-input:disabled,
 .native-checkbox:disabled,
 .toggle-pass-btn:disabled,
-.btn-submit-login:disabled,
-.seed-tag:disabled {
+.btn-submit-login:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
