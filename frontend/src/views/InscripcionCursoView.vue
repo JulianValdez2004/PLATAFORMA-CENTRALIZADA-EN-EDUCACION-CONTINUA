@@ -998,17 +998,17 @@ onMounted(() => {
                 :class="{ 'has-file': !!archivos.tabulado_universitario, 'has-error': !!erroresArchivos.tabulado_universitario }"
               >
                 <div class="field-label-row">
-                  <span class="field-title">Tabulado Universitario (PDF)</span>
+                  <span class="field-title">Tabulado Universitario</span>
                   <span class="req-tag">* Obligatorio (Estudiante Activo)</span>
                 </div>
-                <span class="field-hint">Documento PDF del tabulado académico del semestre actual que estás cursando. Máx. 2 MB.</span>
+                <span class="field-hint">Tabulado académico del semestre actual que estás cursando (PDF o imagen). Máx. 2 MB.</span>
 
                 <div v-if="!archivos.tabulado_universitario" class="dropzone-area">
                   <input
                     type="file"
                     id="file-tabulado"
                     class="file-input-hidden"
-                    accept=".pdf,application/pdf"
+                    accept=".pdf,.jpg,.jpeg,.png"
                     @change="seleccionarArchivo($event, 'tabulado_universitario')"
                   />
                   <label for="file-tabulado" class="dropzone-label">
@@ -1017,8 +1017,8 @@ onMounted(() => {
                       <polyline points="17 8 12 3 7 8" />
                       <line x1="12" y1="3" x2="12" y2="15" />
                     </svg>
-                    <span class="dropzone-text">Seleccionar tabulado universitario (PDF)</span>
-                    <span class="dropzone-sub">Solo PDF · Máx. 2 MB</span>
+                    <span class="dropzone-text">Seleccionar tabulado universitario</span>
+                    <span class="dropzone-sub">PDF o Imagen · Máx. 2 MB</span>
                   </label>
                 </div>
 

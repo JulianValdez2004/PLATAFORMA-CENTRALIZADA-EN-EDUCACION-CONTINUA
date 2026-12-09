@@ -40,12 +40,6 @@ return new class extends Migration
                 'porcentaje' => 0.00,
                 'activo' => true,
             ],
-            [
-                'tipo_aspirante_id' => 5, // Beneficiario de Convenio
-                'nombre' => 'Descuento Beneficiario de Convenio Interinstitucional',
-                'porcentaje' => 10.00,
-                'activo' => true,
-            ],
         ];
 
         foreach ($descuentosBase as $desc) {

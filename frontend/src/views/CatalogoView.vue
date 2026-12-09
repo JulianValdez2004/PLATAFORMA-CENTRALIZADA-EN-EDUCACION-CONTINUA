@@ -494,7 +494,7 @@
                 <span class="check-bullet">5</span>
                 <div>
                   <strong>Tabulado Semestre Actual (Estudiante Activo)</strong>
-                  <p>Obligatorio en formato PDF para estudiantes activos de la Universidad del Valle.</p>
+                  <p>Obligatorio en formato PDF o imagen para estudiantes activos de la Universidad del Valle.</p>
                 </div>
               </div>
               <div class="doc-check-item">

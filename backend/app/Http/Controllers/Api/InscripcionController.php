@@ -132,7 +132,7 @@ class InscripcionController extends Controller
             'comprobante_pago' => 'required|file|mimes:pdf,jpeg,png,jpg|max:2048',
             // Condicional: Consentimiento informado obligatorio si es menor de edad
             'consentimiento_informado' => 'nullable|file|mimes:pdf,jpeg,png,jpg|max:2048',
-            'tabulado_universitario' => 'nullable|file|mimes:pdf|max:2048',
+            'tabulado_universitario' => 'nullable|file|mimes:pdf,jpeg,png,jpg|max:2048',
             'diploma_acta_grado' => 'nullable|file|mimes:pdf,jpeg,png,jpg|max:2048',
         ], [
             'documento_identidad.required' => 'El documento de identidad es obligatorio.',
@@ -146,6 +146,10 @@ class InscripcionController extends Controller
             'comprobante_pago.mimes' => 'El comprobante de pago debe estar en formato PDF, JPG o PNG.',
             'consentimiento_informado.max' => 'El consentimiento informado no debe superar los 2 MB de tamaño.',
             'consentimiento_informado.mimes' => 'El consentimiento informado debe estar en formato PDF, JPG o PNG.',
+            'tabulado_universitario.max' => 'El tabulado universitario no debe superar los 2 MB de tamaño.',
+            'tabulado_universitario.mimes' => 'El tabulado universitario debe estar en formato PDF, JPG o PNG.',
+            'diploma_acta_grado.max' => 'La copia del diploma o acta de grado no debe superar los 2 MB de tamaño.',
+            'diploma_acta_grado.mimes' => 'La copia del diploma o acta de grado debe estar en formato PDF, JPG o PNG.',
         ]);
 
         $esMenorEdad = $request->boolean('es_menor_edad');

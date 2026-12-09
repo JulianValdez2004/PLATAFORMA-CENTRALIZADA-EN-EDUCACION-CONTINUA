@@ -686,18 +686,18 @@
             <div class="sistema-row">
               <div class="sistema-col">
                 <strong>Periodo Activo Predeterminado:</strong>
-                <p>2026-1 (Primer Semestre Académico 2026)</p>
+                <p>Último Periodo Académico Creado</p>
               </div>
               <div class="sistema-col">
                 <strong>Almacenamiento en la Nube:</strong>
-                <p>Google Drive API v3 (Carpeta raíz configurada)</p>
+                <p>Servidor Debian, Universidad del Valle - Seccional Palmira (Carpeta raíz configurada)</p>
               </div>
             </div>
 
             <div class="sistema-row">
               <div class="sistema-col">
                 <strong>Políticas de Descuentos:</strong>
-                <p>Liquidación porcentual según rol institucional (Estudiante 20%, Egresado 15%, Docente 25%)</p>
+                <p>Liquidación porcentual según rol institucional (Estudiante, Egresado, Docente)</p>
               </div>
             </div>
           </div>

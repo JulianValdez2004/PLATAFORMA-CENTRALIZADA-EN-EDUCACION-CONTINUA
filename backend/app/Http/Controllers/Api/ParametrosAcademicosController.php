@@ -350,6 +350,9 @@ class ParametrosAcademicosController extends Controller
     public function indexDescuentos(): JsonResponse
     {
         $descuentos = Descuento::with('tipoAspirante')
+            ->whereHas('tipoAspirante', function ($q) {
+                $q->where('nombre', 'NOT ILIKE', '%Beneficiario%');
+            })
             ->orderBy('tipo_aspirante_id', 'asc')
             ->get();
 

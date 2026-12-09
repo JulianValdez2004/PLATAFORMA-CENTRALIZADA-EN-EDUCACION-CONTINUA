@@ -725,12 +725,14 @@ function formatearFecha(fechaStr) {
   try {
     const f = new Date(fechaStr)
     if (isNaN(f.getTime())) return fechaStr
-    return f.toLocaleDateString('es-CO', {
+    return f.toLocaleString('es-CO', {
+      timeZone: 'America/Bogota',
       day: 'numeric',
       month: 'long',
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
+      hour12: true,
     })
   } catch (e) {
     return fechaStr
@@ -1864,7 +1866,6 @@ onUnmounted(() => {
                 <td>
                   <div class="tpl-title-cell">
                     <strong>{{ plt.nombre }}</strong>
-                    <span class="text-muted text-xs">{{ plt.nombre_archivo_original || 'Plantilla oficial' }}</span>
                   </div>
                 </td>
 
